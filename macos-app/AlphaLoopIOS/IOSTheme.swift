@@ -1,32 +1,34 @@
 import SwiftUI
 
-/// Shared visual language with the web terminal: near-black canvas, lime accent,
-/// mono labels, thin bordered cards.
+/// Shared visual language aligned with Web Obsidian & Tungsten Amber terminal.
 enum IOSTheme {
-    static let background = Color(hex: "0A0A0C")
-    static let card = Color(hex: "111214")
-    static let surface = Color(hex: "17181C")
-    static let border = Color(hex: "26272D")
-    static let accent = Color(hex: "D8FF3D")
-    static let onAccent = Color(hex: "0A0A0C")
-    static let text = Color(hex: "F5F6F8")
-    static let textSecondary = Color(hex: "9BA0AE")
-    static let textMuted = Color(hex: "60656F")
-    static let bull = Color(hex: "3DF584")
-    static let bear = Color(hex: "FF4D6D")
-    static let warning = Color(hex: "FFB84D")
+    static let background = Color(hex: "07090D")
+    static let card = Color(hex: "0F1218")
+    static let surface = Color(hex: "141821")
+    static let border = Color.white.opacity(0.08)
+    static let accent = Color(hex: "E5A93C")
+    static let onAccent = Color(hex: "08090C")
+    static let platinum = Color(hex: "F8FAFC")
+    static let text = Color(hex: "EEF0F3")
+    static let textSecondary = Color(hex: "949BA6")
+    static let textMuted = Color(hex: "6B7280")
+    static let bull = Color(hex: "14C878")
+    static let bear = Color(hex: "EF455A")
+    static let warning = Color(hex: "F59E0B")
+    static let info = Color(hex: "60A5FA")
 
     static let monoLabel = Font.system(size: 10, weight: .semibold, design: .monospaced)
     static let mono = Font.system(size: 12, weight: .medium, design: .monospaced)
-    static let title = Font.system(size: 28, weight: .bold, design: .rounded)
+    static let title = Font.system(size: 26, weight: .bold, design: .rounded)
 
     static var backgroundView: some View {
         ZStack {
             background.ignoresSafeArea()
-            LinearGradient(
-                colors: [accent.opacity(0.06), .clear, .clear],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
+            RadialGradient(
+                colors: [accent.opacity(0.07), .clear],
+                center: .top,
+                startRadius: 10,
+                endRadius: 420
             )
             .ignoresSafeArea()
         }
@@ -34,6 +36,8 @@ enum IOSTheme {
 }
 
 struct IOSCardModifier: ViewModifier {
+    var accentBorder: Color? = nil
+
     func body(content: Content) -> some View {
         content
             .padding(16)
@@ -41,14 +45,16 @@ struct IOSCardModifier: ViewModifier {
             .background(IOSTheme.card)
             .overlay(
                 RoundedRectangle(cornerRadius: 12)
-                    .stroke(IOSTheme.border, lineWidth: 1)
+                    .stroke(accentBorder ?? IOSTheme.border, lineWidth: 1)
             )
             .clipShape(RoundedRectangle(cornerRadius: 12))
     }
 }
 
 extension View {
-    func iosCard() -> some View { modifier(IOSCardModifier()) }
+    func iosCard(accentBorder: Color? = nil) -> some View {
+        modifier(IOSCardModifier(accentBorder: accentBorder))
+    }
 
     func iosPageBackground() -> some View {
         self

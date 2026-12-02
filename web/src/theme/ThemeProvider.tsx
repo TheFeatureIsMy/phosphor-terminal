@@ -21,8 +21,6 @@ const ThemeContext = createContext<ThemeContextValue | null>(null);
 const STORAGE_KEY = "alphaloop-theme";
 
 function resolveInitial(): Theme {
-  const saved = localStorage.getItem(STORAGE_KEY);
-  if (saved === "dark" || saved === "light") return saved;
   return "dark";
 }
 

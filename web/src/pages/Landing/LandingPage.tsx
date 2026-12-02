@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { ArrowUpRight } from "lucide-react";
+import BlurText from "@/components/BlurText";
+import LightRays from "@/components/LightRays";
 import FadeContent from "@/components/reactbits/FadeContent/FadeContent";
 
 /**
- * 启动过渡页(简约版):
- * 纯色深底 + LogoMark(复用侧栏标识) + 品牌名 + 细线进度条。
- * 无 WebGL/无故障/无金属液态/无解码打字,1.8s 后自动进入。
+ * Obsidian 启动过渡页：
+ * 黑曜石底盘 + 钨金琥珀微光 + 品牌标 + 极细加载条，1.6s 后平滑进入工作区。
  */
 export function LandingPage({ onDone }: { onDone: () => void }) {
   const [progress, setProgress] = useState(0);
@@ -13,7 +14,7 @@ export function LandingPage({ onDone }: { onDone: () => void }) {
 
   useEffect(() => {
     const start = performance.now();
-    const dur = 1800;
+    const dur = 1600;
     let raf = 0;
     const tick = (now: number) => {
       const p = Math.min((now - start) / dur, 1);
@@ -21,7 +22,7 @@ export function LandingPage({ onDone }: { onDone: () => void }) {
       if (p < 1) raf = requestAnimationFrame(tick);
       else {
         setLeaving(true);
-        window.setTimeout(onDone, 350);
+        window.setTimeout(onDone, 320);
       }
     };
     raf = requestAnimationFrame(tick);
@@ -30,38 +31,45 @@ export function LandingPage({ onDone }: { onDone: () => void }) {
 
   return (
     <div
-      className="flex h-full flex-col items-center justify-center bg-[#0a0a0c] transition-opacity duration-400 ease-out"
+      className="relative flex h-full cursor-pointer flex-col items-center justify-center overflow-hidden bg-[#07090d] transition-opacity duration-400 ease-out"
       style={{ opacity: leaving ? 0 : 1 }}
       onClick={() => {
         setLeaving(true);
-        window.setTimeout(onDone, 250);
+        window.setTimeout(onDone, 220);
       }}
-      title="点击进入"
+      title="点击立即进入"
     >
-      <FadeContent duration={800} delay={100}>
-        <div className="flex flex-col items-center gap-5">
-          {/* Logo mark:与侧栏一致的实心电光黄块+箭头 */}
-          <span className="inline-flex size-16 items-center justify-center rounded-[14px] bg-accent shadow-[0_0_30px_-4px_rgba(216,255,61,0.3)]">
-            <ArrowUpRight className="text-on-accent" size={36} strokeWidth={3} />
+      <div className="pointer-events-none fixed inset-0 z-0" aria-hidden="true">
+        <LightRays raysOrigin="top-center" raysColor="#e5a93c" opacity={0.14} rayLength={1.2} lightSpread={1.1} />
+      </div>
+
+      <FadeContent duration={700} delay={80}>
+        <div className="relative z-10 flex flex-col items-center gap-5">
+          <span className="inline-flex size-16 items-center justify-center rounded-[15px] border border-[#e5a93c]/40 bg-[#e5a93c]/15 text-[#e5a93c] shadow-[0_0_32px_-4px_rgba(229,169,60,0.38)]">
+            <ArrowUpRight size={34} strokeWidth={2.8} />
           </span>
 
-          <h1 className="font-display text-[28px] font-black tracking-[0.06em] text-[#f5f6f8]">
-            ALPHALOOP
-          </h1>
+          <div className="text-center">
+            <BlurText
+              text="ALPHALOOP"
+              animateBy="letters"
+              delay={35}
+              trigger="load"
+              className="font-display text-[28px] font-black tracking-[0.08em] text-[#eef0f3]"
+            />
+            <div className="mt-1 font-mono text-[10px] tracking-[0.26em] text-[#6b7280]">
+              OBSIDIAN QUANT TERMINAL
+            </div>
+          </div>
 
-          {/* 极细进度条 */}
-          <div className="mt-1 h-[2px] w-[180px] overflow-hidden rounded-full bg-[#1e1e25]">
+          <div className="mt-1 h-[2px] w-[196px] overflow-hidden rounded-full bg-white/[0.08]">
             <div
-              className="h-full rounded-full bg-accent transition-[width] duration-150 ease-out"
+              className="h-full rounded-full bg-gradient-to-r from-[#b98222] via-[#e5a93c] to-[#f4c76b] transition-[width] duration-150 ease-out"
               style={{ width: `${progress * 100}%` }}
             />
           </div>
         </div>
       </FadeContent>
-
-      <div className="absolute bottom-6 font-mono text-[10px] tracking-[0.3em] text-[#60656f]">
-        VOLT TERMINAL · v3.0
-      </div>
     </div>
   );
 }

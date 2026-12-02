@@ -1,7 +1,14 @@
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { ExternalLink } from "lucide-react";
+import GlareHover from "@/components/GlareHover";
+import RubberSegment from "@/components/RubberSegment";
+import SpecularButton from "@/components/SpecularButton";
+import SquishSwitch from "@/components/SquishSwitch";
+import StatusMark from "@/components/StatusMark";
+import { ObsidianModal } from "@/components/shell/ObsidianModal";
 import { PageHeader } from "@/components/shell/PageHeader";
+import { VoltButton } from "@/components/shell/VoltButton";
 import {
   useAdminProviders,
   useCreateProvider,
@@ -62,38 +69,34 @@ export default function ConnectionsPage() {
         subtitle="外部账号只在这一页填写。本机进程看服务管理，主题和告警看系统设置。密钥保存后不再显示。"
       />
 
-      <div className="mt-6 flex flex-wrap items-center gap-2">
-        {CONNECTION_GROUPS.map((item) => {
-          const count = ALL_PROVIDER_SCHEMAS.filter(
-            (schema) => item.categories.includes(schema.category) && rowsFor(schema, rows).length > 0,
-          ).length;
-          const total = ALL_PROVIDER_SCHEMAS.filter((schema) => item.categories.includes(schema.category)).length;
-          const active = item.id === group;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => {
-                setQuery("");
-                setParams({ group: item.id }, { replace: true });
-              }}
-              className={cn(
-                "rounded border px-3 py-1.5 font-mono text-[12px]",
-                active ? "border-accent bg-accent text-black" : "border-border text-text-2",
-              )}
-            >
-              {item.label}
-              <span className={cn("ml-2", active ? "text-black/70" : "text-text-3")}>
-                {count}/{total}
-              </span>
-            </button>
-          );
-        })}
+      <div className="mt-6 flex flex-wrap items-center gap-3">
+        <RubberSegment
+          items={CONNECTION_GROUPS.map((item) => {
+            const count = ALL_PROVIDER_SCHEMAS.filter(
+              (schema) => item.categories.includes(schema.category) && rowsFor(schema, rows).length > 0,
+            ).length;
+            const total = ALL_PROVIDER_SCHEMAS.filter((schema) => item.categories.includes(schema.category)).length;
+            return {
+              value: item.id,
+              label: `${item.label} ${count}/${total}`,
+            };
+          })}
+          value={group}
+          onChange={(id) => {
+            setQuery("");
+            setParams({ group: id }, { replace: true });
+          }}
+          size="sm"
+          trackColor="#121620"
+          thumbColor="#e5a93c"
+          textColor="#949ba6"
+          activeTextColor="#08090c"
+        />
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="筛选名称"
-          className="ml-auto w-[180px] rounded border border-border bg-bg px-3 py-1.5 font-mono text-[12px] text-text outline-none focus:border-accent-text"
+          className="ml-auto w-[190px] rounded-lg border border-white/10 bg-[#121620] px-3 py-1.5 font-mono text-[12px] text-text outline-none focus:border-[#e5a93c]/60"
         />
       </div>
 
@@ -229,177 +232,210 @@ function ConnectionCard({ schema, providers }: { schema: ProviderSchema; provide
     }
   }
 
+  const configured = badge.text === "已配置";
+
   return (
-    <article className="rounded-lg border border-border bg-surface px-4 py-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-[15px] text-text">{schema.label}</h3>
-            <span className="font-mono text-[10px] tracking-wide text-text-3">
-              {CATEGORY_LABELS[schema.category] ?? schema.category}
-            </span>
-            <span className={cn("font-mono text-[10px] tracking-wide", badge.className)}>{badge.text}</span>
-            {chip && (
-              <span className="max-w-[280px] truncate rounded border border-border px-1.5 py-0.5 font-mono text-[10px] text-text-2">
-                {chip}
+    <GlareHover
+      width="100%"
+      height="auto"
+      borderRadius="12px"
+      background="#0f1218"
+      borderColor={configured ? "rgba(20,200,120,0.28)" : "rgba(255,255,255,0.08)"}
+      glareColor="#e5a93c"
+      glareOpacity={0.12}
+    >
+      <article className="obsidian-hairline w-full px-4 py-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <StatusMark
+                status={configured ? "done" : existing?.enabled === false ? "cancelled" : "running"}
+                size={14}
+                color={configured ? "#14c878" : "#e5a93c"}
+              />
+              <h3 className="text-[15px] font-semibold text-text">{schema.label}</h3>
+              <span className="font-mono text-[10px] tracking-wide text-text-3">
+                {CATEGORY_LABELS[schema.category] ?? schema.category}
               </span>
+              <span className={cn("font-mono text-[10px] tracking-wide", badge.className)}>{badge.text}</span>
+              {chip && (
+                <span className="max-w-[280px] truncate rounded border border-white/10 bg-[#141821] px-1.5 py-0.5 font-mono text-[10px] text-text-2">
+                  {chip}
+                </span>
+              )}
+            </div>
+            <p className="mt-1 max-w-[640px] text-[13px] leading-5 text-text-2">{purpose}</p>
+            {existing?.last_error != null && String(existing.last_error) !== "" && (
+              <p className="mt-1 font-mono text-[11px] text-bear">{String(existing.last_error)}</p>
             )}
           </div>
-          <p className="mt-1 max-w-[640px] text-[13px] leading-5 text-text-2">{purpose}</p>
-          {existing?.last_error != null && String(existing.last_error) !== "" && (
-            <p className="mt-1 font-mono text-[11px] text-bear">{String(existing.last_error)}</p>
-          )}
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {href && hrefLabel && (
-            <a
-              href={href}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 rounded border border-border px-3 py-1.5 font-mono text-[12px] text-text-2"
+          <div className="flex flex-wrap items-center gap-2">
+            {href && hrefLabel && (
+              <a
+                href={href}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-[#141821] px-3 py-1.5 font-mono text-[12px] text-text-2 transition hover:border-white/20 hover:text-white"
+              >
+                {hrefLabel}
+                <ExternalLink className="size-3" />
+              </a>
+            )}
+            {existing?.id != null && (
+              <VoltButton
+                size="sm"
+                variant="secondary"
+                disabled={busy}
+                onClick={() => void runTest()}
+              >
+                测试
+              </VoltButton>
+            )}
+            <SpecularButton
+              size="sm"
+              tint="#e5a93c"
+              tintOpacity={0.28}
+              onClick={openForm}
             >
-              {hrefLabel}
-              <ExternalLink className="size-3" />
-            </a>
-          )}
-          {existing?.id != null && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void runTest()}
-              className="rounded border border-border px-3 py-1.5 font-mono text-[12px] text-text-2 disabled:opacity-50"
-            >
-              测试
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => {
-              if (open) {
-                setOpen(false);
-                setConfirmDelete(false);
-                return;
-              }
-              openForm();
-            }}
-            className="rounded bg-accent px-3 py-1.5 font-mono text-[12px] text-black"
-          >
-            {existing ? "更换" : "填入"}
-          </button>
+              {existing ? "更换" : "填入"}
+            </SpecularButton>
+          </div>
         </div>
-      </div>
 
-      {open && (
-        <div className="mt-4 grid gap-3 border-t border-border pt-4">
-          {schema.category === "llm" && (
-            <label className="block">
-              <span className="font-mono text-[11px] text-text-3">实例名</span>
-              <input
-                value={instanceName}
-                onChange={(e) => setInstanceDraft(e.target.value)}
-                className="mt-1 w-full rounded border border-border bg-bg px-3 py-2 font-mono text-[13px] text-text outline-none focus:border-accent-text"
-              />
-              {matches.length > 1 && (
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {matches.map((row) => (
-                    <button
-                      key={String(row.id)}
-                      type="button"
-                      onClick={() => setInstanceDraft(String(row.instance_name ?? resolvedName))}
-                      className="rounded border border-border px-2 py-1 font-mono text-[11px] text-text-2"
+        {open && (
+          <ObsidianModal
+            open
+            onClose={() => {
+              setOpen(false);
+              setConfirmDelete(false);
+            }}
+            tone="amber"
+            maxWidth="max-w-[500px]"
+            eyebrow={`PROVIDER CONFIG · ${CATEGORY_LABELS[schema.category] ?? schema.category}`}
+            title={`${schema.label} 凭据与接入参数`}
+            subtitle="密钥仅在保存时提交后端加密落盘，页面不再回显原文。"
+            footer={
+              <div className="flex w-full flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  {existing?.id != null && (
+                    <VoltButton
+                      size="sm"
+                      variant="secondary"
+                      disabled={busy}
+                      onClick={() => toggle.mutate({ id: Number(existing.id), enable: existing.enabled === false })}
                     >
-                      {String(row.instance_name ?? schema.name)}
-                    </button>
-                  ))}
+                      {existing.enabled === false ? "启用" : "停用"}
+                    </VoltButton>
+                  )}
+                  {existing?.id != null && !confirmDelete && (
+                    <VoltButton size="sm" variant="ghost" onClick={() => setConfirmDelete(true)}>
+                      删除
+                    </VoltButton>
+                  )}
+                  {existing?.id != null && confirmDelete && (
+                    <VoltButton
+                      size="sm"
+                      variant="danger"
+                      disabled={busy}
+                      onClick={async () => {
+                        try {
+                          await remove.mutateAsync(Number(existing.id));
+                          setOpen(false);
+                          setConfirmDelete(false);
+                          setMessage("已删除。");
+                        } catch (err) {
+                          setMessage(explain(err));
+                        }
+                      }}
+                    >
+                      确认删除
+                    </VoltButton>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <VoltButton variant="secondary" onClick={() => setOpen(false)}>取消</VoltButton>
+                  <SpecularButton
+                    size="sm"
+                    tint="#e5a93c"
+                    tintOpacity={0.32}
+                    disabled={busy}
+                    onClick={() => void save()}
+                  >
+                    {busy ? "保存中" : "保存配置"}
+                  </SpecularButton>
+                </div>
+              </div>
+            }
+          >
+            <div className="grid gap-3.5">
+              {schema.category === "llm" && (
+                <label className="block">
+                  <span className="font-mono text-[11px] text-text-3">实例名</span>
+                  <input
+                    value={instanceName}
+                    onChange={(e) => setInstanceDraft(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-white/10 bg-[#141821] px-3 py-2 font-mono text-[13px] text-text outline-none focus:border-[#e5a93c]/60"
+                  />
+                  {matches.length > 1 && (
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {matches.map((row) => (
+                        <button
+                          key={String(row.id)}
+                          type="button"
+                          onClick={() => setInstanceDraft(String(row.instance_name ?? resolvedName))}
+                          className="rounded border border-white/10 px-2 py-1 font-mono text-[11px] text-text-2"
+                        >
+                          {String(row.instance_name ?? schema.name)}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </label>
+              )}
+              {binance && (
+                <div>
+                  <span className="mb-1.5 block font-mono text-[11px] text-text-3">接入环境</span>
+                  <RubberSegment
+                    items={[
+                      { value: "demo", label: "Demo 模拟" },
+                      { value: "live", label: "主站实盘" },
+                    ]}
+                    value={modeValue}
+                    onChange={(v) => setMode(v as "demo" | "live")}
+                    size="sm"
+                    trackColor="#141821"
+                    thumbColor="#e5a93c"
+                    textColor="#949ba6"
+                    activeTextColor="#08090c"
+                  />
                 </div>
               )}
-            </label>
-          )}
-          {binance && (
-            <div className="flex gap-2 font-mono text-[12px]">
-              {(["demo", "live"] as const).map((id) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setMode(id)}
-                  className={modeValue === id ? "text-accent-text" : "text-text-3"}
-                >
-                  {id === "demo" ? "Demo 模拟" : "主站实盘"}
-                </button>
+              {schema.configFields.filter((field) => !(binance && field.key === "base_url")).map((field) => (
+                <FieldInput
+                  key={field.key}
+                  field={field}
+                  value={values[field.key] ?? ""}
+                  onChange={(value) => setValues((prev) => ({ ...prev, [field.key]: value }))}
+                />
               ))}
+              {schema.credentialFields.map((field) => (
+                <FieldInput
+                  key={field.key}
+                  field={field}
+                  value={values[field.key] ?? ""}
+                  onChange={(value) => setValues((prev) => ({ ...prev, [field.key]: value }))}
+                />
+              ))}
+              {existing && schema.credentialFields.length > 0 && (
+                <p className="font-mono text-[11px] text-text-3">密钥留空则保持原值。更换时必填项要一起填。</p>
+              )}
+              {message && <p className="font-mono text-[12px] text-accent-text">{message}</p>}
             </div>
-          )}
-          {schema.configFields.filter((field) => !(binance && field.key === "base_url")).map((field) => (
-            <FieldInput
-              key={field.key}
-              field={field}
-              value={values[field.key] ?? ""}
-              onChange={(value) => setValues((prev) => ({ ...prev, [field.key]: value }))}
-            />
-          ))}
-          {schema.credentialFields.map((field) => (
-            <FieldInput
-              key={field.key}
-              field={field}
-              value={values[field.key] ?? ""}
-              onChange={(value) => setValues((prev) => ({ ...prev, [field.key]: value }))}
-            />
-          ))}
-          {existing && schema.credentialFields.length > 0 && (
-            <p className="font-mono text-[11px] text-text-3">密钥留空则保持原值。更换时必填项要一起填。</p>
-          )}
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void save()}
-              className="w-fit rounded bg-text px-3 py-1.5 font-mono text-[12px] text-bg disabled:opacity-50"
-            >
-              {busy ? "保存中" : "保存"}
-            </button>
-            {existing?.id != null && (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => toggle.mutate({ id: Number(existing.id), enable: existing.enabled === false })}
-                className="rounded border border-border px-3 py-1.5 font-mono text-[12px] text-text-2 disabled:opacity-50"
-              >
-                {existing.enabled === false ? "启用" : "停用"}
-              </button>
-            )}
-            {existing?.id != null && !confirmDelete && (
-              <button
-                type="button"
-                onClick={() => setConfirmDelete(true)}
-                className="rounded border border-border px-3 py-1.5 font-mono text-[12px] text-text-3"
-              >
-                删除
-              </button>
-            )}
-            {existing?.id != null && confirmDelete && (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={async () => {
-                  try {
-                    await remove.mutateAsync(Number(existing.id));
-                    setOpen(false);
-                    setConfirmDelete(false);
-                    setMessage("已删除。");
-                  } catch (err) {
-                    setMessage(explain(err));
-                  }
-                }}
-                className="rounded border border-bear px-3 py-1.5 font-mono text-[12px] text-bear disabled:opacity-50"
-              >
-                确认删除
-              </button>
-            )}
-          </div>
-        </div>
-      )}
-      {message && <p className="mt-3 font-mono text-[12px] text-text-2">{message}</p>}
-    </article>
+          </ObsidianModal>
+        )}
+        {message && !open && <p className="mt-3 font-mono text-[12px] text-text-2">{message}</p>}
+      </article>
+    </GlareHover>
   );
 }
 
@@ -417,15 +453,17 @@ function FieldInput({
   if (field.type === "boolean") {
     const on = value !== "false";
     return (
-      <div className="flex items-center justify-between gap-3">
-        <span className="font-mono text-[11px] text-text-3">{field.label}</span>
-        <button
-          type="button"
-          onClick={() => onChange(on ? "false" : "true")}
-          className={cn("font-mono text-[12px]", on ? "text-accent-text" : "text-text-3")}
-        >
-          {on ? "开" : "关"}
-        </button>
+      <div className="flex items-center justify-between gap-3 rounded-lg border border-white/[0.06] bg-[#121620] px-3 py-2">
+        <span className="font-mono text-[11px] text-text-2">{field.label}</span>
+        <SquishSwitch
+          checked={on}
+          onChange={(checked) => onChange(checked ? "true" : "false")}
+          trackColor="#1d222e"
+          trackOnColor="#e5a93c"
+          thumbColor="#949ba6"
+          thumbOnColor="#08090c"
+          ariaLabel={field.label}
+        />
       </div>
     );
   }

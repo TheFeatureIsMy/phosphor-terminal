@@ -1,15 +1,22 @@
 import { lazy, Suspense, useEffect, useState, type ComponentType } from "react";
-import { BrowserRouter, Navigate, Route, Routes, useNavigate } from "react-router-dom";
-import { Sidebar } from "@/components/shell/Sidebar";
-import { GlobalStatusBar } from "@/components/shell/GlobalStatusBar";
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import AnimatedContent from "@/components/AnimatedContent";
+import GradualBlur from "@/components/GradualBlur";
+import LatticeLoader from "@/components/LatticeLoader";
+import LightRays from "@/components/LightRays";
+import Noise from "@/components/Noise";
+import { CommandDock } from "@/components/shell/CommandDock";
 import { CommandPalette } from "@/components/shell/CommandPalette";
-import { PageHeader } from "@/components/shell/PageHeader";
+import { DomainSubNav } from "@/components/shell/DomainSubNav";
 import { ErrorBoundary } from "@/components/shell/ErrorBoundary";
-import { LandingPage } from "@/pages/Landing/LandingPage";
+import { GlobalStatusBar } from "@/components/shell/GlobalStatusBar";
+import { PageHeader } from "@/components/shell/PageHeader";
 import { InviteAcceptPage, LoginPage } from "@/features/auth";
 import { getAuthToken } from "@/lib/api";
-import { useLocation } from "react-router-dom";
 import { ALL_ROUTES } from "@/lib/nav";
+import { ToastProvider } from "@/lib/toast";
+import { ZenProvider } from "@/lib/zen";
+import { LandingPage } from "@/pages/Landing/LandingPage";
 import DesignPreviews from "@/pages/Previews/DesignPreviews";
 
 const DashboardPage = lazy(() =>
@@ -84,8 +91,16 @@ const StrategyWorkspacePage = lazy(() =>
 
 function PageLoader() {
   return (
-    <div className="flex h-full items-center justify-center text-text-3">
-      <span className="font-mono text-[11px] tracking-[0.2em]">LOADING…</span>
+    <div className="flex h-full items-center justify-center py-24">
+      <LatticeLoader
+        pattern="orbit"
+        grid={3}
+        color="#e5a93c"
+        cellSize={6}
+        gap={3}
+        label="LOADING MODULE"
+        fontSize={11}
+      />
     </div>
   );
 }
@@ -125,7 +140,6 @@ function PlaceholderPage({ title }: { title: string }) {
 
 function Shell() {
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const navigate = useNavigate();
   const { pathname } = useLocation();
   const [entered, setEntered] = useState(
     () => sessionStorage.getItem("alphaloop-launched") === "1"
@@ -142,58 +156,78 @@ function Shell() {
       if (e.key === "k" && (e.metaKey || e.ctrlKey)) {
         e.preventDefault();
         setPaletteOpen((v) => !v);
-        return;
-      }
-      // ⌘1-9 页面切换(带 shortcut 的路由)
-      if ((e.metaKey || e.ctrlKey) && e.key >= "1" && e.key <= "9") {
-        const idx = parseInt(e.key, 10);
-        const target = ALL_ROUTES.find((r) => r.shortcut === idx);
-        if (target) {
-          e.preventDefault();
-          navigate(target.path);
-        }
       }
     };
     document.addEventListener("keydown", down);
     return () => document.removeEventListener("keydown", down);
-  }, [navigate]);
+  }, []);
 
   return (
-    <>
-      <div
-        className="flex h-full bg-bg text-text transition-opacity duration-400 ease-out"
+    <ToastProvider>
+      <ZenProvider>
+        <div
+          className="relative flex h-full flex-col overflow-hidden bg-[#07090d] text-text transition-opacity duration-400 ease-out"
         style={{ opacity: entered ? 1 : 0 }}
       >
-        <Sidebar />
-        <div className="flex min-w-0 flex-1 flex-col">
-          <GlobalStatusBar onOpenPalette={() => setPaletteOpen(true)} />
-          <main className="terminal-grid flex min-h-0 flex-1 flex-col overflow-y-auto">
-            <ErrorBoundary resetKey={pathname}>
-            <Suspense fallback={<PageLoader />}>
-            <Routes>
-              <Route path="/data-sources" element={<Navigate to="/connections" replace />} />
-              <Route path="/" element={<DashboardPage />} />
-              <Route path="/signals" element={<SignalCenterPage />} />
-              {ALL_ROUTES.filter(
-                (r) => r.id !== "dashboard" && r.id !== "signalCenter"
-              ).map((r) => {
-                const Impl = EXTRA_ROUTES[r.id];
-                return (
-                  <Route
-                    key={r.id}
-                    path={r.path}
-                    element={Impl ? <Impl /> : <PlaceholderPage title={r.label} />}
-                  />
-                );
-              })}
-            </Routes>
-            </Suspense>
-            </ErrorBoundary>
-          </main>
+        {/* Obsidian atmospheric lighting backdrop */}
+        <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden" aria-hidden="true">
+          <LightRays
+            raysOrigin="top-center"
+            raysColor="#cbd5e1"
+            opacity={0.06}
+            rayLength={1.25}
+            lightSpread={1.15}
+            fadeDistance={1.1}
+            followMouse
+            mouseInfluence={0.05}
+          />
+          <Noise opacity={0.018} fps={10} blendMode="overlay" />
         </div>
+
+        <GlobalStatusBar onOpenPalette={() => setPaletteOpen(true)} />
+        <DomainSubNav />
+
+        <main className="relative z-10 flex min-h-0 flex-1 flex-col overflow-y-auto pb-28">
+          <ErrorBoundary resetKey={pathname}>
+            <Suspense fallback={<PageLoader />}>
+              <AnimatedContent key={pathname} trigger="mount" distance={6} duration={0.2} blur={0}>
+                <Routes>
+                  <Route path="/data-sources" element={<Navigate to="/connections" replace />} />
+                  <Route path="/" element={<DashboardPage />} />
+                  <Route path="/signals" element={<SignalCenterPage />} />
+                  {ALL_ROUTES.filter(
+                    (r) => r.id !== "dashboard" && r.id !== "signalCenter"
+                  ).map((r) => {
+                    const Impl = EXTRA_ROUTES[r.id];
+                    return (
+                      <Route
+                        key={r.id}
+                        path={r.path}
+                        element={Impl ? <Impl /> : <PlaceholderPage title={r.label} />}
+                      />
+                    );
+                  })}
+                </Routes>
+              </AnimatedContent>
+            </Suspense>
+          </ErrorBoundary>
+        </main>
+
+        <GradualBlur
+          position="bottom"
+          target="parent"
+          height="72px"
+          strength={1.8}
+          opacity={0.92}
+          tint="rgba(7, 9, 13, 0.88)"
+          zIndex={30}
+        />
+
+        <CommandDock />
       </div>
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
-    </>
+    </ZenProvider>
+    </ToastProvider>
   );
 }
 
@@ -240,7 +274,7 @@ export default function App() {
       />
     );
   }
-  if (!authed) {
+  if (!preview && !authed) {
     return <LoginPage onSuccess={() => setAuthed(true)} />;
   }
   return (

@@ -44,97 +44,56 @@ struct IOSExecutionView: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                if let data {
-                    if data.state != "healthy" {
-                        Section {
-                            Label(data.state, systemImage: "exclamationmark.triangle")
-                                .foregroundStyle(.orange)
-                            if !data.reasonCodes.isEmpty {
-                                Text(data.reasonCodes.joined(separator: ", "))
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                    }
+            ZStack {
+                IOSTheme.backgroundView
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        headerRow
 
-                    Section("批量操作") {
-                        Button("全部撤单", role: .destructive) { batch = .cancelAll }
-                            .disabled(data.orders.isEmpty || busy)
-                        Button("全部平仓", role: .destructive) { batch = .closeAll }
-                            .disabled(data.positions.isEmpty || busy)
-                    }
-
-                    Section("挂单 (\(data.orders.count))") {
-                        if data.orders.isEmpty {
-                            Text("无挂单").font(.caption).foregroundStyle(.secondary)
-                        }
-                        ForEach(data.orders) { order in
-                            HStack {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(order.symbol).font(.subheadline.monospaced())
-                                    Text("\(order.side) · \(order.type) · \(order.status)")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                if let price = order.price {
-                                    Text(price, format: .number.precision(.fractionLength(2)))
-                                        .font(.caption.monospacedDigit())
-                                }
-                                Button("撤单", role: .destructive) {
-                                    pending = .cancel(order)
-                                }
-                                .buttonStyle(.bordered)
-                                .controlSize(.small)
-                            }
-                        }
-                    }
-
-                    Section("持仓 (\(data.positions.count))") {
-                        if data.positions.isEmpty {
-                            Text("无持仓").font(.caption).foregroundStyle(.secondary)
-                        }
-                        ForEach(data.positions) { position in
-                            VStack(alignment: .leading, spacing: 4) {
-                                HStack {
-                                    Text(position.symbol).font(.subheadline.monospaced())
-                                    Text(position.side).font(.caption2).foregroundStyle(.secondary)
-                                    Spacer()
-                                    Text(position.unrealizedPnlPct, format: .number.precision(.fractionLength(2)))
-                                        .font(.caption.monospacedDigit())
-                                        .foregroundStyle(position.unrealizedPnl >= 0 ? .green : .red)
-                                }
-                                HStack {
-                                    Text("入场 \(position.avgEntryPrice, format: .number.precision(.fractionLength(2)))")
-                                    Text("现价 \(position.currentPrice, format: .number.precision(.fractionLength(2)))")
-                                    Spacer()
-                                    Button("平仓", role: .destructive) {
-                                        pending = .close(position)
+                        if let data {
+                            if data.state != "healthy" {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Label(data.state.uppercased(), systemImage: "exclamationmark.triangle.fill")
+                                        .font(IOSTheme.mono)
+                                        .foregroundStyle(IOSTheme.warning)
+                                    if !data.reasonCodes.isEmpty {
+                                        Text(data.reasonCodes.joined(separator: " · "))
+                                            .font(IOSTheme.monoLabel)
+                                            .foregroundStyle(IOSTheme.textSecondary)
                                     }
-                                    .buttonStyle(.bordered)
-                                    .controlSize(.small)
                                 }
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
+                                .iosCard(accentBorder: IOSTheme.warning.opacity(0.45))
                             }
+
+                            batchControlCard(data)
+                            ordersCard(data)
+                            positionsCard(data)
+                        } else if !isLoading {
+                            VStack(spacing: 8) {
+                                Text("等待执行数据同步")
+                                    .font(IOSTheme.mono)
+                                    .foregroundStyle(IOSTheme.textSecondary)
+                            }
+                            .iosCard()
+                        }
+
+                        if let error {
+                            Text(error)
+                                .font(IOSTheme.mono)
+                                .foregroundStyle(IOSTheme.bear)
+                                .iosCard(accentBorder: IOSTheme.bear.opacity(0.4))
                         }
                     }
+                    .padding(.horizontal, 18)
+                    .padding(.top, 10)
+                    .padding(.bottom, 100)
                 }
-
-                if let error {
-                    Section {
-                        Text(error).font(.footnote).foregroundStyle(.red)
-                    }
-                }
+                .refreshable { await load() }
             }
-            .scrollContentBackground(.hidden)
-            .background(IOSTheme.background)
-            .navigationTitle("执行")
-            .refreshable { await load() }
+            .toolbar(.hidden, for: .navigationBar)
             .task { await load() }
             .overlay {
-                if isLoading && data == nil { ProgressView("加载中…") }
+                if isLoading && data == nil { ProgressView("加载中…").tint(IOSTheme.accent) }
             }
             .overlay {
                 if busy { ProgressView().padding().background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12)) }
@@ -170,6 +129,144 @@ struct IOSExecutionView: View {
                 Text("批量操作不可逐笔回滚。")
             }
         }
+    }
+
+    private var headerRow: some View {
+        HStack(alignment: .bottom) {
+            VStack(alignment: .leading, spacing: 4) {
+                IOSSectionLabel(text: "Execution Floor")
+                Text("执行")
+                    .font(IOSTheme.title)
+                    .foregroundStyle(IOSTheme.text)
+            }
+            Spacer()
+            if let data {
+                ObsidianPill(
+                    text: "\(data.positions.count) 持仓 · \(data.orders.count) 挂单",
+                    color: data.positions.isEmpty ? IOSTheme.textSecondary : IOSTheme.bull
+                )
+            }
+        }
+    }
+
+    private func batchControlCard(_ data: OrdersPositionsBFFResponse) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            IOSSectionLabel(text: "批量控制")
+            HStack(spacing: 10) {
+                Button {
+                    batch = .cancelAll
+                } label: {
+                    Text("全部撤单")
+                        .font(.system(size: 13, weight: .bold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background(IOSTheme.surface)
+                        .foregroundStyle(data.orders.isEmpty ? IOSTheme.textMuted : IOSTheme.accent)
+                        .overlay(RoundedRectangle(cornerRadius: 9).stroke(IOSTheme.border, lineWidth: 1))
+                        .clipShape(RoundedRectangle(cornerRadius: 9))
+                }
+                .disabled(data.orders.isEmpty || busy)
+
+                Button {
+                    batch = .closeAll
+                } label: {
+                    Text("全部平仓")
+                        .font(.system(size: 13, weight: .bold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background(IOSTheme.bear.opacity(data.positions.isEmpty ? 0.08 : 0.18))
+                        .foregroundStyle(data.positions.isEmpty ? IOSTheme.textMuted : IOSTheme.bear)
+                        .overlay(RoundedRectangle(cornerRadius: 9).stroke(IOSTheme.bear.opacity(0.35), lineWidth: 1))
+                        .clipShape(RoundedRectangle(cornerRadius: 9))
+                }
+                .disabled(data.positions.isEmpty || busy)
+            }
+        }
+        .iosCard()
+    }
+
+    private func ordersCard(_ data: OrdersPositionsBFFResponse) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                IOSSectionLabel(text: "挂单 (\(data.orders.count))")
+                Spacer()
+            }
+            if data.orders.isEmpty {
+                Text("无挂单").font(IOSTheme.mono).foregroundStyle(IOSTheme.textSecondary)
+            } else {
+                ForEach(data.orders) { order in
+                    HStack {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(order.symbol).font(.system(size: 13, weight: .bold, design: .monospaced)).foregroundStyle(IOSTheme.text)
+                            Text("\(order.side) · \(order.type) · \(order.status)")
+                                .font(IOSTheme.monoLabel)
+                                .foregroundStyle(IOSTheme.textSecondary)
+                        }
+                        Spacer()
+                        if let price = order.price {
+                            Text(price, format: .number.precision(.fractionLength(2)))
+                                .font(IOSTheme.mono)
+                                .foregroundStyle(IOSTheme.text)
+                        }
+                        Button("撤单", role: .destructive) {
+                            pending = .cancel(order)
+                        }
+                        .font(IOSTheme.monoLabel)
+                        .padding(.horizontal, 10).padding(.vertical, 6)
+                        .background(IOSTheme.bear.opacity(0.14))
+                        .foregroundStyle(IOSTheme.bear)
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                    }
+                    .padding(11)
+                    .background(IOSTheme.surface)
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(IOSTheme.border, lineWidth: 1))
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                }
+            }
+        }
+        .iosCard()
+    }
+
+    private func positionsCard(_ data: OrdersPositionsBFFResponse) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            IOSSectionLabel(text: "持仓 (\(data.positions.count))")
+            if data.positions.isEmpty {
+                Text("无持仓").font(IOSTheme.mono).foregroundStyle(IOSTheme.textSecondary)
+            } else {
+                ForEach(data.positions) { position in
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text(position.symbol).font(.system(size: 14, weight: .bold, design: .monospaced)).foregroundStyle(IOSTheme.text)
+                            ObsidianPill(text: position.side.uppercased(), color: position.side.lowercased() == "long" ? IOSTheme.bull : IOSTheme.bear)
+                            Spacer()
+                            Text(position.unrealizedPnlPct, format: .number.precision(.fractionLength(2)))
+                                .font(.system(size: 13, weight: .bold, design: .monospaced))
+                                .foregroundStyle(position.unrealizedPnl >= 0 ? IOSTheme.bull : IOSTheme.bear)
+                        }
+                        HStack {
+                            Text("入场 \(position.avgEntryPrice, format: .number.precision(.fractionLength(2)))")
+                            Text("现价 \(position.currentPrice, format: .number.precision(.fractionLength(2)))")
+                            Spacer()
+                            Button("平仓", role: .destructive) {
+                                pending = .close(position)
+                            }
+                            .font(IOSTheme.monoLabel)
+                            .padding(.horizontal, 10).padding(.vertical, 5)
+                            .background(IOSTheme.bear.opacity(0.14))
+                            .foregroundStyle(IOSTheme.bear)
+                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                        }
+                        .font(IOSTheme.monoLabel)
+                        .foregroundStyle(IOSTheme.textSecondary)
+                    }
+                    .padding(12)
+                    .background(IOSTheme.surface)
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(IOSTheme.border, lineWidth: 1))
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                }
+            }
+        }
+        .iosCard()
     }
 
     private func load() async {

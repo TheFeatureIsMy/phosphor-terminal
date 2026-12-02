@@ -597,3 +597,174 @@ export interface DisableAutoResponse {
   command_ids: string[];
   firewall_active: boolean;
 }
+
+// ---------- /api/v2/manipulation (extended) ----------
+export interface ManipulationRadarOverview {
+  active_cases: ManipulationCaseSummary[];
+  total_active: number;
+  by_stage: Record<string, number>;
+  high_risk_symbols: string[];
+  recent_alerts: ManipulationAlertItem[];
+  state?: string;
+  reason_codes?: string[];
+}
+
+export interface ManipulationCaseDetail {
+  id: string;
+  symbol: string;
+  market: string;
+  manipulation_type: string;
+  lifecycle_stage: string;
+  confidence: number;
+  risk_level?: string;
+  completeness?: number;
+  max_confidence?: number;
+  evidence: Record<string, unknown>;
+  evidence_layers?: Record<string, { available?: boolean; score?: number; summary?: string }>;
+  timeline: Array<{ stage: string; entered_at: string; confidence: number }>;
+  trading_signal?: {
+    conservative?: { action: string; direction: string; sizing: string; rationale: string };
+    aggressive?: { action: string; direction: string; sizing: string; rationale: string };
+    action?: string;
+    direction?: string;
+    sizing?: string;
+    rationale?: string;
+  };
+  affected_symbols?: string[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ManipulationAlertItem {
+  id?: string;
+  case_id?: string;
+  symbol: string;
+  manipulation_type?: string;
+  lifecycle_stage?: string;
+  severity?: string;
+  message?: string;
+  confidence?: number;
+  created_at?: string;
+}
+
+export interface ManipulationSignalItem {
+  case_id: string;
+  symbol: string;
+  manipulation_type: string;
+  lifecycle_stage: string;
+  signal: {
+    action: string;
+    direction: string;
+    sizing: string;
+    stop_loss: string;
+    rationale: string;
+    risk_level: string;
+  };
+}
+
+export interface StrategyImpactResponse {
+  case_id: string;
+  affected_strategies: Array<{ strategy_id?: string; name?: string; impact?: string; action?: string }>;
+  total_affected: number;
+  total_protected: number;
+}
+
+export interface HistoricalScanResponse {
+  symbol: string;
+  scanned_candles: number;
+  events_detected: number;
+  confirmed_cases: number;
+  state?: string;
+  reason_codes?: string[];
+}
+
+// ---------- /api/ai-research/v2 + factors + rag ----------
+export interface AgentOpinion {
+  role: string;
+  stance: string;
+  reasoning: string;
+  confidence: number;
+  key_factors: string[];
+}
+
+export interface ResearchReportResponse {
+  id: string;
+  run_id: number;
+  symbol: string;
+  market: string;
+  timeframe: string;
+  rating: string;
+  direction: string;
+  confidence: number;
+  uncertainty: number;
+  risk_level: string;
+  agent_opinions: Record<string, AgentOpinion>;
+  summary: string;
+  facts: string[];
+  model_interpretation: string;
+  trading_implication: string;
+  risk_warning: string;
+  strategy_impact: string;
+  evidence: string[];
+  prompt_version?: string;
+  created_at?: string | null;
+}
+
+export interface SignalCandidateResponse {
+  id: string;
+  report_id: string;
+  symbol: string;
+  direction: string;
+  confidence: number;
+  risk_level: string;
+  reasoning: string;
+  entry_logic: string;
+  exit_logic: string;
+  suggested_indicators: string[];
+  time_horizon: string;
+  can_live_trade: boolean;
+  can_backtest: boolean;
+  can_paper_trade: boolean;
+  requires_human_confirm: boolean;
+  created_at?: string | null;
+}
+
+export interface StrategyDraftResponse {
+  id: string;
+  candidate_id: string;
+  report_id: string;
+  name: string;
+  description: string;
+  rule_dsl: Record<string, unknown>;
+  dsl_valid: boolean;
+  dsl_errors: Array<Record<string, unknown>>;
+  dsl_warnings: Array<Record<string, unknown>>;
+  source_type: string;
+  auto_execute: boolean;
+  requires_human_confirm: boolean;
+  created_at?: string | null;
+}
+
+export interface FactorMeta {
+  name: string;
+  category: string;
+  description: string;
+}
+
+export interface RagDocument {
+  id: number | string;
+  filename: string;
+  source?: string;
+  chunks_count?: number;
+  created_at?: string;
+}
+
+export interface ShadowWindowRow {
+  symbol?: string;
+  timeframe?: string;
+  state?: string;
+  bars_elapsed?: number;
+  bars_required?: number;
+  status?: string;
+  [key: string]: unknown;
+}

@@ -35,13 +35,13 @@ export function PageHeader({
   return (
     <div className={cn("space-y-3", className)}>
       <div className="flex items-baseline gap-4">
-        <div className="flex items-center gap-2">
-          {/* 电光竖条(页头签名) */}
+        <div className="flex items-center gap-3">
+          {/* 钨金微光竖条 */}
           <span
-            className="h-[30px] w-[3px] rounded-sm bg-accent"
-            style={{ boxShadow: "0 0 5px color-mix(in srgb, var(--accent) 50%, transparent)" }}
+            className="h-7 w-[2.5px] rounded-full bg-gradient-to-b from-[#e5a93c] to-[#e5a93c]/20"
+            style={{ boxShadow: "0 0 10px rgba(229, 169, 60, 0.35)" }}
           />
-          <div className="space-y-1">
+          <div className="space-y-0.5">
             <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em]">
               <ShinyText
                 text={"// " + eyebrow}
@@ -51,7 +51,7 @@ export function PageHeader({
                 className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em]"
               />
             </div>
-            <h1 className="font-display text-[26px] font-bold leading-tight tracking-[-0.3px] text-text">
+            <h1 className="font-display text-[22px] font-bold leading-tight tracking-[-0.02em] text-text">
               {firstVisit ? (
                 <DecryptedText
                   text={title}

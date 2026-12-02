@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import ClickSpark from "@/components/reactbits/ClickSpark/ClickSpark";
 import { cn } from "@/lib/utils";
 
 type Variant = "primary" | "secondary" | "ghost" | "danger";
@@ -6,13 +7,13 @@ type Size = "sm" | "md" | "lg";
 
 const variantCls: Record<Variant, string> = {
   primary:
-    "bg-accent text-on-accent font-semibold hover:bg-accent-light active:bg-accent",
+    "bg-accent text-on-accent font-semibold hover:bg-accent-light active:bg-accent shadow-[0_6px_18px_-8px_rgba(229,169,60,0.45)]",
   secondary:
-    "border border-border bg-surface text-text font-medium hover:border-border-hover hover:bg-surface-hover",
+    "border border-white/[0.10] bg-surface text-text font-medium hover:border-white/[0.20] hover:bg-surface-hover",
   ghost:
     "text-text-2 font-medium hover:bg-surface-hover hover:text-text",
   danger:
-    "bg-bear/12 text-bear font-semibold hover:bg-bear/18",
+    "border border-bear/25 bg-bear/12 text-bear font-semibold hover:bg-bear/18",
 };
 
 const sizeCls: Record<Size, string> = {
@@ -23,7 +24,7 @@ const sizeCls: Record<Size, string> = {
 
 /**
  * 全站统一按钮。
- * primary=实底lime(CTA), secondary=描边(辅助), ghost=透明(次要), danger=红色(危险)。
+ * primary=钨金琥珀 CTA(带 ClickSpark 粒子微反馈), secondary=描边, ghost=透明, danger=熔断红。
  */
 export function VoltButton({
   variant = "primary",
@@ -44,7 +45,7 @@ export function VoltButton({
   type?: "button" | "submit" | "reset";
   children: ReactNode;
 }) {
-  return (
+  const btn = (
     <button
       type={type}
       disabled={disabled}
@@ -60,4 +61,13 @@ export function VoltButton({
       {children}
     </button>
   );
+
+  if (variant === "primary" && !disabled) {
+    return (
+      <ClickSpark sparkColor="#f5c96e" sparkSize={8} sparkRadius={14} sparkCount={6} duration={320}>
+        {btn}
+      </ClickSpark>
+    );
+  }
+  return btn;
 }

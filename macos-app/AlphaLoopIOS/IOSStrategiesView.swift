@@ -21,17 +21,23 @@ struct IOSStrategiesView: View {
                             IOSStrategyDetailView(strategy: strategy, client: client)
                         } label: {
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(strategy.name).font(.headline)
-                                Text(strategy.statusLabel)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                HStack {
+                                    Text(strategy.name)
+                                        .font(.system(size: 15, weight: .bold))
+                                        .foregroundStyle(IOSTheme.text)
+                                    Spacer()
+                                    ObsidianPill(text: strategy.statusLabel, color: IOSTheme.accent)
+                                }
                             }
+                            .padding(.vertical, 4)
                         }
+                        .listRowBackground(IOSTheme.card)
                     }
+                    .listStyle(.insetGrouped)
                 }
             }
             .scrollContentBackground(.hidden)
-            .background(IOSTheme.background)
+            .background(IOSTheme.backgroundView)
             .navigationTitle("策略")
             .refreshable { await load() }
             .task { await load() }

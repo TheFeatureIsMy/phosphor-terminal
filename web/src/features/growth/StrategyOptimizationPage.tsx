@@ -1,10 +1,13 @@
 import { useState } from "react";
-import { ArrowRight, Check, Wand2 } from "lucide-react";
+import { ArrowRight, Wand2 } from "lucide-react";
+import SlideCommit from "@/components/SlideCommit";
+import SpecularButton from "@/components/SpecularButton";
+import StatusMark from "@/components/StatusMark";
 import { PageHeader } from "@/components/shell/PageHeader";
-import { VoltButton } from "@/components/shell/VoltButton";
 import { VoltCard } from "@/components/shell/VoltCard";
 import { FadeIn } from "@/components/effects/FadeIn";
 import { useAdvanceCandidate, useConfirmCandidate, useStrategyCandidates } from "@/lib/hooks";
+import { useToast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
 function statusTone(s: string): string {
@@ -15,6 +18,7 @@ function statusTone(s: string): string {
 }
 
 export default function StrategyOptimizationPage() {
+  const { notify } = useToast();
   const { data: candidates } = useStrategyCandidates();
   const advance = useAdvanceCandidate();
   const confirm = useConfirmCandidate();
@@ -41,10 +45,15 @@ export default function StrategyOptimizationPage() {
           <div className="space-y-3.5">
             {candidates!.map((c) => (
               <VoltCard key={c.id} spotlight className="p-5">
-                <div className="flex items-center gap-3">
-                  <span className="font-mono text-[13px] font-semibold text-text">
-                    #{c.candidate_dsl_hash.slice(0, 10) || c.id.slice(0, 8)}
-                  </span>
+                  <div className="flex items-center gap-3">
+                    <StatusMark
+                      status={c.dsl_valid ? "done" : "failed"}
+                      size={15}
+                      color={c.dsl_valid ? "#14c878" : "#ef455a"}
+                    />
+                    <span className="font-mono text-[13px] font-semibold text-text">
+                      #{c.candidate_dsl_hash.slice(0, 10) || c.id.slice(0, 8)}
+                    </span>
                   <span className={cn(
                     "rounded-md px-2 py-0.5 text-[11px] font-semibold",
                     c.dsl_valid ? "bg-bull/12 text-bull" : "bg-bear/12 text-bear"
@@ -68,38 +77,41 @@ export default function StrategyOptimizationPage() {
                   <p className="mt-3 text-[13px] leading-relaxed text-text-2">{c.rationale}</p>
                 )}
                 {/* 操作按钮 */}
-                <div className="mt-3.5 flex items-center gap-2 border-t border-border/40 pt-3.5">
+                <div className="mt-3.5 flex flex-wrap items-center gap-3 border-t border-border/40 pt-3.5">
                   {c.dsl_valid && c.status !== "confirmed" && c.status !== "applied" && (
                     <>
-                      <VoltButton
+                      <SpecularButton
                         size="sm"
-                        variant="secondary"
-                        icon={<ArrowRight />}
+                        tint="#e5a93c"
+                        tintOpacity={0.22}
                         disabled={advance.isPending}
                         onClick={() => {
                           setMsg("");
                           advance.mutate(c.id, {
-                            onSuccess: () => setMsg(`候选 #${c.id.slice(0, 8)} 已推进到下一阶段`),
+                            onSuccess: () => {
+                              setMsg(`候选 #${c.id.slice(0, 8)} 已推进到下一阶段`);
+                              notify("候选已推进", `#${c.id.slice(0, 8)}`, "amber");
+                            },
                             onError: (e) => setMsg(e instanceof Error ? e.message : "推进失败"),
                           });
                         }}
                       >
-                        推进
-                      </VoltButton>
-                      <VoltButton
-                        size="sm"
-                        icon={<Check />}
+                        <ArrowRight className="size-3.5" /> 推进阶段
+                      </SpecularButton>
+                      <SlideCommit
+                        label="右滑确认为策略版本"
+                        doneLabel="已写入策略版本"
                         disabled={confirm.isPending}
-                        onClick={() => {
-                          setMsg("");
-                          confirm.mutate(c.id, {
-                            onSuccess: () => setMsg(`候选 #${c.id.slice(0, 8)} 已确认为策略版本`),
-                            onError: (e) => setMsg(e instanceof Error ? e.message : "确认失败"),
-                          });
+                        successColor="#14c878"
+                        trackColor="#181c26"
+                        handleColor="#e5a93c"
+                        width={220}
+                        onConfirm={async () => {
+                          await confirm.mutateAsync(c.id);
+                          setMsg(`候选 #${c.id.slice(0, 8)} 已确认为策略版本`);
+                          notify("候选已确认", "已进入策略版本流水线", "bull");
                         }}
-                      >
-                        确认为策略
-                      </VoltButton>
+                      />
                     </>
                   )}
                   {(c.status === "confirmed" || c.status === "applied") && (

@@ -1,0 +1,273 @@
+import { useState } from "react";
+import { BookOpen, FlaskConical, Search, Sparkles } from "lucide-react";
+import GlareHover from "@/components/GlareHover";
+import LatticeLoader from "@/components/LatticeLoader";
+import SpecularButton from "@/components/SpecularButton";
+import { EmptyState } from "@/components/shell/EmptyState";
+import { VoltButton } from "@/components/shell/VoltButton";
+import { VoltCard } from "@/components/shell/VoltCard";
+import {
+  useFactorList,
+  useRagGenerate,
+  useRagKnowledge,
+  useRagSearch,
+  useRunFactorResearch,
+} from "@/lib/hooks";
+import { useToast } from "@/lib/toast";
+import { cn } from "@/lib/utils";
+
+export function FactorLabPanel() {
+  const { notify } = useToast();
+  const { data: factors, isLoading } = useFactorList();
+  const runFactor = useRunFactorResearch();
+  const [selectedFactor, setSelectedFactor] = useState<string>("");
+  const [universe, setUniverse] = useState("BTC/USDT,ETH/USDT,SOL/USDT");
+  const [result, setResult] = useState<Record<string, unknown> | null>(null);
+
+  const list = factors ?? [];
+  const activeFactor = selectedFactor || list[0]?.name || "momentum";
+
+  return (
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.2fr_1fr]">
+      <VoltCard spotlight className="p-5">
+        <div className="mb-3 flex items-center justify-between">
+          <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#949ba6]">
+            <FlaskConical className="size-4 text-[#e5a93c]" />
+            系统因子库 ({list.length})
+          </div>
+        </div>
+        {isLoading ? (
+          <div className="flex justify-center py-12">
+            <LatticeLoader pattern="dots" color="#e5a93c" label="LOADING FACTORS" />
+          </div>
+        ) : list.length === 0 ? (
+          <EmptyState compact icon={<FlaskConical />} title="暂无可用因子" description="后端 Factor Registry 加载后将在这里展示。" />
+        ) : (
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            {list.map((f) => {
+              const active = activeFactor === f.name;
+              return (
+                <GlareHover
+                  key={f.name}
+                  width="100%"
+                  height="auto"
+                  borderRadius="10px"
+                  background={active ? "rgba(229,169,60,0.1)" : "#121620"}
+                  borderColor={active ? "rgba(229,169,60,0.55)" : "rgba(255,255,255,0.08)"}
+                  glareColor="#e5a93c"
+                  glareOpacity={0.14}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setSelectedFactor(f.name)}
+                    className="w-full p-3 text-left"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-[12.5px] font-bold text-white">{f.name}</span>
+                      <span className="rounded bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px] text-[#e5a93c]">
+                        {f.category}
+                      </span>
+                    </div>
+                    <p className="mt-1 line-clamp-2 text-[11.5px] text-[#949ba6]">{f.description || "量化因子检测"}</p>
+                  </button>
+                </GlareHover>
+              );
+            })}
+          </div>
+        )}
+      </VoltCard>
+
+      <VoltCard spotlight className="space-y-4 p-5">
+        <div className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#949ba6]">
+          单因子回测与 IC 检定
+        </div>
+        <div>
+          <label className="mb-1.5 block font-mono text-[10px] uppercase tracking-[0.08em] text-[#6b7280]">
+            选中因子
+          </label>
+          <div className="rounded-lg border border-[#e5a93c]/35 bg-[#121620] px-3 py-2 font-mono text-[13px] font-semibold text-[#e5a93c]">
+            {activeFactor}
+          </div>
+        </div>
+        <div>
+          <label className="mb-1.5 block font-mono text-[10px] uppercase tracking-[0.08em] text-[#6b7280]">
+            资产池 (逗号分隔)
+          </label>
+          <input
+            value={universe}
+            onChange={(e) => setUniverse(e.target.value)}
+            className="w-full rounded-lg border border-white/10 bg-[#121620] px-3 py-2 font-mono text-[12.5px] text-white outline-none focus:border-[#e5a93c]/60"
+          />
+        </div>
+        <SpecularButton
+          size="sm"
+          tint="#e5a93c"
+          tintOpacity={0.32}
+          className="w-full"
+          disabled={runFactor.isPending}
+          onClick={() => {
+            const assets = universe.split(",").map((s) => s.trim()).filter(Boolean);
+            runFactor.mutate(
+              { universe: assets, factor_name: activeFactor, period: "180d", forward_days: 5 },
+              {
+                onSuccess: (res) => {
+                  setResult(res);
+                  notify("因子评估完成", `${activeFactor} 已完成统计检定`, "bull");
+                },
+                onError: (e) => notify("因子评估失败", e instanceof Error ? e.message : "请求失败", "bear"),
+              }
+            );
+          }}
+        >
+          {runFactor.isPending ? "计算 IC / 分层收益…" : "运行因子评估"}
+        </SpecularButton>
+
+        {result && (
+          <pre className="max-h-[260px] overflow-auto rounded-lg border border-white/[0.08] bg-[#080a0f] p-3 font-mono text-[11px] text-[#cbd5e1]">
+            {JSON.stringify(result, null, 2)}
+          </pre>
+        )}
+      </VoltCard>
+    </div>
+  );
+}
+
+export function RagWorkspacePanel() {
+  const { notify } = useToast();
+  const { data: docs, isLoading } = useRagKnowledge();
+  const search = useRagSearch();
+  const generate = useRagGenerate();
+
+  const [query, setQuery] = useState("");
+  const [prompt, setPrompt] = useState("");
+  const [hits, setHits] = useState<Array<Record<string, unknown>>>([]);
+  const [generated, setGenerated] = useState<Record<string, unknown> | null>(null);
+
+  return (
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <VoltCard spotlight className="space-y-4 p-5">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#949ba6]">
+            <BookOpen className="size-4 text-[#e5a93c]" />
+            投研知识库文档 ({(docs ?? []).length})
+          </div>
+        </div>
+
+        <div className="flex gap-2">
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="检索研究笔记、市场微观结构规则…"
+            className="flex-1 rounded-lg border border-white/10 bg-[#121620] px-3 py-2 text-[12.5px] text-white outline-none focus:border-[#e5a93c]/60"
+          />
+          <VoltButton
+            size="sm"
+            disabled={!query.trim() || search.isPending}
+            onClick={() =>
+              search.mutate(
+                { query: query.trim(), top_k: 5 },
+                {
+                  onSuccess: (res) => setHits(res.results ?? []),
+                  onError: (e) => notify("检索失败", e instanceof Error ? e.message : "请检查连接", "bear"),
+                }
+              )
+            }
+          >
+            <Search className="size-3.5" /> 检索
+          </VoltButton>
+        </div>
+
+        {hits.length > 0 && (
+          <div className="space-y-2 rounded-xl border border-[#e5a93c]/25 bg-[#e5a93c]/5 p-3">
+            <div className="font-mono text-[10px] font-semibold text-[#e5a93c]">检索命中 ({hits.length})</div>
+            {hits.map((h, i) => (
+              <div key={i} className="rounded-lg bg-[#0a0c11] p-2.5 text-xs text-[#cbd5e1]">
+                <div className="flex justify-between font-mono text-[10.5px] text-[#949ba6]">
+                  <span>{String(h.filename ?? "doc")}</span>
+                  <span className="text-[#14c878]">rel {String(h.relevance ?? "—")}</span>
+                </div>
+                <p className="mt-1 line-clamp-3">{String(h.content ?? "")}</p>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {isLoading ? (
+          <div className="flex justify-center py-8">
+            <LatticeLoader pattern="pulse" color="#e5a93c" label="LOADING KNOWLEDGE" />
+          </div>
+        ) : (docs ?? []).length === 0 ? (
+          <EmptyState compact icon={<BookOpen />} title="知识库为空" description="通过 /api/rag/upload 上传研报 PDF 或文本后会显示在这里。" />
+        ) : (
+          <div className="divide-y divide-white/[0.06] rounded-xl border border-white/[0.08] bg-[#10141d]">
+            {docs!.map((d) => (
+              <div key={String(d.id)} className="flex items-center justify-between px-4 py-2.5 text-xs">
+                <span className="font-medium text-white">{d.filename}</span>
+                <span className="font-mono text-[10.5px] text-[#949ba6]">{d.chunks_count ?? 0} chunks</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </VoltCard>
+
+      <VoltCard spotlight className="space-y-4 p-5">
+        <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#949ba6]">
+          <Sparkles className="size-4 text-[#e5a93c]" />
+          RAG 上下文策略合成与安全审计
+        </div>
+        <textarea
+          rows={4}
+          value={prompt}
+          onChange={(e) => setPrompt(e.target.value)}
+          placeholder="描述想结合知识库研报生成的交易逻辑，例如：基于 1H OB 突破与 FVG 回踩的顺势防守策略…"
+          className="w-full rounded-xl border border-white/10 bg-[#121620] p-3 text-[13px] text-white outline-none focus:border-[#e5a93c]/60"
+        />
+        <SpecularButton
+          size="sm"
+          tint="#e5a93c"
+          tintOpacity={0.32}
+          className="w-full"
+          disabled={!prompt.trim() || generate.isPending}
+          onClick={() =>
+            generate.mutate(
+              { prompt: prompt.trim(), risk_level: "medium", market: "crypto" },
+              {
+                onSuccess: (res) => {
+                  setGenerated(res);
+                  notify("RAG 策略合成完成", "已完成安全规则扫描", "bull");
+                },
+                onError: (e) => notify("合成失败", e instanceof Error ? e.message : "请检查模型配置", "bear"),
+              }
+            )
+          }
+        >
+          {generate.isPending ? "结合知识库生成中…" : "生成并运行安全审计"}
+        </SpecularButton>
+
+        {generated && (
+          <div className="space-y-2 rounded-xl border border-white/[0.08] bg-[#080a0f] p-3.5 text-xs">
+            <div className="flex items-center justify-between">
+              <span className="font-bold text-white">安全扫描状态</span>
+              <span
+                className={cn(
+                  "rounded px-2 py-0.5 font-mono text-[11px] font-semibold",
+                  String(generated.safety_status) === "safe" || String(generated.safety_status) === "pass"
+                    ? "bg-bull/15 text-bull"
+                    : "bg-warn/15 text-warn"
+                )}
+              >
+                {String(generated.safety_status ?? "CHECKED")}
+              </span>
+            </div>
+            {generated.explanation != null && (
+              <p className="text-[#949ba6]">{String(generated.explanation)}</p>
+            )}
+            <pre className="max-h-[200px] overflow-auto rounded-lg bg-black/40 p-2.5 font-mono text-[11px] text-[#cbd5e1]">
+              {String(generated.code ?? "")}
+            </pre>
+          </div>
+        )}
+      </VoltCard>
+    </div>
+  );
+}

@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { Waves, Layers } from "lucide-react";
+import CometDial from "@/components/CometDial";
+import RubberSegment from "@/components/RubberSegment";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { EmptyState } from "@/components/shell/EmptyState";
 import { VoltCard } from "@/components/shell/VoltCard";
@@ -8,6 +10,7 @@ import { FadeIn } from "@/components/effects/FadeIn";
 import { useMarketStructure } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
 
+const SYMBOLS = ["BTC/USDT", "ETH/USDT", "SOL/USDT"];
 const TIMEFRAMES = ["5m", "15m", "1h", "4h"];
 
 const REGIME_LABELS: Record<string, string> = {
@@ -31,8 +34,10 @@ function zoneTone(direction: string, status: string): string {
 }
 
 export default function MarketStructurePage() {
+  const [symbol, setSymbol] = useState("BTC/USDT");
   const [tf, setTf] = useState("5m");
-  const { data } = useMarketStructure("BTC/USDT", tf);
+  const { data } = useMarketStructure(symbol, tf);
+  const score = Math.round(data?.structure_score ?? 0);
 
   return (
     <div className="mx-auto w-full max-w-[1340px] space-y-4 px-7 py-6">
@@ -40,36 +45,59 @@ export default function MarketStructurePage() {
         <PageHeader
           eyebrow="MARKET STRUCTURE"
           title="市场结构"
-          subtitle={`${data?.symbol ?? "BTC/USDT"} · ${regimeLabel(data?.market_regime)} · ${pdLabel(data?.premium_discount)}`}
+          subtitle={`${data?.symbol ?? symbol} · ${regimeLabel(data?.market_regime)} · ${pdLabel(data?.premium_discount)}`}
           trailing={
-            <div className="flex gap-1">
-              {TIMEFRAMES.map((t) => (
-                <button
-                  key={t}
-                  onClick={() => setTf(t)}
-                  className={cn(
-                    "rounded-lg px-3 py-1.5 font-mono text-[12px] font-semibold transition-colors",
-                    tf === t ? "bg-accent-soft text-accent-text" : "text-text-2 hover:text-text"
-                  )}
-                >
-                  {t}
-                </button>
-              ))}
+            <div className="flex flex-wrap items-center gap-2.5">
+              <RubberSegment
+                items={SYMBOLS}
+                value={symbol}
+                onChange={setSymbol}
+                size="sm"
+                trackColor="#121620"
+                thumbColor="#e5a93c"
+                textColor="#949ba6"
+                activeTextColor="#08090c"
+              />
+              <RubberSegment
+                items={TIMEFRAMES}
+                value={tf}
+                onChange={setTf}
+                size="sm"
+                trackColor="#121620"
+                thumbColor="#e5a93c"
+                textColor="#949ba6"
+                activeTextColor="#08090c"
+              />
             </div>
           }
         />
       </FadeIn>
 
       <FadeIn index={1}>
-        <MetricTileGrid
-          columns={4}
-          tiles={[
-            { label: "结构评分", value: (data?.structure_score ?? 0).toFixed(1), color: "var(--accent-text)" },
-            { label: "活跃区域", value: `${(data?.zones ?? []).filter((z) => z.status === "active").length}`, color: "var(--bull)" },
-            { label: "流动性池", value: `${data?.liquidity_pools.length ?? 0}`, color: "var(--violet)" },
-            { label: "结构事件", value: `${data?.events.length ?? 0}`, color: "var(--warn)" },
-          ]}
-        />
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[220px_1fr]">
+          <VoltCard voltBorder className="flex flex-col items-center justify-center p-4">
+            <CometDial
+              value={Math.min(100, Math.max(0, score))}
+              min={0}
+              max={100}
+              unit="分"
+              label="结构健康分"
+              accent={score >= 60 ? "#14c878" : "#e5a93c"}
+              ink="#eef0f3"
+              size={122}
+              disabled
+            />
+          </VoltCard>
+          <MetricTileGrid
+            columns={4}
+            tiles={[
+              { label: "结构评分", value: (data?.structure_score ?? 0).toFixed(1), color: "var(--accent-text)" },
+              { label: "活跃区域", value: `${(data?.zones ?? []).filter((z) => z.status === "active").length}`, color: "var(--bull)" },
+              { label: "流动性池", value: `${data?.liquidity_pools.length ?? 0}`, color: "var(--violet)" },
+              { label: "结构事件", value: `${data?.events.length ?? 0}`, color: "var(--warn)" },
+            ]}
+          />
+        </div>
       </FadeIn>
 
       <div className="grid grid-cols-2 gap-3.5">

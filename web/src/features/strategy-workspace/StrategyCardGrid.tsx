@@ -1,5 +1,6 @@
 import type { MouseEvent, ReactNode } from "react";
 import { Cpu, History, PlayCircle, Rocket, ShieldCheck } from "lucide-react";
+import GlareHover from "@/components/GlareHover";
 import { useStrategyWorkspace } from "@/lib/hooks";
 import { statusTone } from "@/lib/statusTone";
 
@@ -52,10 +53,20 @@ function StrategyCard({ strategy, onOpen }: { strategy: StrategyCardBrief; onOpe
   };
 
   return (
-    <div
-      onClick={() => onOpen(strategy.id, "canvas")}
-      className="cursor-pointer rounded-[14px] border border-border bg-card p-5 shadow-card transition-colors hover:border-accent-text/40"
+    <GlareHover
+      width="100%"
+      height="auto"
+      borderRadius="14px"
+      background="#0f1218"
+      borderColor="rgba(255,255,255,0.08)"
+      glareColor="#e5a93c"
+      glareOpacity={0.14}
+      rimGlint
     >
+      <div
+        onClick={() => onOpen(strategy.id, "canvas")}
+        className="obsidian-hairline w-full cursor-pointer p-5"
+      >
       {/* 头部:名称 + 状态 */}
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2.5">
@@ -122,7 +133,8 @@ function StrategyCard({ strategy, onOpen }: { strategy: StrategyCardBrief; onOpe
           发布
         </button>
       </div>
-    </div>
+      </div>
+    </GlareHover>
   );
 }
 

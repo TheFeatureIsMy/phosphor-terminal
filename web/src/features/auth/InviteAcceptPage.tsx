@@ -1,5 +1,8 @@
 import { useState } from "react";
 import { ArrowUpRight, Loader2 } from "lucide-react";
+import BorderGlow from "@/components/BorderGlow";
+import LightRays from "@/components/LightRays";
+import SpecularButton from "@/components/SpecularButton";
 import { api } from "@/lib/api";
 
 /** Public page for accepting a tenant invite link (?invite_token=...). */
@@ -26,43 +29,76 @@ export function InviteAcceptPage({ token, onDone }: { token: string; onDone: () 
   }
 
   return (
-    <div className="flex h-full items-center justify-center bg-bg px-6 text-text">
-      <form onSubmit={submit} className="w-full max-w-[380px] rounded-[18px] border border-border bg-card p-7">
-        <div className="mb-6 flex items-center gap-3">
-          <span className="inline-flex size-10 items-center justify-center rounded-[10px] bg-accent">
-            <ArrowUpRight className="text-on-accent" size={22} strokeWidth={3} />
-          </span>
-          <div>
-            <div className="font-display text-[18px] font-black tracking-[0.06em]">ALPHALOOP</div>
-            <div className="font-mono text-[10px] tracking-[0.25em] text-text-3">JOIN WORKSPACE</div>
-          </div>
-        </div>
+    <div className="relative flex h-full items-center justify-center overflow-hidden bg-[#07090d] px-6 text-text">
+      <div className="pointer-events-none fixed inset-0 z-0" aria-hidden="true">
+        <LightRays raysOrigin="top-center" raysColor="#e5a93c" opacity={0.12} rayLength={1.2} lightSpread={1.1} />
+      </div>
 
-        {done ? (
-          <>
-            <p className="mb-4 text-[13px] text-text-2">账号已创建，现在可以登录。</p>
-            <button type="button" onClick={onDone}
-              className="w-full rounded-[8px] bg-accent px-3 py-2 text-[13px] font-semibold text-on-accent">
-              去登录
-            </button>
-          </>
-        ) : (
-          <>
-            <label className="mb-1 block text-[12px] text-text-2" htmlFor="invite-username">用户名</label>
-            <input id="invite-username" value={username} onChange={(e) => setUsername(e.target.value)}
-              className="mb-4 w-full rounded-[8px] border border-border bg-surface px-3 py-2 text-[13px] outline-none focus:border-accent" />
-            <label className="mb-1 block text-[12px] text-text-2" htmlFor="invite-password">设置密码</label>
-            <input id="invite-password" type="password" value={password} onChange={(e) => setPassword(e.target.value)}
-              className="mb-4 w-full rounded-[8px] border border-border bg-surface px-3 py-2 text-[13px] outline-none focus:border-accent" />
-            {error && <div className="mb-3 text-[12px] text-bear">{error}</div>}
-            <button type="submit" disabled={busy || !username || !password}
-              className="flex w-full items-center justify-center gap-2 rounded-[8px] bg-accent px-3 py-2 text-[13px] font-semibold text-on-accent disabled:opacity-50">
-              {busy && <Loader2 className="animate-spin" size={14} />}
-              接受邀请
-            </button>
-          </>
-        )}
-      </form>
+      <div className="relative z-10 w-full max-w-[400px]">
+        <BorderGlow glowColor="40 76 57" backgroundColor="#0d1017" borderRadius={18}>
+          <form onSubmit={submit} className="obsidian-hairline w-full rounded-[18px] bg-[#0d1017]/95 p-7 shadow-modal">
+            <div className="mb-6 flex items-center gap-3">
+              <span className="inline-flex size-10 items-center justify-center rounded-[10px] border border-[#e5a93c]/35 bg-[#e5a93c]/15 text-[#e5a93c]">
+                <ArrowUpRight size={22} strokeWidth={2.8} />
+              </span>
+              <div>
+                <div className="font-display text-[18px] font-black tracking-[0.06em] text-[#eef0f3]">ALPHALOOP</div>
+                <div className="font-mono text-[10px] tracking-[0.25em] text-[#6b7280]">JOIN WORKSPACE</div>
+              </div>
+            </div>
+
+            {done ? (
+              <>
+                <p className="mb-4 text-[13px] text-[#949ba6]">账号已创建并加入租户工作空间，现在可以登录。</p>
+                <SpecularButton
+                  type="button"
+                  size="sm"
+                  tint="#e5a93c"
+                  tintOpacity={0.28}
+                  className="w-full"
+                  onClick={onDone}
+                >
+                  前往登录
+                </SpecularButton>
+              </>
+            ) : (
+              <>
+                <label className="mb-1.5 block font-mono text-[11px] uppercase tracking-[0.08em] text-[#949ba6]" htmlFor="invite-username">
+                  用户名
+                </label>
+                <input
+                  id="invite-username"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  className="mb-4 w-full rounded-lg border border-white/10 bg-[#141821] px-3 py-2.5 text-[13px] text-[#eef0f3] outline-none transition focus:border-[#e5a93c]/60"
+                />
+                <label className="mb-1.5 block font-mono text-[11px] uppercase tracking-[0.08em] text-[#949ba6]" htmlFor="invite-password">
+                  设置密码
+                </label>
+                <input
+                  id="invite-password"
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="mb-4 w-full rounded-lg border border-white/10 bg-[#141821] px-3 py-2.5 text-[13px] text-[#eef0f3] outline-none transition focus:border-[#e5a93c]/60"
+                />
+                {error && <div className="mb-3 rounded-lg border border-bear/25 bg-bear/10 px-3 py-2 text-[12px] text-bear">{error}</div>}
+                <SpecularButton
+                  type="submit"
+                  size="sm"
+                  tint="#e5a93c"
+                  tintOpacity={0.32}
+                  disabled={busy || !username || !password}
+                  className="flex w-full items-center justify-center gap-2"
+                >
+                  {busy && <Loader2 className="animate-spin" size={14} />}
+                  接受邀请
+                </SpecularButton>
+              </>
+            )}
+          </form>
+        </BorderGlow>
+      </div>
     </div>
   );
 }
