@@ -287,7 +287,11 @@ export default function CombatTerminalPage() {
               <Radar className="size-3.5" />
               {scanMut.isPending ? "扫描中…" : `5 层扫描 ${symbol}`}
             </SpecularButton>
-            <VoltButton size="sm" variant="secondary" onClick={() => setTab("radar")}>
+            <VoltButton
+              size="sm"
+              variant="secondary"
+              onClick={() => navigate(`/?tab=radar&create=1&symbol=${encodeURIComponent(symbol)}`)}
+            >
               <Plus className="size-3.5" /> 雷达建案
             </VoltButton>
             <VoltButton size="sm" onClick={() => navigate("/factory")}>
@@ -350,13 +354,37 @@ export default function CombatTerminalPage() {
                       <svg viewBox="0 0 88 34" className="h-9 w-22 shrink-0 overflow-visible">
                         <defs>
                           <linearGradient id="combatEqGrad" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0%" stopColor="#14c878" stopOpacity="0.32" />
-                            <stop offset="100%" stopColor="#14c878" stopOpacity="0" />
+                            <stop
+                              offset="0%"
+                              stopColor={totalPnl < 0 ? "#ef455a" : equity === 0 && totalPnl === 0 ? "#6b7280" : "#14c878"}
+                              stopOpacity={equity === 0 && totalPnl === 0 ? "0.14" : "0.32"}
+                            />
+                            <stop
+                              offset="100%"
+                              stopColor={totalPnl < 0 ? "#ef455a" : equity === 0 && totalPnl === 0 ? "#6b7280" : "#14c878"}
+                              stopOpacity="0"
+                            />
                           </linearGradient>
                         </defs>
-                        <path d="M2,28 L18,24 L34,18 L52,20 L68,10 L86,4 L86,34 L2,34 Z" fill="url(#combatEqGrad)" />
-                        <path d="M2,28 L18,24 L34,18 L52,20 L68,10 L86,4" fill="none" stroke="#14c878" strokeWidth="1.8" />
-                        <circle cx="86" cy="4" r="2.8" fill="#14c878" />
+                        {equity === 0 && totalPnl === 0 ? (
+                          <>
+                            <path d="M2,20 L86,20 L86,34 L2,34 Z" fill="url(#combatEqGrad)" />
+                            <path d="M2,20 L86,20" fill="none" stroke="#6b7280" strokeDasharray="3 3" strokeWidth="1.4" />
+                            <circle cx="86" cy="20" r="2.5" fill="#949ba6" />
+                          </>
+                        ) : totalPnl >= 0 ? (
+                          <>
+                            <path d="M2,28 L18,24 L34,18 L52,20 L68,10 L86,4 L86,34 L2,34 Z" fill="url(#combatEqGrad)" />
+                            <path d="M2,28 L18,24 L34,18 L52,20 L68,10 L86,4" fill="none" stroke="#14c878" strokeWidth="1.8" />
+                            <circle cx="86" cy="4" r="2.8" fill="#14c878" />
+                          </>
+                        ) : (
+                          <>
+                            <path d="M2,8 L18,12 L34,16 L52,14 L68,24 L86,28 L86,34 L2,34 Z" fill="url(#combatEqGrad)" />
+                            <path d="M2,8 L18,12 L34,16 L52,14 L68,24 L86,28" fill="none" stroke="#ef455a" strokeWidth="1.8" />
+                            <circle cx="86" cy="28" r="2.8" fill="#ef455a" />
+                          </>
+                        )}
                       </svg>
                     </div>
                   </BorderGlow>
@@ -582,7 +610,7 @@ export default function CombatTerminalPage() {
                         size="sm"
                         tint="#e5a93c"
                         tintOpacity={0.25}
-                        onClick={() => setTab("radar")}
+                        onClick={() => navigate(`/?tab=radar&create=1&symbol=${encodeURIComponent(symbol)}`)}
                       >
                         打开雷达建案台
                       </SpecularButton>
@@ -787,8 +815,21 @@ export default function CombatTerminalPage() {
                     )}
                   </>
                 ) : candlesQ.isLoading ? (
-                  <div className="flex h-full flex-col items-center justify-center gap-2 font-mono text-[12px] text-text-3">
-                    <LatticeLoader pattern="dots" color="#e5a93c" label={`SYNCING ${symbol}`} />
+                  <div className="relative flex h-full flex-col items-center justify-center gap-2 overflow-hidden bg-[#0a0c11] font-mono text-[12px] text-text-3">
+                    <div className="pointer-events-none absolute inset-0">
+                      <Topography
+                        color="#e5a93c"
+                        lineCount={12}
+                        lineWidth={1}
+                        opacity={0.14}
+                        speed={0.28}
+                        elevation={1}
+                        mouseInteraction={false}
+                      />
+                    </div>
+                    <div className="relative z-10">
+                      <LatticeLoader pattern="dots" color="#e5a93c" label={`SYNCING ${symbol}`} />
+                    </div>
                   </div>
                 ) : (
                   <div className="relative flex h-full flex-col items-center justify-center overflow-hidden bg-[#0a0c11] px-6 text-center">
@@ -819,7 +860,11 @@ export default function CombatTerminalPage() {
                             去配置行情 / 交易所
                           </SpecularButton>
                         </Link>
-                        <VoltButton size="sm" variant="secondary" onClick={() => setTab("radar")}>
+                        <VoltButton
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => navigate(`/?tab=radar&create=1&symbol=${encodeURIComponent(symbol)}`)}
+                        >
                           历史 K 线 5 层建案
                         </VoltButton>
                       </div>

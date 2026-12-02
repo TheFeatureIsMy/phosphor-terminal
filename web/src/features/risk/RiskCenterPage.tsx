@@ -132,34 +132,43 @@ function RiskParamsSection() {
       <div className="mt-5 space-y-4">
         {RISK_FIELDS.map((f) => {
           const numVal = parseFloat(form[f.key]) || 0;
+          const isPctMode =
+            (f.key === "daily_loss_limit" || f.key === "weekly_loss_limit" || f.key === "max_drawdown") &&
+            numVal >= 1;
+          const scrubMin = isPctMode ? 0.5 : f.min;
+          const scrubMax = isPctMode ? (f.key === "max_drawdown" ? 80 : 50) : f.max;
+          const scrubStep = isPctMode ? 0.5 : f.step;
+          const scrubSuffix = isPctMode ? "%" : f.unit;
           return (
             <div key={f.key} className="flex flex-wrap items-center gap-4">
-              <div className="w-40">
+              <div className="min-w-0 flex-1">
                 <div className="text-[13px] font-medium text-text">{f.label}</div>
                 <div className="mt-0.5 text-[11px] text-text-3">{f.hint}</div>
               </div>
-              <div className="ml-auto flex items-center gap-2.5">
+              <div className="ml-auto flex shrink-0 items-center gap-2.5">
                 <ScrubField
-                  value={Math.min(f.max, Math.max(f.min, numVal))}
-                  min={f.min}
-                  max={f.max}
-                  step={f.step}
+                  label="微调"
+                  suffix={scrubSuffix}
+                  value={Math.min(scrubMax, Math.max(scrubMin, numVal))}
+                  min={scrubMin}
+                  max={scrubMax}
+                  step={scrubStep}
                   size="sm"
                   accent="#e5a93c"
                   chipColor="#141821"
                   onChange={(v) =>
                     setForm({
                       ...form,
-                      [f.key]: f.step >= 1 ? String(Math.round(v)) : v.toFixed(3).replace(/0+$/, "").replace(/\.$/, ""),
+                      [f.key]: scrubStep >= 1 ? String(Math.round(v)) : v.toFixed(3).replace(/0+$/, "").replace(/\.$/, ""),
                     })
                   }
                 />
                 <input
                   value={form[f.key]}
                   onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}
-                  className="tnum w-24 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-right font-mono text-[13px] font-semibold text-text outline-none focus:border-accent-text/60"
+                  className="tnum w-20 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-right font-mono text-[13px] font-semibold text-text outline-none focus:border-accent-text/60"
                 />
-                {f.unit && <span className="text-[12px] text-text-3">{f.unit}</span>}
+                {scrubSuffix && <span className="w-3 text-[12px] text-text-3">{scrubSuffix}</span>}
               </div>
             </div>
           );
@@ -374,9 +383,9 @@ export default function RiskCenterPage() {
         </VoltCard>
       </FadeIn>
 
-      {/* 拦截事件流 + 门禁规则 */}
+      {/* 拦截事件流 + 门禁参数微调 (ScrubField + Kill Switch) */}
       <FadeIn index={3}>
-        <div className="grid grid-cols-2 gap-3.5">
+        <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-2">
           <VoltCard className="p-[22px]">
             <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
               <Zap className="size-4 text-accent-text" />
@@ -400,34 +409,8 @@ export default function RiskCenterPage() {
             )}
           </VoltCard>
 
-          <VoltCard className="p-[22px]">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
-                <ShieldAlert className="size-4 text-accent-text" />
-                门禁规则
-              </div>
-              <span className="rounded-md bg-surface px-2 py-0.5 text-[10.5px] font-semibold text-text-3">只读</span>
-            </div>
-            <div className="mt-3 divide-y divide-border/40">
-              {(data?.guards ?? []).map((g) => (
-                <div key={g.key} className="flex items-center justify-between py-2.5">
-                  <span className="text-[12.5px] text-text-2">{g.label}</span>
-                  <span className="tnum font-mono text-[12px] font-semibold text-text">
-                    限 {g.limit_value}
-                  </span>
-                </div>
-              ))}
-              {(data?.guards ?? []).length === 0 && (
-                <div className="py-8 text-[13px] text-text-2">暂无规则</div>
-              )}
-            </div>
-          </VoltCard>
+          <RiskParamsSection />
         </div>
-      </FadeIn>
-
-      {/* 风控参数配置 */}
-      <FadeIn index={4}>
-        <RiskParamsSection />
       </FadeIn>
     </WorkbenchFrame>
   );

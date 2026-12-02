@@ -84,8 +84,8 @@ const STYLE = `
 }`;
 
 const HoldButton: React.FC<HoldButtonProps> = ({
-  children = 'Hold to delete',
-  doneLabel = 'Deleted',
+  children = '长按确认',
+  doneLabel = '已执行',
   icon = null,
   doneIcon = null,
   backgroundColor = '#27272a',
@@ -349,7 +349,7 @@ const HoldButton: React.FC<HoldButtonProps> = ({
         </span>
       </span>
       <span id={hintId} className="absolute h-px w-px overflow-hidden whitespace-nowrap [clip-path:inset(50%)]">
-        Press and hold for {Math.round(holdTime / 100) / 10} seconds to confirm
+        长按 {Math.round(holdTime / 100) / 10} 秒以确认执行
       </span>
     </button>
   );

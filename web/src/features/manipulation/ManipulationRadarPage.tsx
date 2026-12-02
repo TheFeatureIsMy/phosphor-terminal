@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
@@ -98,12 +98,12 @@ function ScoreBar({ label, value }: { label: string; value: number }) {
 
 /* ---------------- 雷达创建 / 扫描弹窗 ---------------- */
 
-function RadarCreateModal({ onClose }: { onClose: () => void }) {
+function RadarCreateModal({ onClose, initialSymbol = "BTC/USDT" }: { onClose: () => void; initialSymbol?: string }) {
   const { notify } = useToast();
   const scanRealtime = useScanManipulation();
   const scanHistorical = useHistoricalScanManipulation();
   const [mode, setMode] = useState<"realtime" | "historical">("realtime");
-  const [symbol, setSymbol] = useState("BTC/USDT");
+  const [symbol, setSymbol] = useState(initialSymbol);
   const [timeframe, setTimeframe] = useState("1h");
   const [candleLimit, setCandleLimit] = useState(500);
   const [errorMsg, setErrorMsg] = useState("");
@@ -561,11 +561,25 @@ export default function ManipulationRadarPage() {
   const { data: trainingStats } = useManipulationTrainingStats();
   const trainMut = useTrainManipulationModel();
 
-  const [showCreate, setShowCreate] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [showCreate, setShowCreate] = useState(() => searchParams.get("create") === "1");
+  const [createSymbol, setCreateSymbol] = useState(() => searchParams.get("symbol") || "BTC/USDT");
   const [selectedSymbolIdx, setSelectedSymbolIdx] = useState(0);
   const [selectedAxis, setSelectedAxis] = useState("M1");
   const [stageFilter, setStageFilter] = useState<string>("all");
   const [activeCaseId, setActiveCaseId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (searchParams.get("create") === "1") {
+      const sym = searchParams.get("symbol");
+      if (sym) setCreateSymbol(sym);
+      setShowCreate(true);
+      const next = new URLSearchParams(searchParams);
+      next.delete("create");
+      next.delete("symbol");
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
 
   const scoreList = scores ?? [];
   const lead = scoreList[selectedSymbolIdx] ?? scoreList[0];
@@ -932,7 +946,7 @@ export default function ManipulationRadarPage() {
         </div>
       </div>
 
-      {showCreate && <RadarCreateModal onClose={() => setShowCreate(false)} />}
+      {showCreate && <RadarCreateModal initialSymbol={createSymbol} onClose={() => setShowCreate(false)} />}
       {activeCaseId && <CaseDetailDrawer caseId={activeCaseId} onClose={() => setActiveCaseId(null)} />}
     </div>
   );

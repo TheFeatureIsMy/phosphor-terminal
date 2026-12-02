@@ -76,8 +76,8 @@ const onColor = (hex: string) => {
 };
 
 const ScrubField: React.FC<ScrubFieldProps> = ({
-  label = 'Radius',
-  suffix = 'px',
+  label = '数值',
+  suffix = '',
   value: valueProp,
   defaultValue = 24,
   min = 0,

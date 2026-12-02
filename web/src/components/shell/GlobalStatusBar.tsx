@@ -143,12 +143,20 @@ export function GlobalStatusBar({
             />
             <StatusItem
               label="Fast"
-              value={`${status?.fast_track_latency_ms ?? 0}ms`}
+              value={
+                status?.fast_track_latency_ms != null && status.fast_track_latency_ms >= 0
+                  ? `${status.fast_track_latency_ms}ms`
+                  : "IDLE"
+              }
               tone="ok"
             />
             <StatusItem
               label="Redis"
-              value={`${status?.redis_rtt_ms ?? 0}ms`}
+              value={
+                status?.redis_rtt_ms != null && status.redis_rtt_ms >= 0
+                  ? `${status.redis_rtt_ms}ms`
+                  : "LOCAL"
+              }
               tone="ok"
             />
             <StatusItem

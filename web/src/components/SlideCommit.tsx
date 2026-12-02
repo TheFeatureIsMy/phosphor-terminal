@@ -79,9 +79,9 @@ const Spinner = ({ size }: { size: number }) => (
 );
 
 const SlideCommit: React.FC<SlideCommitProps> = ({
-  label = 'Slide to pay',
-  doneLabel = 'Paid',
-  errorLabel = 'Payment failed',
+  label = '右滑确认',
+  doneLabel = '已确认',
+  errorLabel = '操作失败',
   onConfirm,
   onDone,
   onError,
