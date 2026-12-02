@@ -369,15 +369,15 @@ export function CanvasEditor({
   return (
     <div className="flex h-full">
       {/* 左侧节点调色板 */}
-      <div className="flex w-[150px] shrink-0 flex-col gap-1.5 overflow-y-auto border-r border-border p-3">
+      <div className="flex w-[176px] shrink-0 flex-col gap-1.5 overflow-y-auto border-r border-white/[0.06] bg-[#0a0c11]/90 p-3">
         {/* AI 入口（顶部醒目） */}
         <button
           onClick={() => setShowAI((v) => !v)}
           className={cn(
-            "mb-1 flex w-full items-center justify-center gap-2 rounded-lg px-2.5 py-2.5 text-[12px] font-semibold transition-all",
+            "mb-1 flex w-full items-center justify-center gap-2 rounded-lg border px-2.5 py-2.5 text-[12px] font-semibold transition-all",
             showAI
-              ? "bg-accent text-on-accent shadow-[0_0_12px_-2px_var(--glow-accent)]"
-              : "bg-accent/12 text-accent-text hover:bg-accent/20"
+              ? "border-[#e5a93c]/60 bg-[#e5a93c] text-[#08090c] shadow-[0_0_16px_rgba(229,169,60,0.3)]"
+              : "border-[#e5a93c]/30 bg-[#e5a93c]/10 text-[#e5a93c] hover:bg-[#e5a93c]/20"
           )}
         >
           <Sparkles className="size-4" />
@@ -391,49 +391,49 @@ export function CanvasEditor({
           ] as const
         ).map((grp) => (
           <div key={grp.key} className="space-y-1">
-            <div className="mb-1 mt-2 font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-text-3">
+            <div className="mb-1 mt-2 font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-[#6b7280]">
               {grp.label}
             </div>
             {PALETTE.filter((p) => p.group === grp.key).map((p) => (
               <button
                 key={p.type}
                 onClick={() => addNode(p.make)}
-                className="flex w-full items-center gap-2 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-left text-[11.5px] font-medium text-text-2 transition-colors hover:border-accent-text/40 hover:text-text"
+                className="flex w-full items-center gap-2 rounded-lg border border-white/[0.08] bg-[#121620] px-2.5 py-1.5 text-left text-[11.5px] font-medium text-[#cbd5e1] transition-colors hover:border-[#e5a93c]/50 hover:text-white"
               >
-                <Plus className="size-3 shrink-0 text-accent-text" />
-                {p.label}
+                <Plus className="size-3 shrink-0 text-[#e5a93c]" />
+                <span className="truncate">{p.label}</span>
               </button>
             ))}
           </div>
         ))}
-        <div className="mt-2 border-t border-border/40 pt-2">
+        <div className="mt-2 border-t border-white/[0.06] pt-2">
           <button
             onClick={deleteSelected}
-            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] font-medium text-text-3 transition-colors hover:bg-bear/10 hover:text-bear"
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] font-medium text-[#949ba6] transition-colors hover:bg-bear/10 hover:text-bear"
           >
             <Trash2 className="size-3 shrink-0" />
             删除选中
           </button>
         </div>
-        <div className="mt-auto space-y-1.5 border-t border-border/40 pt-2">
+        <div className="mt-auto space-y-1.5 border-t border-white/[0.06] pt-2">
           <button
             onClick={handleSave}
             disabled={validate.isPending}
-            className="flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-2.5 py-2 text-[12px] font-semibold text-on-accent transition-colors hover:bg-accent-light disabled:opacity-50"
+            className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#e5a93c] px-2.5 py-2 text-[12px] font-semibold text-[#08090c] transition-colors hover:bg-[#f5c96e] disabled:opacity-50"
           >
             <Save className="size-3.5" />
             {validate.isPending ? "校验中…" : "保存"}
           </button>
         </div>
         {saveMsg && (
-          <div className="rounded-lg bg-accent-soft px-2 py-1.5 text-[11px] font-medium text-accent-text">
+          <div className="rounded-lg border border-[#e5a93c]/25 bg-[#e5a93c]/10 px-2 py-1.5 text-[11px] font-medium text-[#e5a93c]">
             {saveMsg}
           </div>
         )}
       </div>
 
       {/* 画布 */}
-      <div className="volt-canvas min-w-0 flex-1">
+      <div className="volt-canvas min-w-0 flex-1 bg-[#07090d]">
         <ReactFlow
           nodes={tracedNodes}
           edges={tracedEdges}
@@ -448,7 +448,7 @@ export function CanvasEditor({
           deleteKeyCode={["Backspace", "Delete"]}
           proOptions={{ hideAttribution: true }}
         >
-          <Background variant={BackgroundVariant.Dots} gap={22} size={1} color="var(--border)" />
+          <Background variant={BackgroundVariant.Dots} gap={22} size={1} color="#1f2533" />
           <Controls position="bottom-left" />
           <MiniMap position="bottom-right" pannable zoomable />
         </ReactFlow>

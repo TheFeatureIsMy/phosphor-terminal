@@ -1,10 +1,17 @@
 import { useMemo, useState } from "react";
-import { AlertTriangle, Archive, ArrowRight, Eye, Radio, X } from "lucide-react";
+import { AlertTriangle, Archive, ArrowRight, Eye, Radio } from "lucide-react";
+import BorderGlow from "@/components/BorderGlow";
+import CometDial from "@/components/CometDial";
+import CountUp from "@/components/CountUp";
+import LatticeLoader from "@/components/LatticeLoader";
+import RubberSegment from "@/components/RubberSegment";
+import { ObsidianDrawer } from "@/components/shell/ObsidianDrawer";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { VoltButton } from "@/components/shell/VoltButton";
 import { VoltCard } from "@/components/shell/VoltCard";
 import { FadeIn } from "@/components/effects/FadeIn";
 import {
+  useConflictCheck,
   useObservePaper,
   usePublishToStrategy,
   useSignalArchive,
@@ -95,24 +102,18 @@ function FilterRow({
   onChange: (v: string) => void;
 }) {
   return (
-    <div className="flex items-center gap-2.5">
-      <span className="w-8 text-[13px] text-text-2">{label}</span>
-      <div className="flex flex-wrap gap-1.5">
-        {options.map((opt) => (
-          <button
-            key={opt}
-            onClick={() => onChange(opt)}
-            className={cn(
-              "rounded-lg px-3 py-1.5 text-[12.5px] font-medium transition-colors",
-              value === opt
-                ? "bg-accent-soft text-accent-text"
-                : "bg-surface text-text-2 hover:bg-surface-hover hover:text-text"
-            )}
-          >
-            {opt}
-          </button>
-        ))}
-      </div>
+    <div className="flex flex-wrap items-center gap-3">
+      <span className="w-8 font-mono text-[11px] uppercase tracking-[0.06em] text-text-3">{label}</span>
+      <RubberSegment
+        items={options}
+        value={value}
+        onChange={onChange}
+        size="sm"
+        trackColor="#141821"
+        thumbColor="#e5a93c"
+        textColor="#949ba6"
+        activeTextColor="#08090c"
+      />
     </div>
   );
 }
@@ -187,15 +188,15 @@ export default function SignalCenterPage() {
 
       {/* 统计卡行 */}
       <FadeIn index={1}>
-        <div className="grid grid-cols-6 gap-3">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
           {statCards.map((c) => (
             <VoltCard key={c.label} className="px-4 py-3">
-              <div className="text-[12px] text-text-2">{c.label}</div>
+              <div className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-text-2">{c.label}</div>
               <div
                 className="tnum mt-1 font-display text-[26px] font-bold leading-none"
                 style={{ color: c.color ?? "var(--text)" }}
               >
-                {c.value}
+                <CountUp to={c.value} from={0} />
               </div>
             </VoltCard>
           ))}
@@ -215,12 +216,18 @@ export default function SignalCenterPage() {
 
       {/* 冲突裁决条 */}
       <FadeIn index={3}>
-        <div className="flex items-center gap-2.5 text-[13px]">
-          <AlertTriangle className="size-4 text-warn" />
-          <span className="font-semibold text-text">冲突检测 · 需人工裁决</span>
-          <span className="text-text-3">{conflicts} 组待裁决</span>
-        </div>
-        <div className="text-[13px] text-text-2">当前无多空冲突</div>
+        <BorderGlow glowColor={conflicts > 0 ? "353 84 60" : "40 76 57"} backgroundColor="#0f1218" borderRadius={12}>
+          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-[13px]">
+            <div className="flex items-center gap-2.5">
+              <AlertTriangle className={cn("size-4", conflicts > 0 ? "text-bear" : "text-warn")} />
+              <span className="font-semibold text-text">多空冲突裁决监控</span>
+              <span className="font-mono text-xs text-text-3">{conflicts} 组待裁决</span>
+            </div>
+            <span className={cn("font-mono text-xs", conflicts > 0 ? "text-bear" : "text-bull")}>
+              {conflicts > 0 ? "存在同标的相反方向活跃信号，请点开详情人工裁定" : "当前活跃信号无多空冲突"}
+            </span>
+          </div>
+        </BorderGlow>
       </FadeIn>
 
       {/* 信号表 */}
@@ -349,29 +356,64 @@ function SignalDetailDrawer({ signalId, onClose }: { signalId: string; onClose: 
   const pending = transition.isPending || archive.isPending || publish.isPending || observe.isPending;
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/40" onClick={onClose}>
-      <div
-        className="flex h-full w-[420px] flex-col border-l border-border bg-card shadow-modal"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* 头部 */}
-        <div className="flex items-center justify-between border-b border-border px-5 py-4">
-          <div className="text-[15px] font-bold text-text">信号详情</div>
-          <button onClick={onClose} className="rounded-lg p-1.5 text-text-3 hover:bg-surface-hover hover:text-text">
-            <X className="size-4" />
-          </button>
-        </div>
-
-        {/* 内容 */}
-        <div className="flex-1 space-y-4 overflow-y-auto p-5">
+    <ObsidianDrawer
+      open
+      onClose={onClose}
+      maxWidth="max-w-[460px]"
+      eyebrow="SIGNAL VERDICT"
+      title={d ? `${String(d.symbol ?? "—")} · ${String(d.direction ?? "—").toUpperCase()}` : "信号详情"}
+      subtitle={d ? `状态：${status} · 来源：${String(d.source_type ?? "—")}` : undefined}
+      footer={
+        actions && actions.next_actions.length > 0 ? (
+          <div className="flex w-full flex-wrap gap-2">
+            {actions.next_actions.map((a) => (
+              <VoltButton
+                key={a.type}
+                size="sm"
+                variant={a.type === "reject" ? "danger" : a.type === "archive" ? "secondary" : "primary"}
+                disabled={!a.enabled || pending}
+                onClick={() => doAction(a.type)}
+                icon={a.type === "archive" ? <Archive /> : a.type === "observe_in_dryrun" ? <Eye /> : <ArrowRight />}
+              >
+                {a.label}
+              </VoltButton>
+            ))}
+          </div>
+        ) : undefined
+      }
+    >
+      <div className="space-y-4">
           {!d ? (
-            <div className="space-y-3">
-              {[0, 1, 2].map((i) => (
-                <div key={i} className="h-10 animate-pulse rounded-lg bg-surface" style={{ opacity: 1 - i * 0.2 }} />
-              ))}
+            <div className="flex justify-center py-12">
+              <LatticeLoader pattern="pulse" color="#e5a93c" label="LOADING SIGNAL" />
             </div>
           ) : (
             <>
+              <div className="flex items-center justify-around rounded-xl border border-white/[0.08] bg-[#121620] p-3">
+                <CometDial
+                  value={Math.min(100, Math.max(0, Math.round(Number(d.score ?? 0))))}
+                  min={0}
+                  max={100}
+                  unit="分"
+                  label="信号评分"
+                  accent="#e5a93c"
+                  ink="#eef0f3"
+                  size={108}
+                  disabled
+                />
+                <CometDial
+                  value={Math.min(100, Math.max(0, Math.round(Number(d.confidence ?? 0) * 100)))}
+                  min={0}
+                  max={100}
+                  unit="%"
+                  label="模型置信"
+                  accent="#14c878"
+                  ink="#eef0f3"
+                  size={108}
+                  disabled
+                />
+              </div>
+
               {/* 基本信息 */}
               <div className="space-y-2.5">
                 <div className="flex items-center gap-2.5">
@@ -404,7 +446,7 @@ function SignalDetailDrawer({ signalId, onClose }: { signalId: string; onClose: 
               {d.reasoning != null && (
                 <div>
                   <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-text-3">理由</div>
-                  <div className="mt-1.5 rounded-lg bg-surface p-3 text-[12.5px] leading-relaxed text-text-2">
+                  <div className="mt-1.5 rounded-lg border border-white/[0.06] bg-[#121620] p-3 text-[12.5px] leading-relaxed text-text-2">
                     {String(d.reasoning)}
                   </div>
                 </div>
@@ -418,31 +460,7 @@ function SignalDetailDrawer({ signalId, onClose }: { signalId: string; onClose: 
               )}
             </>
           )}
-        </div>
-
-        {/* 底部操作 */}
-        {actions && actions.next_actions.length > 0 && (
-          <div className="border-t border-border p-4">
-            <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-text-3">
-              可用操作
-            </div>
-            <div className="mt-2.5 flex flex-wrap gap-2">
-              {actions.next_actions.map((a) => (
-                <VoltButton
-                  key={a.type}
-                  size="sm"
-                  variant={a.type === "reject" ? "danger" : a.type === "archive" ? "secondary" : "primary"}
-                  disabled={!a.enabled || pending}
-                  onClick={() => doAction(a.type)}
-                  icon={a.type === "archive" ? <Archive /> : a.type === "observe_in_dryrun" ? <Eye /> : <ArrowRight />}
-                >
-                  {a.label}
-                </VoltButton>
-              ))}
-            </div>
-          </div>
-        )}
       </div>
-    </div>
+    </ObsidianDrawer>
   );
 }

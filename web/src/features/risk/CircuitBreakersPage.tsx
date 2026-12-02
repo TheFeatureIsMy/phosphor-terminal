@@ -1,9 +1,12 @@
 import { Zap } from "lucide-react";
+import HoldButton from "@/components/HoldButton";
+import StatusMark from "@/components/StatusMark";
 import { EmptyState } from "@/components/shell/EmptyState";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { VoltCard } from "@/components/shell/VoltCard";
 import { FadeIn } from "@/components/effects/FadeIn";
-import { useCircuitBreakers } from "@/lib/hooks";
+import { useCircuitBreakers, useResolveCircuitBreaker } from "@/lib/hooks";
+import { useToast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
 const TYPE_LABELS: Record<string, string> = {
@@ -16,7 +19,9 @@ const TYPE_LABELS: Record<string, string> = {
 };
 
 export default function CircuitBreakersPage() {
+  const { notify } = useToast();
   const { data } = useCircuitBreakers();
+  const resolve = useResolveCircuitBreaker();
   const records = data?.records ?? [];
 
   return (
@@ -41,7 +46,8 @@ export default function CircuitBreakersPage() {
                   <th className="px-3 py-3 font-medium">策略</th>
                   <th className="px-3 py-3 font-medium">原因码</th>
                   <th className="px-3 py-3 font-medium">状态</th>
-                  <th className="px-5 py-3 font-medium">时间</th>
+                  <th className="px-3 py-3 font-medium">时间</th>
+                  <th className="px-5 py-3 font-medium text-right">操作</th>
                 </tr>
               </thead>
               <tbody>
@@ -57,15 +63,41 @@ export default function CircuitBreakersPage() {
                       {r.reason_codes.join(", ") || "—"}
                     </td>
                     <td className="px-3 py-3">
-                      <span className={cn(
-                        "rounded-md px-2 py-0.5 text-[11px] font-semibold",
-                        r.resolved ? "bg-bull/12 text-bull" : "bg-warn/12 text-warn"
-                      )}>
-                        {r.resolved ? "已解除" : "生效中"}
+                      <span className="inline-flex items-center gap-1.5">
+                        <StatusMark status={r.resolved ? "done" : "failed"} size={14} color={r.resolved ? "#14c878" : "#e5a93c"} />
+                        <span
+                          className={cn(
+                            "rounded-md px-2 py-0.5 text-[11px] font-semibold",
+                            r.resolved ? "bg-bull/12 text-bull" : "bg-warn/12 text-warn"
+                          )}
+                        >
+                          {r.resolved ? "已解除" : "生效中"}
+                        </span>
                       </span>
                     </td>
-                    <td className="px-5 py-3 font-mono text-[11px] text-text-3">
+                    <td className="px-3 py-3 font-mono text-[11px] text-text-3">
                       {r.created_at ? new Date(r.created_at).toLocaleString("zh-CN", { hour12: false }) : "—"}
+                    </td>
+                    <td className="px-5 py-3 text-right">
+                      {!r.resolved && (
+                        <HoldButton
+                          size="sm"
+                          holdTime={700}
+                          backgroundColor="#12211a"
+                          fillColor="#14c878"
+                          textColor="#6ee7b7"
+                          fillTextColor="#08090c"
+                          doneLabel="已解除"
+                          disabled={resolve.isPending}
+                          onHold={() =>
+                            resolve.mutate(r.id, {
+                              onSuccess: () => notify("熔断已解除", `事件 #${r.id} 已标记恢复`, "bull"),
+                            })
+                          }
+                        >
+                          长按解除
+                        </HoldButton>
+                      )}
                     </td>
                   </tr>
                 ))}

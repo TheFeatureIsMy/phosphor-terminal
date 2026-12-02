@@ -1,11 +1,15 @@
-import { BarChart3, Clock, Heart, PlayCircle, Timer } from "lucide-react";
+import { BarChart3, Clock, Heart, PlayCircle, Power, Timer } from "lucide-react";
+import CountUp from "@/components/CountUp";
+import HoldButton from "@/components/HoldButton";
+import StatusMark from "@/components/StatusMark";
 import { EmptyState } from "@/components/shell/EmptyState";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { Skeleton } from "@/components/shell/Skeleton";
 import { VoltCard } from "@/components/shell/VoltCard";
 import { MetricTileGrid } from "@/components/shell/MetricTile";
 import { FadeIn } from "@/components/effects/FadeIn";
-import { useExecutionCenter } from "@/lib/hooks";
+import { useDisableAuto, useExecutionCenter } from "@/lib/hooks";
+import { useToast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
 const REASON_LABELS: Record<string, string> = {
@@ -16,7 +20,6 @@ const REASON_LABELS: Record<string, string> = {
 };
 function reasonText(codes: string[]): string {
   return codes.map((c) => REASON_LABELS[c] ?? c).join(";");
-
 }
 
 function heartbeatTone(h: string): { color: string; label: string } {
@@ -27,7 +30,9 @@ function heartbeatTone(h: string): { color: string; label: string } {
 }
 
 export default function ExecutionCenterPage() {
+  const { notify } = useToast();
   const { data, isLoading } = useExecutionCenter();
+  const disableAuto = useDisableAuto();
   const healthy = data?.state === "running" || data?.state === "healthy";
   const hb = heartbeatTone(data?.freqtrade_heartbeat ?? "unknown");
 
@@ -39,18 +44,38 @@ export default function ExecutionCenterPage() {
           title="执行中心"
           subtitle={`${data?.total_running ?? 0} 运行 · ${data?.total_open_positions ?? 0} 持仓 · ${data?.total_pending_orders ?? 0} 挂单`}
           trailing={
-            <span className="flex items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-text-2">
-              <span
-                className={cn("size-1.5 rounded-full", healthy ? "bg-accent" : "bg-warn")}
-                style={{ boxShadow: healthy ? "0 0 4px var(--accent)" : undefined }}
-              />
-              {data?.state?.toUpperCase() ?? "—"}
-            </span>
+            <div className="flex items-center gap-2.5">
+              <span className="flex items-center gap-2 rounded-lg border border-white/[0.08] bg-[#121620] px-2.5 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-text-2">
+                <StatusMark status={healthy ? "done" : "running"} size={14} color={healthy ? "#14c878" : "#e5a93c"} />
+                {data?.state?.toUpperCase() ?? "—"}
+              </span>
+              <HoldButton
+                size="sm"
+                holdTime={750}
+                backgroundColor="#241318"
+                fillColor="#ef455a"
+                textColor="#fda4af"
+                fillTextColor="#ffffff"
+                doneLabel="已停止自动交易"
+                icon={<Power className="size-3.5" />}
+                disabled={disableAuto.isPending}
+                onHold={() =>
+                  disableAuto.mutate(
+                    { reason: "manual_execution_center_stop" },
+                    {
+                      onSuccess: () => notify("自动交易已停用", "全部 Dry-run 已中止，开仓防火墙已激活", "amber"),
+                      onError: (e) => notify("操作失败", e instanceof Error ? e.message : "请重试", "bear"),
+                    }
+                  )
+                }
+              >
+                长按停用自动交易
+              </HoldButton>
+            </div>
           }
         />
       </FadeIn>
 
-      {/* 状态警告横幅 */}
       {!healthy && data && (
         <FadeIn index={1}>
           <div className="flex items-center gap-3 rounded-lg border border-warn/20 bg-warn/10 p-3">
@@ -65,32 +90,30 @@ export default function ExecutionCenterPage() {
         </FadeIn>
       )}
 
-      {/* 汇总指标 */}
       <FadeIn index={2}>
         {isLoading ? (
-          <div className="grid grid-cols-5 gap-3">
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
             {Array.from({ length: 5 }, (_, i) => (
-              <div key={i} className="rounded-lg border border-border bg-surface p-4 space-y-2">
+              <div key={i} className="space-y-2 rounded-lg border border-border bg-surface p-4">
                 <Skeleton className="h-2.5 w-14" />
                 <Skeleton className="h-6 w-10" />
               </div>
             ))}
           </div>
         ) : (
-        <MetricTileGrid
-          columns={5}
-          tiles={[
-            { label: "运行会话", value: `${data?.total_running ?? 0}`, color: "var(--bull)", icon: <PlayCircle /> },
-            { label: "持仓", value: `${data?.total_open_positions ?? 0}`, color: "var(--warn)", icon: <BarChart3 /> },
-            { label: "挂单", value: `${data?.total_pending_orders ?? 0}`, color: "var(--warn)", icon: <Clock /> },
-            { label: "Freqtrade", value: hb.label, color: hb.color, icon: <Heart /> },
-            { label: "延迟", value: `${data?.execution_latency_ms ?? 0}ms`, color: "var(--accent-text)", icon: <Timer /> },
-          ]}
-        />
+          <MetricTileGrid
+            columns={5}
+            tiles={[
+              { label: "运行会话", value: <CountUp to={data?.total_running ?? 0} from={0} />, color: "var(--bull)", icon: <PlayCircle /> },
+              { label: "持仓", value: <CountUp to={data?.total_open_positions ?? 0} from={0} />, color: "var(--warn)", icon: <BarChart3 /> },
+              { label: "挂单", value: <CountUp to={data?.total_pending_orders ?? 0} from={0} />, color: "var(--warn)", icon: <Clock /> },
+              { label: "Freqtrade", value: hb.label, color: hb.color, icon: <Heart /> },
+              { label: "延迟", value: <><CountUp to={data?.execution_latency_ms ?? 0} from={0} />ms</>, color: "var(--accent-text)", icon: <Timer /> },
+            ]}
+          />
         )}
       </FadeIn>
 
-      {/* 会话列表 */}
       <FadeIn index={3}>
         <VoltCard spotlight className="overflow-hidden">
           <div className="border-b border-border px-5 py-3.5 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
@@ -122,10 +145,12 @@ export default function ExecutionCenterPage() {
                     </td>
                     <td className="px-3 py-3 font-mono text-text-2">{s.symbol}</td>
                     <td className="px-3 py-3">
-                      <span className={cn(
-                        "rounded-md px-2 py-0.5 text-[11.5px] font-semibold",
-                        s.status === "running" ? "bg-bull/12 text-bull" : "bg-surface text-text-3"
-                      )}>
+                      <span
+                        className={cn(
+                          "rounded-md px-2 py-0.5 text-[11.5px] font-semibold",
+                          s.status === "running" ? "bg-bull/12 text-bull" : "bg-surface text-text-3"
+                        )}
+                      >
                         {s.status}
                       </span>
                     </td>

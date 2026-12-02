@@ -1,9 +1,19 @@
 import { useEffect, useState } from "react";
+import { motion } from "motion/react";
 import { Bell, Building2, Check, Database, MonitorSmartphone, Moon, Palette, Play, Plus, ScrollText, Server, Settings2, SlidersHorizontal, SunMedium, Trash2, Users, X } from "lucide-react";
+import BorderGlow from "@/components/BorderGlow";
+import GlareHover from "@/components/GlareHover";
+import RubberSegment from "@/components/RubberSegment";
+import SpecularButton from "@/components/SpecularButton";
+import SquishSwitch from "@/components/SquishSwitch";
+import StatusMark from "@/components/StatusMark";
+import WakeSlider from "@/components/WakeSlider";
 import { EmptyState } from "@/components/shell/EmptyState";
+import { ObsidianModal } from "@/components/shell/ObsidianModal";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { VoltButton } from "@/components/shell/VoltButton";
 import { VoltCard } from "@/components/shell/VoltCard";
+import { VoltSelect } from "@/components/shell/VoltSelect";
 import { FadeIn } from "@/components/effects/FadeIn";
 import {
   useAlertRules,
@@ -36,42 +46,48 @@ type GroupId = (typeof GROUPS)[number]["id"];
 function AppearanceSection() {
   const { theme, setTheme } = useTheme();
   const options = [
-    { id: "dark" as const, label: "VOLT Terminal", desc: "近黑底盘 · 霓虹数据色 · 电光发光(夜盘终端)", icon: Moon },
-    { id: "light" as const, label: "VOLT Daylight", desc: "纯白底盘 · 油墨数据色 · 柔和纸面阴影(日间研究)", icon: SunMedium },
+    { id: "dark" as const, label: "Obsidian Terminal", desc: "黑曜石底盘 · 钨金琥珀 · 克制暗房(全天候)", icon: Moon },
+    { id: "light" as const, label: "Obsidian Daylight", desc: "兼容模式 · 映射至黑曜石高对比配色(全天候)", icon: SunMedium },
   ];
   return (
     <VoltCard className="p-[22px]">
       <div className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
         主题
       </div>
-      <div className="mt-4 grid grid-cols-2 gap-3">
+      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
         {options.map((o) => {
           const active = theme === o.id;
           return (
-            <button
+            <GlareHover
               key={o.id}
-              onClick={() => setTheme(o.id)}
-              className={cn(
-                "flex items-start gap-3 rounded-[12px] border p-4 text-left transition-colors",
-                active
-                  ? "border-accent-text/50 bg-accent-soft"
-                  : "border-border bg-surface hover:border-border-hover"
-              )}
+              width="100%"
+              height="auto"
+              borderRadius="12px"
+              background={active ? "rgba(229,169,60,0.08)" : "#121620"}
+              borderColor={active ? "rgba(229,169,60,0.45)" : "rgba(255,255,255,0.08)"}
+              glareColor="#e5a93c"
+              glareOpacity={0.14}
+              rimGlint={active}
             >
-              <span className={cn(
-                "flex size-9 shrink-0 items-center justify-center rounded-[9px]",
-                active ? "bg-accent text-on-accent" : "bg-surface-hover text-text-2"
-              )}>
-                <o.icon className="size-4" />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="flex items-center gap-2 text-[14px] font-semibold text-text">
-                  {o.label}
-                  {active && <Check className="size-3.5 text-accent-text" />}
+              <button
+                onClick={() => setTheme(o.id)}
+                className="flex w-full items-start gap-3 p-4 text-left"
+              >
+                <span className={cn(
+                  "flex size-9 shrink-0 items-center justify-center rounded-[9px]",
+                  active ? "bg-accent text-on-accent" : "bg-surface-hover text-text-2"
+                )}>
+                  <o.icon className="size-4" />
                 </span>
-                <span className="mt-1 block text-[11.5px] leading-relaxed text-text-3">{o.desc}</span>
-              </span>
-            </button>
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center gap-2 text-[14px] font-semibold text-text">
+                    {o.label}
+                    {active && <Check className="size-3.5 text-accent-text" />}
+                  </span>
+                  <span className="mt-1 block text-[11.5px] leading-relaxed text-text-3">{o.desc}</span>
+                </span>
+              </button>
+            </GlareHover>
           );
         })}
       </div>
@@ -131,7 +147,8 @@ function TenantSection() {
   }
 
   return (
-    <VoltCard className="p-[22px]">
+    <BorderGlow glowColor="40 76 57" backgroundColor="#0f1218" borderRadius={12}>
+      <div className="obsidian-hairline p-[22px]">
       <div className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
         当前租户
       </div>
@@ -204,22 +221,22 @@ function TenantSection() {
           </div>
         )}
         {isSuperuser && (
-          <div className="mt-4 flex items-center gap-2 border-t border-border pt-4">
-            <select
-              value={nextPlan}
-              onChange={(e) => setNextPlan(e.target.value)}
-              className="rounded-[8px] border border-border bg-surface px-3 py-2 text-[12px] text-text"
-            >
-              <option value="free">free</option>
-              <option value="pro">pro</option>
-              <option value="enterprise">enterprise</option>
-            </select>
-            <button
-              onClick={updatePlan}
-              className="rounded-[8px] border border-accent-text/40 bg-accent-soft px-3 py-2 text-[12px] font-semibold text-accent-text"
-            >
+          <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-border pt-4">
+            <div className="w-40">
+              <VoltSelect
+                label="套餐等级"
+                value={nextPlan}
+                onChange={setNextPlan}
+                options={[
+                  { value: "free", label: "free" },
+                  { value: "pro", label: "pro" },
+                  { value: "enterprise", label: "enterprise" },
+                ]}
+              />
+            </div>
+            <SpecularButton size="sm" tint="#e5a93c" tintOpacity={0.28} onClick={updatePlan}>
               更新套餐
-            </button>
+            </SpecularButton>
             {planMessage && <span className="text-[12px] text-text-2">{planMessage}</span>}
           </div>
         )}
@@ -227,7 +244,8 @@ function TenantSection() {
       ) : (
         <p className="mt-3 text-[12px] text-text-3">正在加载租户信息…</p>
       )}
-    </VoltCard>
+      </div>
+    </BorderGlow>
   );
 }
 
@@ -303,25 +321,27 @@ function ExecutionRuntimeSection() {
       <div className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
         租户执行运行时
       </div>
-      <div className="mt-4 grid grid-cols-2 gap-3">
-        <label className="text-[12px] text-text-2">
-          模式
-          <select
+      <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div>
+          <div className="mb-1.5 text-[12px] text-text-2">隔离模式</div>
+          <RubberSegment
+            items={["disabled", "dedicated"]}
             value={mode}
-            onChange={(e) => setMode(e.target.value as "disabled" | "dedicated")}
-            className="mt-1 w-full rounded-[8px] border border-border bg-surface px-3 py-2 text-[13px] text-text"
-          >
-            <option value="disabled">disabled</option>
-            <option value="dedicated">dedicated</option>
-          </select>
-        </label>
+            onChange={(v) => setMode(v as "disabled" | "dedicated")}
+            size="sm"
+            trackColor="#141821"
+            thumbColor="#e5a93c"
+            textColor="#949ba6"
+            activeTextColor="#08090c"
+          />
+        </div>
         <label className="text-[12px] text-text-2">
           Freqtrade URL
           <input
             value={url}
             onChange={(e) => setUrl(e.target.value)}
             placeholder="http://alphaloop-ft-42:8080"
-            className="mt-1 w-full rounded-[8px] border border-border bg-surface px-3 py-2 font-mono text-[12px] text-text"
+            className="mt-1 w-full rounded-[8px] border border-white/10 bg-[#141821] px-3 py-2 font-mono text-[12px] text-text outline-none focus:border-[#e5a93c]/60"
           />
         </label>
         <label className="text-[12px] text-text-2">
@@ -329,7 +349,7 @@ function ExecutionRuntimeSection() {
           <input
             value={username}
             onChange={(e) => setUsername(e.target.value)}
-            className="mt-1 w-full rounded-[8px] border border-border bg-surface px-3 py-2 text-[13px] text-text"
+            className="mt-1 w-full rounded-[8px] border border-white/10 bg-[#141821] px-3 py-2 text-[13px] text-text outline-none focus:border-[#e5a93c]/60"
           />
         </label>
         <label className="text-[12px] text-text-2">
@@ -338,23 +358,37 @@ function ExecutionRuntimeSection() {
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="mt-1 w-full rounded-[8px] border border-border bg-surface px-3 py-2 text-[13px] text-text"
+            className="mt-1 w-full rounded-[8px] border border-white/10 bg-[#141821] px-3 py-2 text-[13px] text-text outline-none focus:border-[#e5a93c]/60"
           />
         </label>
-        <label className="text-[12px] text-text-2">
-          最大同时持仓
-          <input
-            type="number"
-            min={1}
+        <div>
+          <div className="mb-1.5 flex items-center justify-between text-[12px] text-text-2">
+            <span>最大同时持仓</span>
+            <span className="font-mono text-[#e5a93c]">{maxTrades}</span>
+          </div>
+          <WakeSlider
             value={maxTrades}
-            onChange={(e) => setMaxTrades(Number(e.target.value))}
-            className="mt-1 w-full rounded-[8px] border border-border bg-surface px-3 py-2 text-[13px] text-text"
+            min={1}
+            max={20}
+            step={1}
+            fillColor="#e5a93c"
+            trackColor="#1a1f2b"
+            crestColor="#f5c96e"
+            onChange={setMaxTrades}
           />
-        </label>
-        <label className="flex items-center gap-2 self-end text-[12px] text-text-2">
-          <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
-          启用
-        </label>
+        </div>
+        <div className="flex items-center justify-between self-end rounded-lg border border-white/[0.06] bg-[#121620] px-3 py-2 text-[12px] text-text-2">
+          <span>启用独立执行运行时</span>
+          <SquishSwitch
+            checked={enabled}
+            onChange={setEnabled}
+            trackColor="#1d222e"
+            trackOnColor="#e5a93c"
+            thumbColor="#949ba6"
+            thumbOnColor="#08090c"
+            ariaLabel="启用"
+          />
+        </div>
       </div>
       <div className="mt-4 flex items-center gap-2">
         <VoltButton onClick={save}>保存</VoltButton>
@@ -470,21 +504,23 @@ function MembersSection() {
       </div>
       <div className="mt-4 space-y-2">
         {members.map((m) => (
-          <div key={m.user_id} className="flex items-center gap-3 rounded-[8px] border border-border bg-surface px-3 py-2">
+          <div key={m.user_id} className="flex items-center gap-3 rounded-[10px] border border-white/[0.08] bg-[#121620] px-3 py-2.5">
+            <StatusMark status={m.is_active ? "done" : "cancelled"} size={14} color={m.is_active ? "#14c878" : "#6b7280"} />
             <div className="min-w-0 flex-1">
-              <div className="text-[13px] text-text">{m.username}</div>
+              <div className="text-[13px] font-medium text-text">{m.username}</div>
               <div className="font-mono text-[10px] text-text-3">{m.email}</div>
             </div>
-            <select
-              value={m.role}
-              onChange={(e) => changeRole(m.user_id, e.target.value as Member["role"])}
-              className="rounded-[6px] border border-border bg-bg px-2 py-1 text-[11px] text-text"
-            >
-              {ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
-            </select>
+            <div className="w-28">
+              <VoltSelect
+                label="角色"
+                value={m.role}
+                onChange={(next) => changeRole(m.user_id, next as Member["role"])}
+                options={ROLES.map((r) => ({ value: r, label: r }))}
+              />
+            </div>
             <button
               onClick={() => remove(m.user_id)}
-              className="text-bear hover:opacity-70"
+              className="rounded-lg p-1.5 text-bear transition hover:bg-bear/10"
               aria-label={`移除 ${m.username}`}
             >
               <Trash2 className="size-4" />
@@ -493,17 +529,19 @@ function MembersSection() {
         ))}
       </div>
 
-      <div className="mt-4 grid grid-cols-2 gap-2">
+      <div className="mt-4 grid grid-cols-2 gap-2.5">
         <input placeholder="用户名" value={username} onChange={(e) => setUsername(e.target.value)}
-          className="rounded-[8px] border border-border bg-surface px-3 py-2 text-[13px] text-text" />
+          className="rounded-[8px] border border-white/10 bg-[#141821] px-3 py-2 text-[13px] text-text outline-none focus:border-[#e5a93c]/60" />
         <input placeholder="邮箱" value={email} onChange={(e) => setEmail(e.target.value)}
-          className="rounded-[8px] border border-border bg-surface px-3 py-2 text-[13px] text-text" />
+          className="rounded-[8px] border border-white/10 bg-[#141821] px-3 py-2 text-[13px] text-text outline-none focus:border-[#e5a93c]/60" />
         <input placeholder="初始密码" type="password" value={password} onChange={(e) => setPassword(e.target.value)}
-          className="rounded-[8px] border border-border bg-surface px-3 py-2 text-[13px] text-text" />
-        <select value={role} onChange={(e) => setRole(e.target.value as Member["role"])}
-          className="rounded-[8px] border border-border bg-surface px-3 py-2 text-[13px] text-text">
-          {ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
-        </select>
+          className="rounded-[8px] border border-white/10 bg-[#141821] px-3 py-2 text-[13px] text-text outline-none focus:border-[#e5a93c]/60" />
+        <VoltSelect
+          label="新成员角色"
+          value={role}
+          onChange={(v) => setRole(v as Member["role"])}
+          options={ROLES.map((r) => ({ value: r, label: r }))}
+        />
       </div>
       <div className="mt-3">
         <VoltButton onClick={add} icon={<Plus className="size-3.5" />}>添加成员</VoltButton>
@@ -512,13 +550,17 @@ function MembersSection() {
 
       <div className="mt-6 border-t border-border pt-4">
         <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-text-3">邀请链接</div>
-        <div className="mt-2 flex gap-2">
+        <div className="mt-2 flex flex-wrap items-center gap-2">
           <input placeholder="对方邮箱" value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)}
-            className="min-w-0 flex-1 rounded-[8px] border border-border bg-surface px-3 py-2 text-[13px] text-text" />
-          <select value={inviteRole} onChange={(e) => setInviteRole(e.target.value as Member["role"])}
-            className="rounded-[8px] border border-border bg-surface px-2 py-2 text-[12px] text-text">
-            {ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
-          </select>
+            className="min-w-0 flex-1 rounded-[8px] border border-white/10 bg-[#141821] px-3 py-2 text-[13px] text-text outline-none focus:border-[#e5a93c]/60" />
+          <div className="w-32">
+            <VoltSelect
+              label="邀请角色"
+              value={inviteRole}
+              onChange={(v) => setInviteRole(v as Member["role"])}
+              options={ROLES.map((r) => ({ value: r, label: r }))}
+            />
+          </div>
           <VoltButton variant="secondary" onClick={createInvite} disabled={!inviteEmail}>
             创建邀请
           </VoltButton>
@@ -893,18 +935,19 @@ function AuditSection() {
           审计日志 · {rows.length}
         </div>
         <div className="flex items-center gap-3">
-          <select
-            value={actionFilter}
-            onChange={(e) => setActionFilter(e.target.value)}
-            className="rounded-[6px] border border-border bg-bg px-2 py-1 text-[11px] text-text"
-          >
-            <option value="">全部动作</option>
-            {Object.entries(AUDIT_LABELS).map(([action, label]) => (
-              <option key={action} value={action}>{label}</option>
-            ))}
-          </select>
-          <button onClick={() => void load()} className="text-[12px] text-accent-text">刷新</button>
-          <button onClick={() => void exportCsv()} className="text-[12px] text-accent-text">导出 CSV</button>
+          <div className="w-40">
+            <VoltSelect
+              label="动作筛选"
+              value={actionFilter}
+              onChange={setActionFilter}
+              options={[
+                { value: "", label: "全部动作" },
+                ...Object.entries(AUDIT_LABELS).map(([action, label]) => ({ value: action, label })),
+              ]}
+            />
+          </div>
+          <button onClick={() => void load()} className="text-[12px] text-accent-text hover:underline">刷新</button>
+          <button onClick={() => void exportCsv()} className="text-[12px] text-accent-text hover:underline">导出 CSV</button>
         </div>
       </div>
       {error ? (
@@ -980,21 +1023,29 @@ export default function SystemSettingsPage() {
         <div className="flex gap-5">
           {/* 分组 */}
           <div className="w-44 shrink-0 space-y-1">
-            {visibleGroups.map((g) => (
-              <button
-                key={g.id}
-                onClick={() => setGroup(g.id)}
-                className={cn(
-                  "flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-[13.5px] font-medium transition-colors",
-                  group === g.id
-                    ? "bg-nav-sel text-on-nav-sel"
-                    : "text-text-2 hover:bg-surface-hover hover:text-text"
-                )}
-              >
-                <g.icon className="size-4" />
-                {g.label}
-              </button>
-            ))}
+            {visibleGroups.map((g) => {
+              const active = group === g.id;
+              return (
+                <button
+                  key={g.id}
+                  onClick={() => setGroup(g.id)}
+                  className={cn(
+                    "relative flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-[13.5px] font-medium transition-colors",
+                    active ? "text-[#08090c]" : "text-text-2 hover:bg-surface-hover hover:text-text"
+                  )}
+                >
+                  {active && (
+                    <motion.span
+                      layoutId="settings-group-pill"
+                      transition={{ type: "spring", stiffness: 460, damping: 36 }}
+                      className="absolute inset-0 rounded-lg bg-[#e5a93c] shadow-[0_4px_14px_rgba(229,169,60,0.28)]"
+                    />
+                  )}
+                  <g.icon className="relative z-10 size-4" />
+                  <span className="relative z-10 font-semibold">{g.label}</span>
+                </button>
+              );
+            })}
           </div>
 
           {/* 内容 */}
@@ -1113,76 +1164,79 @@ function AlertRulesSection() {
 
       {/* 新建规则表单 */}
       {showNew && (
-        <VoltCard className="p-[22px]">
-          <div className="flex items-center justify-between">
-            <div className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
-              新建告警规则
-            </div>
-            <button onClick={() => setShowNew(false)} className="rounded-lg p-1.5 text-text-3 hover:bg-surface-hover hover:text-text">
-              <X className="size-4" />
-            </button>
-          </div>
-          <div className="mt-4 grid grid-cols-2 gap-3">
+        <ObsidianModal
+          open
+          onClose={() => setShowNew(false)}
+          tone="amber"
+          maxWidth="max-w-[520px]"
+          eyebrow="ALERT ENGINE"
+          title="新建告警规则"
+          subtitle="系统按条件定期评估并在触发时推送至通知流。"
+          footer={
+            <>
+              <VoltButton variant="secondary" onClick={() => setShowNew(false)}>取消</VoltButton>
+              <SpecularButton
+                size="sm"
+                tint="#e5a93c"
+                tintOpacity={0.32}
+                onClick={handleCreate}
+                disabled={!name || createRule.isPending}
+              >
+                {createRule.isPending ? "创建中…" : "创建规则"}
+              </SpecularButton>
+            </>
+          }
+        >
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
             <div>
               <div className="mb-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-text-3">规则名称</div>
               <input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="如: BTC 突破 70000"
-                className="w-full rounded-lg border border-border bg-surface px-3 py-2.5 text-[13px] text-text outline-none focus:border-accent-text/60"
+                className="w-full rounded-lg border border-white/10 bg-[#141821] px-3 py-2.5 text-[13px] text-text outline-none focus:border-[#e5a93c]/60"
               />
             </div>
             <div>
               <div className="mb-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-text-3">严重度</div>
-              <select
+              <VoltSelect
+                label="严重度"
                 value={severity}
-                onChange={(e) => setSeverity(e.target.value)}
-                className="w-full rounded-lg border border-border bg-surface px-3 py-2.5 text-[13px] text-text outline-none focus:border-accent-text/60"
-              >
-                {SEVERITIES.map((s) => (
-                  <option key={s.value} value={s.value}>{s.label}</option>
-                ))}
-              </select>
+                onChange={setSeverity}
+                options={SEVERITIES}
+              />
             </div>
             <div>
               <div className="mb-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-text-3">条件类型</div>
-              <select
+              <VoltSelect
+                label="条件类型"
                 value={condType}
-                onChange={(e) => setCondType(e.target.value)}
-                className="w-full rounded-lg border border-border bg-surface px-3 py-2.5 text-[13px] text-text outline-none focus:border-accent-text/60"
-              >
-                {CONDITION_TYPES.map((c) => (
-                  <option key={c.value} value={c.value}>{c.label}</option>
-                ))}
-              </select>
+                onChange={setCondType}
+                options={CONDITION_TYPES}
+              />
             </div>
             <div>
               <div className="mb-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-text-3">标的</div>
               <input
                 value={symbol}
                 onChange={(e) => setSymbol(e.target.value)}
-                className="w-full rounded-lg border border-border bg-surface px-3 py-2.5 font-mono text-[13px] text-text outline-none focus:border-accent-text/60"
+                className="w-full rounded-lg border border-white/10 bg-[#141821] px-3 py-2.5 font-mono text-[13px] text-text outline-none focus:border-[#e5a93c]/60"
               />
             </div>
             {(condType === "price_above" || condType === "price_below" || condType === "drawdown_exceeds") && (
-              <div>
+              <div className="sm:col-span-2">
                 <div className="mb-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-text-3">阈值</div>
                 <input
                   value={threshold}
                   onChange={(e) => setThreshold(e.target.value)}
                   inputMode="decimal"
                   placeholder={condType === "drawdown_exceeds" ? "如: 15" : "如: 70000"}
-                  className="tnum w-full rounded-lg border border-border bg-surface px-3 py-2.5 font-mono text-[13px] text-text outline-none focus:border-accent-text/60"
+                  className="tnum w-full rounded-lg border border-white/10 bg-[#141821] px-3 py-2.5 font-mono text-[13px] text-text outline-none focus:border-[#e5a93c]/60"
                 />
               </div>
             )}
           </div>
-          <div className="mt-4">
-            <VoltButton onClick={handleCreate} disabled={!name || createRule.isPending} size="md">
-              {createRule.isPending ? "创建中…" : "创建规则"}
-            </VoltButton>
-          </div>
-        </VoltCard>
+        </ObsidianModal>
       )}
 
       {/* 规则列表 */}

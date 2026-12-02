@@ -1,10 +1,15 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { api } from "@/lib/api";
+import BorderGlow from "@/components/BorderGlow";
+import CountUp from "@/components/CountUp";
+import RubberSegment from "@/components/RubberSegment";
+import { DeskChart, type DeskCandle } from "@/components/desk/DeskChart";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { VoltCard } from "@/components/shell/VoltCard";
-import { DeskChart, type DeskCandle } from "@/components/desk/DeskChart";
+import { api } from "@/lib/api";
 import { useLiveReadiness, useOrdersPositions } from "@/lib/hooks";
+import { useZenMode } from "@/lib/zen";
 
 interface DemoProcess {
   reachable: boolean;
@@ -60,14 +65,15 @@ function Stat({ label, value }: { label: string; value: string }) {
 }
 
 export default function DashboardPage() {
+  const [timeframe, setTimeframe] = useState("15m");
   const candles = useQuery({
-    queryKey: ["desk", "candles", "15m"],
-    queryFn: () => api.get<{ candles: DeskCandle[] }>("/api/v2/trace/candles?timeframe=15m"),
+    queryKey: ["desk", "candles", timeframe],
+    queryFn: () => api.get<{ candles: DeskCandle[] }>(`/api/v2/trace/candles?timeframe=${timeframe}`),
     refetchInterval: 30_000,
   });
   const tick = useQuery({
-    queryKey: ["desk", "tick", "15m"],
-    queryFn: () => api.get<{ price: number; now: number }>("/api/v2/trace/tick?timeframe=15m"),
+    queryKey: ["desk", "tick", timeframe],
+    queryFn: () => api.get<{ price: number; now: number }>(`/api/v2/trace/tick?timeframe=${timeframe}`),
     refetchInterval: 2_000,
   });
   const process = useQuery({
@@ -82,6 +88,7 @@ export default function DashboardPage() {
   });
   const readiness = useLiveReadiness();
   const book = useOrdersPositions();
+  const { zenMode } = useZenMode();
 
   const bars = candles.data?.candles ?? [];
   const prev = bars.at(-2);
@@ -99,19 +106,31 @@ export default function DashboardPage() {
       <PageHeader
         eyebrow="DESK"
         title="总览"
-        subtitle="15 分钟行情、正在跑的模拟，以及还没通过的实盘门禁"
+        subtitle={`${timeframe} 行情、正在跑的模拟，以及还没通过的实盘门禁`}
+        trailing={
+          <RubberSegment
+            items={["5m", "15m", "1h", "4h"]}
+            value={timeframe}
+            onChange={setTimeframe}
+            size="sm"
+            trackColor="#121620"
+            thumbColor="#e5a93c"
+            textColor="#949ba6"
+            activeTextColor="#08090c"
+          />
+        }
       />
 
-      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
-        <VoltCard className="overflow-hidden">
-          <div className="flex items-end justify-between gap-4 border-b border-border px-5 py-4">
+      <div className={zenMode ? "grid grid-cols-1 gap-4" : "grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_320px]"}>
+        <BorderGlow glowColor="40 76 57" backgroundColor="#0f1218" borderRadius={12}>
+          <div className="flex items-end justify-between gap-4 border-b border-white/[0.08] px-5 py-4">
             <div>
               <div className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-3">
-                BTC/USDT · 15 分钟 · 币安公开行情
+                BTC/USDT · {timeframe} · 币安公开行情
               </div>
               <div className="mt-1 flex items-baseline gap-3">
                 <span className="tnum font-display text-[32px] font-black leading-none text-text">
-                  {price == null ? "—" : money(price)}
+                  {price == null ? "—" : <CountUp to={price} from={price} decimals={2} />}
                 </span>
                 <span className={`tnum font-mono text-[13px] font-semibold ${change == null ? "text-text-3" : change >= 0 ? "text-bull" : "text-bear"}`}>
                   {change == null ? "等待报价" : `${change >= 0 ? "+" : ""}${change.toFixed(2)}`}
@@ -122,17 +141,24 @@ export default function DashboardPage() {
               {tick.data?.now ? new Date(tick.data.now * 1000).toLocaleTimeString("zh-CN", { hour12: false }) : ""}
             </div>
           </div>
-          <div className="h-[480px]">
+          <div className={zenMode ? "h-[580px]" : "h-[480px]"}>
             {candles.isError ? (
               <div className="px-5 py-8 text-[13px] text-text-2">K 线没有取到。刷新页面再试。</div>
             ) : (
-              <DeskChart candles={bars} />
+              <DeskChart
+                candles={bars}
+                background="#090b0f"
+                text="#949ba6"
+                grid="#171b24"
+                up="#14c878"
+                down="#ef455a"
+              />
             )}
           </div>
-        </VoltCard>
+        </BorderGlow>
 
-        <div className="flex flex-col gap-4">
-          <VoltCard className="p-5">
+        {!zenMode && <div className="flex flex-col gap-4">
+          <VoltCard spotlight className="p-5">
             <div className="flex items-center justify-between">
               <div className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-3">{venue}</div>
               <span className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${process.data?.reachable ? "bg-bull/12 text-bull" : "bg-bear/12 text-bear"}`}>
@@ -192,10 +218,10 @@ export default function DashboardPage() {
               <p className="mt-3 text-[13px] text-text-2">还没有回测。</p>
             )}
           </VoltCard>
-        </div>
+        </div>}
       </div>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      {!zenMode && <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <VoltCard className="overflow-hidden">
           <div className="border-b border-border px-5 py-3 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-3">
             持仓
@@ -246,7 +272,7 @@ export default function DashboardPage() {
             </ul>
           )}
         </VoltCard>
-      </div>
+      </div>}
     </div>
   );
 }

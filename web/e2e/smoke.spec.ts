@@ -14,13 +14,15 @@ async function registerAndLogin(request: APIRequestContext): Promise<string> {
   return (await login.json()).access_token as string;
 }
 
-test("login, dashboard, settings and member creation/removal", async ({ page, request }) => {
+test("login, combat terminal, settings and member creation/removal", async ({ page, request }) => {
   const token = await registerAndLogin(request);
   const memberName = `e2e-member-${Date.now()}`;
   await page.goto(`/?e2e_token=${token}`);
-  await expect(page.getByRole("link", { name: /总览控制台/ })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("link", { name: /作战终端/ })).toBeVisible({ timeout: 20_000 });
 
-  await page.getByRole("link", { name: /系统设置/ }).click();
+  await page.getByRole("link", { name: /连接与设置/ }).click();
+  await page.getByRole("button", { name: /工作站偏好 & 告警规则/ }).click();
+  await page.getByRole("button", { name: "显示平台 SaaS 管理" }).click();
   await expect(page.getByText("租户", { exact: true })).toBeVisible();
 
   await page.getByText("成员", { exact: true }).click();
@@ -43,13 +45,13 @@ test("login, dashboard, settings and member creation/removal", async ({ page, re
 test("create strategy and submit backtest", async ({ page, request }) => {
   const token = await registerAndLogin(request);
   await page.goto(`/?e2e_token=${token}`);
-  await page.getByRole("link", { name: /策略工作台/ }).click();
+  await page.getByRole("link", { name: /量化工厂/ }).click();
   await page.getByRole("button", { name: "新建策略" }).click();
   await page.getByPlaceholder("策略名称").fill("E2E Strategy");
   await page.getByRole("button", { name: "创建", exact: true }).click();
   await expect(page.getByText("E2E Strategy", { exact: true })).toBeVisible();
   await page.getByText("E2E Strategy", { exact: true }).click();
-  await page.getByText("回测", { exact: true }).first().click();
+  await page.getByRole("radio", { name: "回测" }).click();
   await page.getByRole("button", { name: "启动回测" }).click();
   await expect(page.getByText("回测已提交", { exact: false })).toBeVisible();
 });
@@ -76,6 +78,6 @@ test("accept invite and login as the new user", async ({ browser, request }) => 
   await page.getByLabel("用户名").fill(`invite-${suffix}@example.com`);
   await page.getByLabel("密码").fill("secret123");
   await page.getByRole("button", { name: "登录" }).click();
-  await expect(page.getByRole("link", { name: /总览控制台/ })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("link", { name: /作战终端/ })).toBeVisible({ timeout: 20_000 });
   await context.close();
 });

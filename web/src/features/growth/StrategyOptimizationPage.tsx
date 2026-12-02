@@ -1,5 +1,8 @@
 import { useState } from "react";
-import { ArrowRight, Check, CheckCircle2, FlaskConical, Play, ShieldCheck, Upload, Wand2 } from "lucide-react";
+import { ArrowRight, CheckCircle2, FlaskConical, Play, ShieldCheck, Upload, Wand2 } from "lucide-react";
+import SlideCommit from "@/components/SlideCommit";
+import SpecularButton from "@/components/SpecularButton";
+import StatusMark from "@/components/StatusMark";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { VoltButton } from "@/components/shell/VoltButton";
 import { VoltCard } from "@/components/shell/VoltCard";
@@ -17,6 +20,7 @@ import {
   useValidateShadowStrategy,
 } from "@/lib/hooks";
 import type { ShadowStrategyDraft } from "@/lib/types";
+import { useToast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
 function statusTone(s: string): string {
@@ -38,6 +42,7 @@ function ShadowDraftCard({
   s: ShadowStrategyDraft;
   onMsg: (text: string) => void;
 }) {
+  const { notify } = useToast();
   const validateShadow = useValidateShadowStrategy();
   const backtestShadow = useBacktestShadowStrategy();
   const requestUpgrade = useRequestShadowUpgrade();
@@ -50,10 +55,15 @@ function ShadowDraftCard({
   const patchList = Array.isArray(s.dsl_patch) ? (s.dsl_patch as Array<Record<string, unknown>>) : [];
 
   return (
-    <VoltCard className="space-y-3 p-5">
+    <VoltCard spotlight className="space-y-3 p-5">
       <div className="flex flex-wrap items-center gap-2.5">
+        <StatusMark
+          status={s.validation_state?.valid === false ? "failed" : s.status === "approved" ? "done" : "running"}
+          size={14}
+          color={s.validation_state?.valid === false ? "#ef455a" : "#e5a93c"}
+        />
         <span className="font-semibold text-text">{s.title}</span>
-        <span className="rounded bg-surface px-2 py-0.5 font-mono text-[11px] text-accent-text">
+        <span className="rounded bg-[#141821] px-2 py-0.5 font-mono text-[11px] text-[#e5a93c]">
           {s.status}
         </span>
         {s.validation_state?.valid != null && (
@@ -71,7 +81,7 @@ function ShadowDraftCard({
       {s.summary && <p className="text-[12.5px] text-text-2">{s.summary}</p>}
 
       {patchList.length > 0 && (
-        <div className="rounded-lg border border-border bg-bg/40 px-3 py-2 font-mono text-[11px] text-text-2">
+        <div className="obsidian-hairline rounded-lg bg-[#0a0c11]/70 px-3 py-2 font-mono text-[11px] text-text-2">
           {patchList.slice(0, 4).map((op, idx) => (
             <div key={idx}>
               [{String(op.op ?? "replace")}] {String(op.path ?? "")} → {JSON.stringify(op.value)}
@@ -81,7 +91,7 @@ function ShadowDraftCard({
       )}
 
       {comp && (comp.baseline || comp.shadow) && (
-        <div className="grid grid-cols-2 gap-2 rounded-lg border border-border bg-bg/50 p-3 font-mono text-[11px] sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2 rounded-lg border border-white/[0.08] bg-[#0a0c11]/80 p-3 font-mono text-[11px] sm:grid-cols-4">
           <div>
             <div className="text-text-3">胜率 (原 → 影)</div>
             <div className="mt-0.5 text-text">
@@ -129,7 +139,7 @@ function ShadowDraftCard({
         </div>
       )}
 
-      <div className="flex flex-wrap gap-2 border-t border-border/40 pt-3">
+      <div className="flex flex-wrap items-center gap-2 border-t border-white/[0.06] pt-3">
         <VoltButton
           size="sm"
           variant="secondary"
@@ -138,28 +148,44 @@ function ShadowDraftCard({
           onClick={() => {
             onMsg("");
             validateShadow.mutate(s.id, {
-              onSuccess: (r) => onMsg(`影子草案校验完成：${r.valid ? "合法" : "存在错误"}`),
-              onError: (e) => onMsg(e instanceof Error ? e.message : "校验失败"),
+              onSuccess: (r) => {
+                const msg = `影子草案校验完成：${r.valid ? "合法" : "存在错误"}`;
+                onMsg(msg);
+                notify("Patch 校验完成", msg, r.valid ? "bull" : "bear");
+              },
+              onError: (e) => {
+                const err = e instanceof Error ? e.message : "校验失败";
+                onMsg(err);
+                notify("校验失败", err, "bear");
+              },
             });
           }}
         >
           校验 Patch
         </VoltButton>
-        <VoltButton
+        <SpecularButton
           size="sm"
-          variant="secondary"
-          icon={<Play />}
+          tint="#e5a93c"
+          tintOpacity={0.22}
           disabled={backtestShadow.isPending}
           onClick={() => {
             onMsg("");
             backtestShadow.mutate(s.id, {
-              onSuccess: (r) => onMsg(`已入队对比回测命令 #${r.backtest_command_id.slice(0, 8)} (${r.command_status})`),
-              onError: (e) => onMsg(e instanceof Error ? e.message : "入队回测失败"),
+              onSuccess: (r) => {
+                const msg = `已入队对比回测命令 #${r.backtest_command_id.slice(0, 8)} (${r.command_status})`;
+                onMsg(msg);
+                notify("对比回测已提交", msg, "amber");
+              },
+              onError: (e) => {
+                const err = e instanceof Error ? e.message : "入队回测失败";
+                onMsg(err);
+                notify("入队失败", err, "bear");
+              },
             });
           }}
         >
-          发起对比回测
-        </VoltButton>
+          <Play className="size-3.5" /> 发起对比回测
+        </SpecularButton>
         {(s.status === "validated" || s.status === "backtested" || s.status === "dryrun_passed") && !pendingReq && (
           <VoltButton
             size="sm"
@@ -168,8 +194,16 @@ function ShadowDraftCard({
             onClick={() => {
               onMsg("");
               requestUpgrade.mutate(s.id, {
-                onSuccess: (req) => onMsg(`已提交版本升级请求 (${req.proposed_version_name ?? req.id.slice(0, 8)})`),
-                onError: (e) => onMsg(e instanceof Error ? e.message : "提交升级请求失败"),
+                onSuccess: (req) => {
+                  const msg = `已提交版本升级请求 (${req.proposed_version_name ?? req.id.slice(0, 8)})`;
+                  onMsg(msg);
+                  notify("已发起版本升级", msg, "bull");
+                },
+                onError: (e) => {
+                  const err = e instanceof Error ? e.message : "提交升级请求失败";
+                  onMsg(err);
+                  notify("升级请求失败", err, "bear");
+                },
               });
             }}
           >
@@ -177,23 +211,24 @@ function ShadowDraftCard({
           </VoltButton>
         )}
         {pendingReq && (
-          <VoltButton
-            size="sm"
-            icon={<CheckCircle2 />}
+          <SlideCommit
+            label="右滑批准升级版本"
+            doneLabel="新版本已生成"
             disabled={approveUpgrade.isPending}
-            onClick={() => {
-              onMsg("");
-              approveUpgrade.mutate(
-                { strategyId: s.target_strategy_id, requestId: pendingReq.id },
-                {
-                  onSuccess: (v) => onMsg(`已批准升级，生成新策略版本 v${v.version_no}`),
-                  onError: (e) => onMsg(e instanceof Error ? e.message : "批准升级失败"),
-                },
-              );
+            successColor="#14c878"
+            trackColor="#181c26"
+            handleColor="#e5a93c"
+            width={220}
+            onConfirm={async () => {
+              const v = await approveUpgrade.mutateAsync({
+                strategyId: s.target_strategy_id,
+                requestId: pendingReq.id,
+              });
+              const msg = `已批准升级，生成新策略版本 v${v.version_no}`;
+              onMsg(msg);
+              notify("策略已升级", msg, "bull");
             }}
-          >
-            确认生成新版本
-          </VoltButton>
+          />
         )}
       </div>
     </VoltCard>
@@ -201,6 +236,7 @@ function ShadowDraftCard({
 }
 
 export default function StrategyOptimizationPage() {
+  const { notify } = useToast();
   const { data: candidates } = useStrategyCandidates();
   const { data: shadows } = useShadowStrategies();
   const advance = useAdvanceCandidate();
@@ -228,10 +264,15 @@ export default function StrategyOptimizationPage() {
           <div className="space-y-3.5">
             {candidates!.map((c) => (
               <VoltCard key={c.id} spotlight className="p-5">
-                <div className="flex items-center gap-3">
-                  <span className="font-mono text-[13px] font-semibold text-text">
-                    #{c.candidate_dsl_hash.slice(0, 10) || c.id.slice(0, 8)}
-                  </span>
+                  <div className="flex items-center gap-3">
+                    <StatusMark
+                      status={c.dsl_valid ? "done" : "failed"}
+                      size={15}
+                      color={c.dsl_valid ? "#14c878" : "#ef455a"}
+                    />
+                    <span className="font-mono text-[13px] font-semibold text-text">
+                      #{c.candidate_dsl_hash.slice(0, 10) || c.id.slice(0, 8)}
+                    </span>
                   <span className={cn(
                     "rounded-md px-2 py-0.5 text-[11px] font-semibold",
                     c.dsl_valid ? "bg-bull/12 text-bull" : "bg-bear/12 text-bear"
@@ -255,38 +296,41 @@ export default function StrategyOptimizationPage() {
                   <p className="mt-3 text-[13px] leading-relaxed text-text-2">{c.rationale}</p>
                 )}
                 {/* 操作按钮 */}
-                <div className="mt-3.5 flex items-center gap-2 border-t border-border/40 pt-3.5">
+                <div className="mt-3.5 flex flex-wrap items-center gap-3 border-t border-border/40 pt-3.5">
                   {c.dsl_valid && c.status !== "confirmed" && c.status !== "applied" && (
                     <>
-                      <VoltButton
+                      <SpecularButton
                         size="sm"
-                        variant="secondary"
-                        icon={<ArrowRight />}
+                        tint="#e5a93c"
+                        tintOpacity={0.22}
                         disabled={advance.isPending}
                         onClick={() => {
                           setMsg("");
                           advance.mutate(c.id, {
-                            onSuccess: () => setMsg(`候选 #${c.id.slice(0, 8)} 已推进到下一阶段`),
+                            onSuccess: () => {
+                              setMsg(`候选 #${c.id.slice(0, 8)} 已推进到下一阶段`);
+                              notify("候选已推进", `#${c.id.slice(0, 8)}`, "amber");
+                            },
                             onError: (e) => setMsg(e instanceof Error ? e.message : "推进失败"),
                           });
                         }}
                       >
-                        推进
-                      </VoltButton>
-                      <VoltButton
-                        size="sm"
-                        icon={<Check />}
+                        <ArrowRight className="size-3.5" /> 推进阶段
+                      </SpecularButton>
+                      <SlideCommit
+                        label="右滑确认为策略版本"
+                        doneLabel="已写入策略版本"
                         disabled={confirm.isPending}
-                        onClick={() => {
-                          setMsg("");
-                          confirm.mutate(c.id, {
-                            onSuccess: () => setMsg(`候选 #${c.id.slice(0, 8)} 已确认为策略版本`),
-                            onError: (e) => setMsg(e instanceof Error ? e.message : "确认失败"),
-                          });
+                        successColor="#14c878"
+                        trackColor="#181c26"
+                        handleColor="#e5a93c"
+                        width={220}
+                        onConfirm={async () => {
+                          await confirm.mutateAsync(c.id);
+                          setMsg(`候选 #${c.id.slice(0, 8)} 已确认为策略版本`);
+                          notify("候选已确认", "已进入策略版本流水线", "bull");
                         }}
-                      >
-                        确认为策略
-                      </VoltButton>
+                      />
                     </>
                   )}
                   {(c.status === "confirmed" || c.status === "applied") && (

@@ -1,6 +1,10 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, RefreshCcw, ShieldAlert, X } from "lucide-react";
+import CometDial from "@/components/CometDial";
+import HoldButton from "@/components/HoldButton";
+import SlideCommit from "@/components/SlideCommit";
+import { ObsidianModal } from "@/components/shell/ObsidianModal";
 import { VoltSelect } from "@/components/shell/VoltSelect";
 import { VoltButton } from "@/components/shell/VoltButton";
 import StarBorder from "@/components/reactbits/StarBorder/StarBorder";
@@ -243,10 +247,30 @@ export default function LiveReadinessPage() {
       {/* 11 项门禁 */}
       <FadeIn index={2}>
         <VoltCard spotlight className="p-[22px]">
-          <div className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
-            {checks.length} 项门禁
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-4">
+              <CometDial
+                value={Math.round(data?.score ?? 0)}
+                min={0}
+                max={100}
+                unit="分"
+                label="准入评分"
+                accent={ready ? "#14c878" : "#e5a93c"}
+                ink="#eef0f3"
+                size={96}
+                disabled
+              />
+              <div>
+                <div className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
+                  {checks.length} 项硬门禁实时核验
+                </div>
+                <div className="mt-1 text-[12px] text-text-3">
+                  总状态：{data?.grand_status ?? "—"} · 全部达标后才可启动小仓实盘
+                </div>
+              </div>
+            </div>
           </div>
-          <div className="mt-4 grid grid-cols-2 gap-x-10">
+          <div className="mt-4 grid grid-cols-1 gap-x-10 md:grid-cols-2">
             {groups.map((g) => (
               <div key={g}>
                 <div className="mt-2 font-mono text-[10px] uppercase tracking-[0.1em] text-text-3">
@@ -381,64 +405,91 @@ export default function LiveReadinessPage() {
 
       {/* 确认弹窗 */}
       {confirmAction === "live_small" && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-6" onClick={() => setConfirmAction(null)}>
-          <div className="w-full max-w-[420px] rounded-[16px] border border-border bg-card p-6 shadow-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center gap-3">
-              <span className="flex size-10 items-center justify-center rounded-[10px] bg-warn/12 text-warn">
-                <ShieldAlert className="size-5" />
-              </span>
-              <div>
-                <div className="text-[16px] font-bold text-text">确认启动小仓实盘</div>
-                <div className="mt-0.5 text-[12px] text-text-2">将使用真实资金进行交易</div>
-              </div>
-            </div>
-            <div className="mt-4 rounded-lg bg-surface p-3.5 text-[12.5px] leading-relaxed text-text-2">
-              策略版本: <span className="font-mono font-semibold text-text">{selectedStrategyVersionId.slice(0, 8)}…</span>
-              <br />资金池: <span className="font-mono font-semibold text-text">{selectedPoolId.slice(0, 8)}…</span>
-              <br />交易所: <span className="font-mono font-semibold text-text">{selectedExchange}</span>
-            </div>
-            <div className="mt-3 rounded-lg border border-warn/20 bg-warn/10 px-3 py-2 text-[12px] text-warn">
-              小仓实盘会使用真实资金。启动前请确认已完成回测验证和模拟运行。
-            </div>
-            <div className="mt-5 flex gap-2.5">
-              <VoltButton variant="secondary" onClick={() => setConfirmAction(null)} className="flex-1">取消</VoltButton>
-              <VoltButton
-                onClick={() => { setConfirmAction(null); handleStartLiveSmall(); }}
+        <ObsidianModal
+          open
+          onClose={() => setConfirmAction(null)}
+          tone="amber"
+          maxWidth="max-w-[460px]"
+          eyebrow="LIVE IGNITION · LIVE_SMALL"
+          title={
+            <span className="flex items-center gap-2">
+              <ShieldAlert className="size-5 text-warn" />
+              确认启动小仓实盘
+            </span>
+          }
+          subtitle="将使用真实资金执行委托，请再次核验运行边界。"
+          footer={
+            <div className="flex w-full flex-wrap items-center justify-between gap-2.5">
+              <VoltButton variant="secondary" onClick={() => setConfirmAction(null)}>取消</VoltButton>
+              <SlideCommit
+                label="右滑确认激活小仓实盘"
+                doneLabel="Live Small 已下发"
                 disabled={startLiveSmall.isPending}
-                className="flex-1"
-              >
-                {startLiveSmall.isPending ? "启动中…" : "确认启动"}
-              </VoltButton>
+                successColor="#14c878"
+                trackColor="#181c26"
+                handleColor="#e5a93c"
+                width={235}
+                onConfirm={() => {
+                  setConfirmAction(null);
+                  handleStartLiveSmall();
+                }}
+              />
             </div>
+          }
+        >
+          <div className="rounded-xl border border-white/[0.08] bg-[#121620] p-4 text-[12.5px] leading-relaxed text-text-2">
+            策略版本：<span className="font-mono font-semibold text-text">{selectedStrategyVersionId.slice(0, 8)}…</span>
+            <br />
+            资金池：<span className="font-mono font-semibold text-text">{selectedPoolId.slice(0, 8)}…</span>
+            <br />
+            交易所：<span className="font-mono font-semibold text-text">{selectedExchange}</span>
           </div>
-        </div>
+          <div className="mt-3 rounded-lg border border-warn/25 bg-warn/10 px-3 py-2 text-[12px] text-warn">
+            小仓实盘会使用真实资金。启动前请确认已完成回测验证和 72 小时以上模拟运行。
+          </div>
+        </ObsidianModal>
       )}
 
       {confirmAction === "disable_auto" && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-6" onClick={() => setConfirmAction(null)}>
-          <div className="w-full max-w-[380px] rounded-[16px] border border-border bg-card p-6 shadow-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center gap-3">
-              <span className="flex size-10 items-center justify-center rounded-[10px] bg-bear/12 text-bear">
-                <X className="size-5" />
-              </span>
-              <div>
-                <div className="text-[16px] font-bold text-text">停用自动交易</div>
-                <div className="mt-0.5 text-[12px] text-text-2">将停止所有运行中的模拟并阻止新开仓</div>
-              </div>
-            </div>
-            <div className="mt-5 flex gap-2.5">
-              <VoltButton variant="secondary" onClick={() => setConfirmAction(null)} className="flex-1">取消</VoltButton>
-              <VoltButton
-                variant="danger"
-                onClick={() => { setConfirmAction(null); handleDisableAuto(); }}
+        <ObsidianModal
+          open
+          onClose={() => setConfirmAction(null)}
+          tone="danger"
+          maxWidth="max-w-[420px]"
+          eyebrow="TRADING SAFETY GATE"
+          title={
+            <span className="flex items-center gap-2">
+              <X className="size-5 text-bear" />
+              停用自动交易
+            </span>
+          }
+          subtitle="将停止所有运行中的模拟并阻止新开仓"
+          footer={
+            <>
+              <VoltButton variant="secondary" onClick={() => setConfirmAction(null)}>取消</VoltButton>
+              <HoldButton
+                size="md"
+                holdTime={800}
+                backgroundColor="#261217"
+                fillColor="#ef455a"
+                textColor="#fda4af"
+                fillTextColor="#ffffff"
+                doneLabel="已停用自动交易"
                 disabled={disableAuto.isPending}
-                className="flex-1"
+                onHold={() => {
+                  setConfirmAction(null);
+                  handleDisableAuto();
+                }}
               >
-                {disableAuto.isPending ? "停用中…" : "确认停用"}
-              </VoltButton>
-            </div>
-          </div>
-        </div>
+                {disableAuto.isPending ? "停用中…" : "长按确认停用"}
+              </HoldButton>
+            </>
+          }
+        >
+          <p className="text-[13px] text-[#949ba6]">
+            该操作将暂停自动策略执行并激活开仓防火墙，之后可于风控中心人工恢复。
+          </p>
+        </ObsidianModal>
       )}
     </div>
   );

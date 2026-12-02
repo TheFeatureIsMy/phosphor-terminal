@@ -8,15 +8,15 @@ export function MetricTile({
   icon,
 }: {
   label: string;
-  value: string;
+  value: React.ReactNode;
   color?: string;
   icon?: React.ReactNode;
 }) {
   return (
     <div
       className={cn(
-        "rounded-lg border border-border bg-surface p-4 transition-colors",
-        "hover:border-border-hover hover:bg-surface-hover"
+        "obsidian-hairline rounded-xl border border-white/[0.08] bg-[#0f1218] p-4 transition-colors",
+        "hover:border-white/[0.16] hover:bg-[#131822]"
       )}
     >
       <div className="flex items-center gap-2">
@@ -49,7 +49,7 @@ export function MetricTileGrid({
   tiles,
   columns = 4,
 }: {
-  tiles: { label: string; value: string; color?: string; icon?: React.ReactNode }[];
+  tiles: { label: string; value: React.ReactNode; color?: string; icon?: React.ReactNode }[];
   columns?: number;
 }) {
   return (

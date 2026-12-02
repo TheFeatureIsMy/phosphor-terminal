@@ -1,4 +1,8 @@
 import { RotateCcw, Server } from "lucide-react";
+import CountUp from "@/components/CountUp";
+import GlareHover from "@/components/GlareHover";
+import LatticeLoader from "@/components/LatticeLoader";
+import StatusMark from "@/components/StatusMark";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { VoltCard } from "@/components/shell/VoltCard";
 import { FadeIn } from "@/components/effects/FadeIn";
@@ -47,18 +51,36 @@ export function ServiceManagementPage() {
       {/* 核心服务 */}
       <FadeIn index={1}>
         <VoltCard spotlight className="p-[22px]">
-          <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
-            <Server className="size-4 text-accent-text" />
-            核心服务
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
+              <Server className="size-4 text-accent-text" />
+              核心服务
+            </div>
+            <LatticeLoader label="节点探针" doneLabel="正常" status="working" color="#e5a93c" />
           </div>
-          <div className="mt-4 grid grid-cols-3 gap-3">
+          <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-3">
             {SERVICE_LIST.map((s) => {
               const st = serviceState(s.key);
+              const isMs = st.status.endsWith("ms");
+              const msNum = isMs ? parseFloat(st.status) : 0;
               return (
-                <div key={s.key} className="rounded-lg border border-border bg-surface p-4">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[13px] font-medium text-text">{s.label}</span>
-                    <div className="flex items-center gap-1.5">
+                <GlareHover
+                  key={s.key}
+                  width="100%"
+                  height="auto"
+                  borderRadius="12px"
+                  background="#121620"
+                  borderColor={st.ok ? "rgba(20,200,120,0.22)" : "rgba(239,69,90,0.28)"}
+                  glareColor={st.ok ? "#14c878" : "#ef455a"}
+                  glareOpacity={0.12}
+                >
+                  <div className="obsidian-hairline w-full p-4">
+                    <div className="flex items-center justify-between">
+                      <StatusMark
+                        status={st.ok ? "done" : "failed"}
+                        strike={false}
+                        label={s.label}
+                      />
                       <button
                         className="rounded p-1 text-text-3 transition-colors hover:bg-surface-hover hover:text-text"
                         title="重启(需后端支持)"
@@ -66,17 +88,16 @@ export function ServiceManagementPage() {
                       >
                         <RotateCcw className="size-3" />
                       </button>
-                      <span className={cn("size-1.5 rounded-full", st.ok ? "bg-bull" : "bg-bear")} />
+                    </div>
+                    <div className="mt-1 font-mono text-[11px] text-text-3">{s.desc}</div>
+                    <div className={cn(
+                      "mt-2 font-mono text-[12px] font-semibold",
+                      st.ok ? "text-bull" : "text-bear"
+                    )}>
+                      {isMs && Number.isFinite(msNum) ? <><CountUp to={msNum} from={0} />ms</> : st.status.toUpperCase()}
                     </div>
                   </div>
-                  <div className="mt-1 font-mono text-[11px] text-text-3">{s.desc}</div>
-                  <div className={cn(
-                    "mt-2 font-mono text-[12px] font-semibold",
-                    st.ok ? "text-bull" : "text-bear"
-                  )}>
-                    {st.status.toUpperCase()}
-                  </div>
-                </div>
+                </GlareHover>
               );
             })}
           </div>

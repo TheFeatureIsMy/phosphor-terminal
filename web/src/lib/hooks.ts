@@ -53,6 +53,17 @@ import type {
   TradingCommandResponse,
   StartLiveSmallResponse,
   DisableAutoResponse,
+  ManipulationRadarOverview,
+  ManipulationAlertItem,
+  ManipulationSignalItem,
+  StrategyImpactResponse,
+  HistoricalScanResponse,
+  ResearchReportResponse,
+  SignalCandidateResponse,
+  StrategyDraftResponse,
+  FactorMeta,
+  RagDocument,
+  ShadowWindowRow,
 } from "./types";
 
 export function useDashboard() {
@@ -266,9 +277,10 @@ export function useScanManipulation() {
 export function useHistoricalScanManipulation() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (params: { symbol: string; limit?: number }) =>
-      api.post<{ symbol: string; scanned_candles: number; events_detected: number; confirmed_cases: number }>(
-        `/api/v2/manipulation/historical-scan?symbol=${encodeURIComponent(params.symbol)}&market=crypto&limit=${params.limit ?? 500}`,
+    mutationFn: ({ symbol, market = "crypto", limit = 500 }: { symbol: string; market?: string; limit?: number }) =>
+      api.post<HistoricalScanResponse>(
+        `/api/v2/manipulation/historical-scan?symbol=${encodeURIComponent(symbol)}&market=${encodeURIComponent(market)}&limit=${limit}`,
+        {},
       ),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["manipulation"] });
@@ -878,5 +890,362 @@ export function useCreateDailyReview() {
     mutationFn: (days: number) =>
       api.post("/api/growth/reports/daily-review", { days }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["growth"] }),
+  });
+}
+
+// ── Manipulation Radar Extended Hooks ─────────────────────────────
+export function useManipulationRadar() {
+  return useQuery({
+    queryKey: ["manipulation", "radar"],
+    queryFn: () => api.get<ManipulationRadarOverview>("/api/v2/manipulation/radar"),
+    refetchInterval: 15_000,
+  });
+}
+
+export function useManipulationStrategyImpact(caseId: string | null) {
+  return useQuery({
+    queryKey: ["manipulation", "impact", caseId],
+    queryFn: () => api.get<StrategyImpactResponse>(`/api/v2/manipulation/cases/${caseId}/strategy-impact`),
+    enabled: !!caseId,
+  });
+}
+
+export function useManipulationSimilar(caseId: string | null) {
+  return useQuery({
+    queryKey: ["manipulation", "similar", caseId],
+    queryFn: () => api.get<{ case_id: string; similar: Record<string, unknown>[]; total: number }>(`/api/v2/manipulation/cases/${caseId}/similar`),
+    enabled: !!caseId,
+  });
+}
+
+export function useManipulationAlerts() {
+  return useQuery({
+    queryKey: ["manipulation", "alerts"],
+    queryFn: async () => unwrapList<ManipulationAlertItem>(await api.get("/api/v2/manipulation/alerts?limit=20")),
+    refetchInterval: 20_000,
+  });
+}
+
+export function useManipulationSignals(profile: "conservative" | "aggressive" = "conservative") {
+  return useQuery({
+    queryKey: ["manipulation", "signals", profile],
+    queryFn: () => api.get<{ signals: ManipulationSignalItem[]; total: number; state?: string }>(`/api/v2/manipulation/signals?user_profile=${profile}`),
+    refetchInterval: 20_000,
+  });
+}
+
+// ── AI Research v2 + Factor Lab + RAG Hooks ───────────────────────
+export function useCreateResearchRunV2() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: {
+      symbol: string;
+      market?: string;
+      timeframe?: string;
+      analysis_date: string;
+      selected_analysts?: string[];
+      llm_provider?: string;
+      max_debate_rounds?: number;
+      max_risk_rounds?: number;
+    }) => api.post<AIResearchRun>("/api/ai-research/v2/runs", body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["ai"] }),
+  });
+}
+
+export function useExecuteResearchRunV2() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (runId: number) => api.post<ResearchReportResponse>(`/api/ai-research/v2/runs/${runId}/execute`),
+    onSuccess: (_data, runId) => {
+      qc.invalidateQueries({ queryKey: ["ai"] });
+      qc.invalidateQueries({ queryKey: ["ai", "report", runId] });
+    },
+  });
+}
+
+export function useResearchReport(runId: number | null) {
+  return useQuery({
+    queryKey: ["ai", "report", runId],
+    queryFn: () => api.get<ResearchReportResponse>(`/api/ai-research/v2/runs/${runId}/report`),
+    enabled: runId != null,
+    retry: false,
+  });
+}
+
+export function useResearchCandidates(runId: number | null) {
+  return useQuery({
+    queryKey: ["ai", "candidates", runId],
+    queryFn: async () => unwrapList<SignalCandidateResponse>(await api.get(`/api/ai-research/v2/runs/${runId}/candidates`)),
+    enabled: runId != null,
+    retry: false,
+  });
+}
+
+export function usePublishResearchSignal() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (runId: number) => api.post(`/api/ai-research/v2/runs/${runId}/publish-signal`),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["signals"] });
+      qc.invalidateQueries({ queryKey: ["ai"] });
+    },
+  });
+}
+
+export function useGenerateStrategyDraft() {
+  return useMutation({
+    mutationFn: ({ candidateId, nameHint }: { candidateId: string; nameHint?: string }) =>
+      api.post<StrategyDraftResponse>(`/api/ai-research/v2/candidates/${candidateId}/generate-draft`, nameHint ? { name_hint: nameHint } : {}),
+  });
+}
+
+export function useConfirmStrategyDraft() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (draftId: string) =>
+      api.post<{ strategy_id: string; version_id: string }>(`/api/ai-research/v2/drafts/${draftId}/confirm`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["strategies"] }),
+  });
+}
+
+export function useFactorList() {
+  return useQuery({
+    queryKey: ["factors", "list"],
+    queryFn: async () => {
+      const res = await api.get<{ factors?: FactorMeta[]; total?: number }>("/api/factors/list");
+      return Array.isArray(res?.factors) ? res.factors : [];
+    },
+    staleTime: 60_000,
+  });
+}
+
+export function useRunFactorResearch() {
+  return useMutation({
+    mutationFn: (body: { universe: string[]; factor_name: string; period?: string; forward_days?: number }) =>
+      api.post<Record<string, unknown>>("/api/factors/research", body),
+  });
+}
+
+export function useRagKnowledge() {
+  return useQuery({
+    queryKey: ["rag", "knowledge"],
+    queryFn: async () => unwrapList<RagDocument>(await api.get("/api/rag/knowledge")),
+  });
+}
+
+export function useRagSearch() {
+  return useMutation({
+    mutationFn: (body: { query: string; top_k?: number }) =>
+      api.post<{ results?: Array<Record<string, unknown>>; total?: number }>("/api/rag/search", body),
+  });
+}
+
+export function useRagGenerate() {
+  return useMutation({
+    mutationFn: (body: { prompt: string; risk_level?: string; market?: string }) =>
+      api.post<Record<string, unknown>>("/api/rag/generate", body),
+  });
+}
+
+// ── Execution, Risk, Structure, Growth, Signals & Agents Extended ─
+export function useCancelOrder() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (orderId: string) => api.post(`/api/execution/orders/${orderId}/cancel`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["execution"] }),
+  });
+}
+
+export function useClosePosition() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (positionId: string) => api.post(`/api/execution/positions/${positionId}/close`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["execution"] }),
+  });
+}
+
+export function useCancelAllOrders() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.post("/api/execution/orders/cancel-all"),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["execution"] }),
+  });
+}
+
+export function useForceCloseAllPositions() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.post("/api/execution/positions/force-close-all"),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["execution"] }),
+  });
+}
+
+export function useTradeTrace(tradeId: string | null) {
+  return useQuery({
+    queryKey: ["execution", "trace", tradeId],
+    queryFn: () => api.get<Record<string, unknown>>(`/api/execution/trades/${tradeId}/trace`),
+    enabled: !!tradeId,
+  });
+}
+
+export function useRetryReconciliation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.post("/api/reconciliation/retry"),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["reconciliation"] }),
+  });
+}
+
+export function useRefreshExchangeState() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.post("/api/reconciliation/refresh-exchange-state"),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["reconciliation"] }),
+  });
+}
+
+export function useBlockNewEntries() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.post("/api/risk/block-new-entries"),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["risk"] }),
+  });
+}
+
+export function useUnblockNewEntries() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.post("/api/risk/unblock"),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["risk"] }),
+  });
+}
+
+export function useResolveCircuitBreaker() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (eventId: string) => api.post(`/api/risk/circuit-breakers/${eventId}/resolve`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["risk"] }),
+  });
+}
+
+export function useStopAction() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ positionId, action }: { positionId: string; action: "refresh" | "force-lock" | "release-lock" }) =>
+      api.post(`/api/risk/stop-protection/${positionId}/${action}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["risk"] }),
+  });
+}
+
+export function useVolatilityLocks() {
+  return useQuery({
+    queryKey: ["risk", "volatility-locks"],
+    queryFn: async () => unwrapList<Record<string, unknown>>(await api.get("/api/risk/volatility-locks")),
+  });
+}
+
+export function useExchangeStops() {
+  return useQuery({
+    queryKey: ["risk", "exchange-stops"],
+    queryFn: async () => unwrapList<Record<string, unknown>>(await api.get("/api/risk/exchange-protective-stops")),
+  });
+}
+
+export function useShadowWindows(symbol = "BTC/USDT") {
+  return useQuery({
+    queryKey: ["structure", "shadow-windows", symbol],
+    queryFn: async () => {
+      const res = await api.get<{ windows?: ShadowWindowRow[] }>(`/api/structure/shadow-windows?symbol=${encodeURIComponent(symbol)}`);
+      return Array.isArray(res?.windows) ? res.windows : [];
+    },
+  });
+}
+
+export function useSentimentNews() {
+  return useQuery({
+    queryKey: ["sentiment", "news"],
+    queryFn: async () => unwrapList<Record<string, unknown>>(await api.get("/api/sentiment/news")),
+  });
+}
+
+export function useSentimentSocial() {
+  return useQuery({
+    queryKey: ["sentiment", "social"],
+    queryFn: async () => unwrapList<Record<string, unknown>>(await api.get("/api/sentiment/social")),
+  });
+}
+
+export function useAnalyzeSentiment() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { symbol?: string; text?: string }) => api.post("/api/sentiment/analyze", body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["sentiment"] }),
+  });
+}
+
+export function useSignalValidity() {
+  return useQuery({
+    queryKey: ["growth", "signal-validity"],
+    queryFn: () => api.get<Record<string, unknown>>("/api/growth/signal-validity"),
+  });
+}
+
+export function useShapFeatures() {
+  return useQuery({
+    queryKey: ["growth", "shap-features"],
+    queryFn: () => api.get<Record<string, unknown>>("/api/growth/shap-features"),
+  });
+}
+
+export function useGenerateCandidateFromReport() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (reportId: string) => api.post(`/api/growth/candidates/generate/${reportId}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["growth"] }),
+  });
+}
+
+export function useRegimeMatrix() {
+  return useQuery({
+    queryKey: ["growth", "regime-matrix"],
+    queryFn: () => api.get<Record<string, unknown>>("/api/growth/regime-matrix"),
+  });
+}
+
+export function useSaveFailureClusters() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Record<string, unknown>) => api.post("/api/growth/failure-clusters/save", body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["growth"] }),
+  });
+}
+
+export function useConflictCheck() {
+  return useMutation({
+    mutationFn: (symbol: string) => api.post("/api/v2/signals/conflict-check", { symbol }),
+  });
+}
+
+export function useCancelAgentTask() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (taskId: string) => api.post(`/api/agents/tasks/${taskId}/cancel`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["agents"] }),
+  });
+}
+
+export function useSyncDryRun() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (dryrunId: number) => api.post(`/api/dryrun/${dryrunId}/sync`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["strategy-runs"] }),
+  });
+}
+
+export function useStopDryRun() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (dryrunId: number) => api.post(`/api/dryrun/${dryrunId}/stop`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["strategy-runs"] }),
   });
 }

@@ -1,6 +1,12 @@
 import { lazy, Suspense } from "react";
-import { Award, Cpu } from "lucide-react";
-import { VoltButton } from "@/components/shell/VoltButton";
+import { Award, Brain, Cpu, Flame, Radio } from "lucide-react";
+import BorderGlow from "@/components/BorderGlow";
+import CountUp from "@/components/CountUp";
+import FuseButton from "@/components/FuseButton";
+import GlareHover from "@/components/GlareHover";
+import LatticeLoader from "@/components/LatticeLoader";
+import SpecularButton from "@/components/SpecularButton";
+import StatusMark from "@/components/StatusMark";
 import { VoltCard } from "@/components/shell/VoltCard";
 import {
   useClosePaperSignal,
@@ -9,24 +15,34 @@ import {
   useSignalSourceStats,
   useTrainManipulationModel,
 } from "@/lib/hooks";
-import { WorkbenchTabBar, useUrlTab } from "./WorkbenchTabs";
+import { useToast } from "@/lib/toast";
+import { useUrlTab, WorkbenchTabBar } from "./WorkbenchTabs";
 
 const SignalCenterPage = lazy(() =>
-  import("@/features/signal-center").then((m) => ({ default: m.SignalCenterPage })),
+  import("@/features/signal-center").then((m) => ({ default: m.SignalCenterPage }))
 );
 const AIResearchRoomPage = lazy(() =>
-  import("@/features/ai-studio").then((m) => ({ default: m.AIResearchRoomPage })),
+  import("@/features/ai-studio").then((m) => ({ default: m.AIResearchRoomPage }))
 );
 const AgentPlatformPage = lazy(() =>
-  import("@/features/agent-platform").then((m) => ({ default: m.AgentPlatformPage })),
+  import("@/features/agent-platform").then((m) => ({ default: m.AgentPlatformPage }))
 );
 const MarketSentimentPage = lazy(() =>
-  import("@/features/sentiment").then((m) => ({ default: m.MarketSentimentPage })),
+  import("@/features/sentiment").then((m) => ({ default: m.MarketSentimentPage }))
 );
 
 const TABS = ["signals", "ai", "sentiment"] as const;
 
+function ResearchLoader() {
+  return (
+    <div className="flex justify-center py-20">
+      <LatticeLoader pattern="orbit" color="#e5a93c" label="LOADING RESEARCH" />
+    </div>
+  );
+}
+
 export default function ResearchStatsPage() {
+  const { notify } = useToast();
   const [tab, setTab] = useUrlTab("signals", TABS);
   const { data: stats } = useSignalSourceStats();
   const { data: paperResp } = usePaperSignalPositions(undefined, false);
@@ -34,80 +50,126 @@ export default function ResearchStatsPage() {
   const closePaper = useClosePaperSignal();
   const trainMl = useTrainManipulationModel();
 
+  const sampleCount = Number(mlStats?.total_samples ?? 0);
+  const minSamples = Number(mlStats?.ml_model_status?.min_samples ?? 20);
+  const mlProgressPct = Math.min(100, Math.round((sampleCount / Math.max(1, minSamples)) * 100));
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <WorkbenchTabBar
+        eyebrow="RESEARCH & STATS"
         active={tab}
         onChange={setTab}
         tabs={[
-          { id: "signals", label: "信号中心 & Paper 战绩榜", badge: stats?.total_positions ?? 0 },
-          { id: "ai", label: "AI 投研室 & 定时猎手" },
-          { id: "sentiment", label: "市场情绪 & ML 模型训练" },
+          { id: "signals", label: "信号中心 & Paper 战绩榜", badge: stats?.total_positions ?? 0, icon: Radio },
+          { id: "ai", label: "AI 投研室 & 定时猎手", icon: Brain },
+          { id: "sentiment", label: "市场情绪 & ML 模型训练", icon: Flame },
         ]}
       />
-      <Suspense fallback={<div className="p-8 font-mono text-[12px] text-text-3">LOADING…</div>}>
+      <Suspense fallback={<ResearchLoader />}>
         {tab === "signals" && (
           <div className="space-y-4 pb-10">
             <div className="mx-auto w-full max-w-[1340px] space-y-4 px-7 pt-6">
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                <VoltCard className="p-5">
-                  <div className="mb-3 flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-text-2">
-                    <Award className="size-3.5 text-accent-text" />
-                    信号源 Paper 真实胜率榜
-                  </div>
-                  {(stats?.sources ?? []).length === 0 ? (
-                    <p className="text-[12px] text-text-3">暂无模拟观察记录，点击任意信号「Paper 观察」开始累计真实胜率与盈亏。</p>
-                  ) : (
-                    <div className="divide-y divide-border/50 font-mono text-[12px]">
-                      {stats!.sources.map((s) => (
-                        <div key={s.source_type} className="flex items-center justify-between py-2">
-                          <div>
-                            <div className="font-semibold text-text">{s.source_type}</div>
-                            <div className="text-[10.5px] text-text-3">
-                              总 {s.total} 笔 · 在跑 {s.open} · 已平 {s.closed}
-                            </div>
-                          </div>
-                          <div className="text-right">
-                            <div className="text-accent-text">胜率 {s.win_rate_pct.toFixed(1)}%</div>
-                            <div className={s.total_pnl_usdt >= 0 ? "text-bull" : "text-bear"}>
-                              {s.total_pnl_usdt >= 0 ? "+" : ""}${s.total_pnl_usdt.toFixed(2)}
-                            </div>
-                          </div>
-                        </div>
-                      ))}
+                <BorderGlow
+                  borderRadius={14}
+                  glowColor="40 85 58"
+                  colors={["#e5a93c", "#14c878", "#f5c96e"]}
+                  glowIntensity={0.38}
+                  backgroundColor="#0f1218"
+                >
+                  <div className="p-5">
+                    <div className="mb-3 flex items-center justify-between">
+                      <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-text-2">
+                        <Award className="size-3.5 text-[#e5a93c]" />
+                        信号源 Paper 真实胜率榜
+                      </div>
+                      <span className="font-mono text-[11px] text-text-3">
+                        总跟踪 <CountUp to={stats?.total_positions ?? 0} from={0} /> 笔
+                      </span>
                     </div>
-                  )}
-                </VoltCard>
+                    {(stats?.sources ?? []).length === 0 ? (
+                      <p className="text-[12px] text-text-3">
+                        暂无模拟观察记录，点击任意信号「Paper 观察」开始累计真实胜率与盈亏。
+                      </p>
+                    ) : (
+                      <div className="divide-y divide-white/[0.06] font-mono text-[12px]">
+                        {stats!.sources.map((s) => (
+                          <div key={s.source_type} className="flex items-center justify-between py-2.5">
+                            <div>
+                              <div className="font-semibold text-text">{s.source_type}</div>
+                              <div className="text-[10.5px] text-text-3">
+                                总 {s.total} 笔 · 在跑 {s.open} · 已平 {s.closed}
+                              </div>
+                            </div>
+                            <div className="text-right">
+                              <div className="font-semibold text-[#e5a93c]">胜率 {s.win_rate_pct.toFixed(1)}%</div>
+                              <div className={s.total_pnl_usdt >= 0 ? "text-bull" : "text-bear"}>
+                                {s.total_pnl_usdt >= 0 ? "+" : ""}${s.total_pnl_usdt.toFixed(2)}
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </BorderGlow>
 
-                <VoltCard className="p-5">
-                  <div className="mb-3 font-mono text-[11px] font-semibold uppercase tracking-wider text-text-2">
-                    信号 Paper 模拟持仓明细 ({paperResp?.positions.length ?? 0})
+                <VoltCard spotlight className="p-5">
+                  <div className="mb-3 flex items-center justify-between">
+                    <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-text-2">
+                      信号 Paper 模拟持仓明细 ({paperResp?.positions.length ?? 0})
+                    </span>
+                    <StatusMark
+                      status={(paperResp?.positions ?? []).some((p) => p.status === "open") ? "running" : "done"}
+                      size={13}
+                      color="#e5a93c"
+                    />
                   </div>
                   {(paperResp?.positions ?? []).length === 0 ? (
-                    <p className="text-[12px] text-text-3">尚无模拟建仓，可在作战终端或下方信号列表中开启跟踪。</p>
+                    <p className="text-[12px] text-text-3">
+                      尚无模拟建仓，可在作战终端右侧行动轨或下方信号列表中开启跟踪。
+                    </p>
                   ) : (
-                    <div className="max-h-[220px] divide-y divide-border/50 overflow-y-auto font-mono text-[11.5px]">
+                    <div className="max-h-[240px] divide-y divide-white/[0.06] overflow-y-auto font-mono text-[11.5px]">
                       {paperResp!.positions.slice(0, 12).map((p) => (
-                        <div key={p.id} className="flex items-center justify-between gap-2 py-2">
+                        <div key={p.id} className="flex items-center justify-between gap-2 py-2.5">
                           <div>
                             <span className="font-semibold text-text">{p.symbol}</span>
-                            <span className="ml-2 text-text-3">{p.side.toUpperCase()} @ {p.entry_price}</span>
+                            <span className="ml-2 text-text-3">
+                              {p.side.toUpperCase()} @ {p.entry_price}
+                            </span>
                           </div>
                           <div className="flex items-center gap-2">
                             <span className={p.pnl_pct >= 0 ? "text-bull" : "text-bear"}>
-                              {p.pnl_pct >= 0 ? "+" : ""}{p.pnl_pct.toFixed(2)}%
+                              {p.pnl_pct >= 0 ? "+" : ""}
+                              {p.pnl_pct.toFixed(2)}%
                             </span>
                             {p.status === "open" ? (
-                              <VoltButton
+                              <FuseButton
                                 size="sm"
-                                variant="secondary"
+                                label="平仓"
+                                undoLabel="撤回"
+                                doneLabel="已平"
+                                color="#e5a93c"
+                                fuseColor="#e5a93c"
+                                undoWindow={1800}
+                                commitOn="fuseEnd"
                                 disabled={closePaper.isPending}
-                                onClick={() => closePaper.mutate({ signalId: p.signal_id })}
-                              >
-                                平仓
-                              </VoltButton>
+                                onCommit={() =>
+                                  closePaper.mutate(
+                                    { signalId: p.signal_id },
+                                    {
+                                      onSuccess: () => notify("模拟持仓已结算", `${p.symbol} 胜率统计已同步更新`, "bull"),
+                                      onError: (e) => notify("平仓失败", e instanceof Error ? e.message : "请重试", "bear"),
+                                    }
+                                  )
+                                }
+                              />
                             ) : (
-                              <span className="text-[10px] text-text-3">{p.exit_reason ?? "已平仓"}</span>
+                              <span className="rounded bg-[#141821] px-1.5 py-0.5 text-[10px] text-text-3">
+                                {p.exit_reason ?? "已平仓"}
+                              </span>
                             )}
                           </div>
                         </div>
@@ -132,25 +194,61 @@ export default function ResearchStatsPage() {
           <div className="space-y-4 pb-10">
             <MarketSentimentPage />
             <div className="mx-auto w-full max-w-[1340px] px-7">
-              <VoltCard className="flex flex-wrap items-center justify-between gap-3 p-5">
-                <div>
-                  <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-text-2">
-                    <Cpu className="size-3.5 text-accent-text" />
-                    操纵阶段预测 ML 模型 (LightGBM / GBDT)
+              <GlareHover
+                width="100%"
+                height="auto"
+                borderRadius="14px"
+                background="#0f1218"
+                borderColor="rgba(229,169,60,0.28)"
+                glareColor="#e5a93c"
+                glareOpacity={0.14}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-4 p-5">
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-text-2">
+                      <Cpu className="size-3.5 text-[#e5a93c]" />
+                      操纵阶段预测 ML 模型 (LightGBM / GBDT)
+                    </div>
+                    <div className="font-mono text-[12px] text-text-3">
+                      当前持久化样本: <span className="font-semibold text-[#e5a93c]">{sampleCount}</span> / {minSamples} ·
+                      状态:{" "}
+                      <span className={mlStats?.ml_model_status?.is_trained ? "text-bull" : "text-text-2"}>
+                        {mlStats?.ml_model_status?.is_trained
+                          ? `${mlStats.ml_model_status.model_type} 已训练`
+                          : "规则推理兜底"}
+                      </span>
+                    </div>
+                    <div className="h-1.5 w-full max-w-md overflow-hidden rounded-full bg-[#141821]">
+                      <div
+                        className="h-full rounded-full bg-[#e5a93c] transition-[width] duration-500"
+                        style={{ width: `${mlProgressPct}%` }}
+                      />
+                    </div>
                   </div>
-                  <div className="mt-1 font-mono text-[12px] text-text-3">
-                    当前持久化样本: {mlStats?.total_samples ?? 0} / {mlStats?.ml_model_status?.min_samples ?? 20} ·
-                    状态: {mlStats?.ml_model_status?.is_trained ? `${mlStats.ml_model_status.model_type} 已训练` : "规则推理兜底"}
-                  </div>
+                  <SpecularButton
+                    size="sm"
+                    tint="#e5a93c"
+                    tintOpacity={0.3}
+                    disabled={trainMl.isPending}
+                    onClick={() =>
+                      trainMl.mutate(undefined, {
+                        onSuccess: (r) =>
+                          notify(
+                            r.trained ? "ML 模型训练完成" : "样本未达训练门槛",
+                            r.trained
+                              ? `${r.model_type} (${r.sample_count} 样本) 已启用`
+                              : `当前 ${r.sample_count}/${r.min_samples} 条有效样本，继续使用规则推理兜底`,
+                            r.trained ? "bull" : "amber"
+                          ),
+                        onError: (e) => notify("训练失败", e instanceof Error ? e.message : "请求异常", "bear"),
+                      })
+                    }
+                  >
+                    <Cpu className="size-3.5" />
+                    {trainMl.isPending ? "训练中…" : "训练阶段预测模型"}
+                  </SpecularButton>
                 </div>
-                <VoltButton
-                  size="sm"
-                  disabled={trainMl.isPending}
-                  onClick={() => trainMl.mutate()}
-                >
-                  {trainMl.isPending ? "训练中…" : "训练阶段预测模型"}
-                </VoltButton>
-              </VoltCard>
+              </GlareHover>
             </div>
           </div>
         )}

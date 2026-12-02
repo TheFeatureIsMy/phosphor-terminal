@@ -1,17 +1,27 @@
 import { lazy, Suspense } from "react";
-import { WorkbenchTabBar, useUrlTab } from "./WorkbenchTabs";
+import { Activity, Plug, SlidersHorizontal } from "lucide-react";
+import LatticeLoader from "@/components/LatticeLoader";
+import { useUrlTab, WorkbenchTabBar } from "./WorkbenchTabs";
 
 const ConnectionsPage = lazy(() =>
-  import("@/features/settings").then((m) => ({ default: m.ConnectionsPage })),
+  import("@/features/settings").then((m) => ({ default: m.ConnectionsPage }))
 );
 const SystemSettingsPage = lazy(() =>
-  import("@/features/settings").then((m) => ({ default: m.SystemSettingsPage })),
+  import("@/features/settings").then((m) => ({ default: m.SystemSettingsPage }))
 );
 const ServiceManagementPage = lazy(() =>
-  import("@/features/system").then((m) => ({ default: m.ServiceManagementPage })),
+  import("@/features/system").then((m) => ({ default: m.ServiceManagementPage }))
 );
 
 const TABS = ["connections", "workstation", "services"] as const;
+
+function SettingsLoader() {
+  return (
+    <div className="flex justify-center py-20">
+      <LatticeLoader pattern="orbit" color="#e5a93c" label="LOADING SETTINGS" />
+    </div>
+  );
+}
 
 export default function SettingsHubPage() {
   const [tab, setTab] = useUrlTab("connections", TABS);
@@ -19,15 +29,16 @@ export default function SettingsHubPage() {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <WorkbenchTabBar
+        eyebrow="SYSTEM HUB"
         active={tab}
         onChange={setTab}
         tabs={[
-          { id: "connections", label: "数据源 / X / 交易所连接" },
-          { id: "workstation", label: "工作站偏好 & 告警规则" },
-          { id: "services", label: "服务健康状态" },
+          { id: "connections", label: "数据源 / X / 交易所连接", icon: Plug },
+          { id: "workstation", label: "工作站偏好 & 告警规则", icon: SlidersHorizontal },
+          { id: "services", label: "服务健康状态", icon: Activity },
         ]}
       />
-      <Suspense fallback={<div className="p-8 font-mono text-[12px] text-text-3">LOADING…</div>}>
+      <Suspense fallback={<SettingsLoader />}>
         {tab === "connections" && <ConnectionsPage />}
         {tab === "workstation" && <SystemSettingsPage />}
         {tab === "services" && <ServiceManagementPage />}

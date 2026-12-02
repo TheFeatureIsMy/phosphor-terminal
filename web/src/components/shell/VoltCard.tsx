@@ -31,11 +31,11 @@ export function VoltCard({
       onMouseEnter={() => spotlight && setSpotOpacity(1)}
       onMouseLeave={() => spotlight && setSpotOpacity(0)}
       className={cn(
-        "relative overflow-hidden rounded-[14px] border bg-card shadow-card transition-all duration-200",
+        "obsidian-hairline relative overflow-hidden rounded-xl border bg-card shadow-card transition-all duration-200",
         "hover:-translate-y-0.5 hover:shadow-elevated",
         voltBorder
-          ? "border-accent/40 hover:border-accent/55 shadow-[0_0_32px_-8px_var(--glow-accent)]"
-          : "border-border hover:border-border-hover",
+          ? "border-accent/45 hover:border-accent/65 shadow-[0_0_28px_-8px_var(--glow-accent)]"
+          : "border-white/[0.08] hover:border-white/[0.16]",
         className
       )}
       {...rest}
@@ -45,7 +45,7 @@ export function VoltCard({
           className="pointer-events-none absolute inset-0 transition-opacity duration-300"
           style={{
             opacity: spotOpacity,
-            background: `radial-gradient(480px circle at ${pos.x}px ${pos.y}px, color-mix(in srgb, var(--accent) 10%, transparent), transparent 65%)`,
+            background: `radial-gradient(480px circle at ${pos.x}px ${pos.y}px, rgba(229, 169, 60, 0.11), transparent 65%)`,
           }}
         />
       )}

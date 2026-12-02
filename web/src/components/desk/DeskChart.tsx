@@ -3,9 +3,11 @@ import {
   CandlestickSeries,
   ColorType,
   HistogramSeries,
+  LineStyle,
   createChart,
   createSeriesMarkers,
   type IChartApi,
+  type IPriceLine,
   type ISeriesApi,
   type ISeriesMarkersPluginApi,
   type SeriesMarker,
@@ -25,6 +27,7 @@ export interface DeskPriceLine {
   price: number;
   title: string;
   color: string;
+  dashed?: boolean;
 }
 
 export interface DeskMarker {
@@ -40,11 +43,12 @@ export function DeskChart({
   priceLines = [],
   markers = [],
   volume = false,
-  background = "#121216",
-  text = "#9ba0ae",
-  grid = "#1c1c22",
-  up = "#3df584",
-  down = "#ff4d6d",
+  background = "#0b0d10",
+  text = "#949ba6",
+  grid = "#141820",
+  up = "#14c878",
+  down = "#ef455a",
+  crosshairColor = "#e5a93c",
 }: {
   candles: DeskCandle[];
   priceLines?: DeskPriceLine[];
@@ -55,13 +59,14 @@ export function DeskChart({
   grid?: string;
   up?: string;
   down?: string;
+  crosshairColor?: string;
 }) {
   const node = useRef<HTMLDivElement>(null);
   const chart = useRef<IChartApi | null>(null);
   const series = useRef<ISeriesApi<"Candlestick"> | null>(null);
   const markersPlugin = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
   const volumeSeries = useRef<ISeriesApi<"Histogram"> | null>(null);
-  const activeLines = useRef<ReturnType<ISeriesApi<"Candlestick">["createPriceLine"]>[]>([]);
+  const lineRefs = useRef<IPriceLine[]>([]);
 
   useEffect(() => {
     const el = node.current;
@@ -79,11 +84,11 @@ export function DeskChart({
         vertLines: { color: grid },
         horzLines: { color: grid },
       },
-      rightPriceScale: { borderColor: "#26262c" },
-      timeScale: { borderColor: "#26262c", timeVisible: true, secondsVisible: false },
+      rightPriceScale: { borderColor: "#202530" },
+      timeScale: { borderColor: "#202530", timeVisible: true, secondsVisible: false },
       crosshair: {
-        vertLine: { color: "#d8ff3d", labelBackgroundColor: "#22260f" },
-        horzLine: { color: "#d8ff3d", labelBackgroundColor: "#22260f" },
+        vertLine: { color: crosshairColor, labelBackgroundColor: "#171b24" },
+        horzLine: { color: crosshairColor, labelBackgroundColor: "#171b24" },
       },
       handleScroll: true,
       handleScale: true,
@@ -113,12 +118,13 @@ export function DeskChart({
       observer.disconnect();
       markersPlugin.current?.detach();
       markersPlugin.current = null;
+      lineRefs.current = [];
       next.remove();
       chart.current = null;
       series.current = null;
       volumeSeries.current = null;
     };
-  }, [background, text, grid, up, down, volume]);
+  }, [background, text, grid, up, down, volume, crosshairColor]);
 
   useEffect(() => {
     if (!series.current || candles.length === 0) return;
@@ -134,8 +140,8 @@ export function DeskChart({
       candles.map((bar) => ({
         time: bar.time as Time,
         value: bar.volume ?? 0,
-        color: bar.close >= bar.open ? "rgba(31,191,117,0.35)" : "rgba(240,68,82,0.35)",
-      })),
+        color: bar.close >= bar.open ? "rgba(20,200,120,0.3)" : "rgba(239,69,90,0.3)",
+      }))
     );
     chart.current?.timeScale().fitContent();
   }, [candles]);
@@ -143,27 +149,25 @@ export function DeskChart({
   useEffect(() => {
     const s = series.current;
     if (!s) return;
-    for (const line of activeLines.current) {
+    for (const prev of lineRefs.current) {
       try {
-        s.removePriceLine(line);
+        s.removePriceLine(prev);
       } catch {
-        // ignore detached line cleanup
+        // ignore stale handle during chart unmount
       }
     }
-    activeLines.current = [];
-    for (const item of priceLines) {
-      if (!Number.isFinite(item.price) || item.price <= 0) continue;
-      activeLines.current.push(
+    lineRefs.current = priceLines
+      .filter((item) => Number.isFinite(item.price) && item.price > 0)
+      .map((pl) =>
         s.createPriceLine({
-          price: item.price,
-          color: item.color,
+          price: pl.price,
+          color: pl.color,
           lineWidth: 1,
-          lineStyle: 2,
+          lineStyle: pl.dashed === false ? LineStyle.Solid : LineStyle.Dashed,
           axisLabelVisible: true,
-          title: item.title,
-        }),
+          title: pl.title,
+        })
       );
-    }
   }, [priceLines, candles]);
 
   useEffect(() => {

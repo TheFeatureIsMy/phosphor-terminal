@@ -277,6 +277,8 @@ struct IOSSettingsView: View {
             }
             .scrollContentBackground(.hidden)
             .background(IOSTheme.background)
+            .scrollContentBackground(.hidden)
+            .background(IOSTheme.backgroundView)
             .navigationTitle("设置")
             .sheet(isPresented: $showAddMember) {
                 NavigationStack {

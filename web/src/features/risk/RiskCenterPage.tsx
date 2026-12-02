@@ -1,11 +1,15 @@
 import { useEffect, useState } from "react";
 import { Check, Shield, ShieldAlert, Zap } from "lucide-react";
+import HoldButton from "@/components/HoldButton";
+import SloshGauge from "@/components/SloshGauge";
+import SquishSwitch from "@/components/SquishSwitch";
 import { EmptyState } from "@/components/shell/EmptyState";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { VoltCard } from "@/components/shell/VoltCard";
 import { FadeIn } from "@/components/effects/FadeIn";
 import { AnimatedNumber } from "@/components/effects/AnimatedNumber";
-import { useDashboard, useRiskOverview, useRiskRules, useUpdateRiskRules } from "@/lib/hooks";
+import { useBlockNewEntries, useDashboard, useRiskOverview, useRiskRules, useUnblockNewEntries, useUpdateRiskRules } from "@/lib/hooks";
+import { useToast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
 const fmt2 = (v: number) =>
@@ -46,12 +50,12 @@ function RiskParamsSection() {
   useEffect(() => {
     if (rules && !form) {
       setForm({
-        daily_loss_limit: String(rules.daily_loss_limit),
-        weekly_loss_limit: String(rules.weekly_loss_limit),
-        consecutive_losses_limit: String(rules.consecutive_losses_limit),
-        max_drawdown: String(rules.max_drawdown),
-        correlation_threshold: String(rules.correlation_threshold),
-        kill_switch_active: rules.kill_switch.active,
+        daily_loss_limit: String(rules.daily_loss_limit ?? 0),
+        weekly_loss_limit: String(rules.weekly_loss_limit ?? 0),
+        consecutive_losses_limit: String(rules.consecutive_losses_limit ?? 0),
+        max_drawdown: String(rules.max_drawdown ?? 0),
+        correlation_threshold: String(rules.correlation_threshold ?? 0),
+        kill_switch_active: Boolean(rules.kill_switch?.active),
       });
     }
   }, [rules, form]);
@@ -67,12 +71,12 @@ function RiskParamsSection() {
   }
 
   const dirty =
-    form.daily_loss_limit !== String(rules.daily_loss_limit) ||
-    form.weekly_loss_limit !== String(rules.weekly_loss_limit) ||
-    form.consecutive_losses_limit !== String(rules.consecutive_losses_limit) ||
-    form.max_drawdown !== String(rules.max_drawdown) ||
-    form.correlation_threshold !== String(rules.correlation_threshold) ||
-    form.kill_switch_active !== rules.kill_switch.active;
+    form.daily_loss_limit !== String(rules.daily_loss_limit ?? 0) ||
+    form.weekly_loss_limit !== String(rules.weekly_loss_limit ?? 0) ||
+    form.consecutive_losses_limit !== String(rules.consecutive_losses_limit ?? 0) ||
+    form.max_drawdown !== String(rules.max_drawdown ?? 0) ||
+    form.correlation_threshold !== String(rules.correlation_threshold ?? 0) ||
+    form.kill_switch_active !== Boolean(rules.kill_switch?.active);
 
   const save = () => {
     setSaved(false);
@@ -138,15 +142,15 @@ function RiskParamsSection() {
             <div className="mt-0.5 text-[11px] text-text-3">触发后停止所有新开仓</div>
           </div>
           <div className="ml-auto">
-            <button
-              onClick={() => setForm({ ...form, kill_switch_active: !form.kill_switch_active })}
-              className={cn(
-                "flex h-6 w-11 items-center rounded-full p-0.5 transition-colors",
-                form.kill_switch_active ? "justify-end bg-accent" : "justify-start bg-surface"
-              )}
-            >
-              <span className="size-5 rounded-full bg-white shadow transition-none" />
-            </button>
+            <SquishSwitch
+              checked={form.kill_switch_active}
+              onChange={(checked) => setForm({ ...form, kill_switch_active: checked })}
+              trackColor="#1d222e"
+              trackOnColor="#ef455a"
+              thumbColor="#949ba6"
+              thumbOnColor="#ffffff"
+              ariaLabel="Kill Switch"
+            />
           </div>
         </div>
       </div>
@@ -155,9 +159,13 @@ function RiskParamsSection() {
 }
 
 export default function RiskCenterPage() {
+  const { notify } = useToast();
   const { data } = useRiskOverview();
   const { data: dash } = useDashboard();
+  const blockEntries = useBlockNewEntries();
+  const unblockEntries = useUnblockNewEntries();
   const normal = data?.state?.toLowerCase() === "normal";
+  const blocked = Boolean(data?.emergency_locked || data?.account_state === "blocked");
 
   // 风险敞口 = 守卫中使用率最高者
   const exposure = Math.max(
@@ -177,13 +185,52 @@ export default function RiskCenterPage() {
           title="所有交易意图的最后一道门"
           subtitle="水位监控、守卫网格、拦截事件与门禁规则,构成 RiskEngine 强制门禁体系。"
           trailing={
-            <span className={cn(
-              "flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] font-semibold",
-              normal ? "bg-bull/12 text-bull" : "bg-bear/12 text-bear"
-            )}>
-              <span className={cn("size-1.5 rounded-full", normal ? "bg-bull" : "bg-bear")} />
-              {normal ? "正常" : data?.state ?? "—"}
-            </span>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className={cn(
+                "flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] font-semibold",
+                normal ? "bg-bull/12 text-bull" : "bg-bear/12 text-bear"
+              )}>
+                <span className={cn("size-1.5 rounded-full", normal ? "bg-bull" : "bg-bear")} />
+                {normal ? "正常" : data?.state ?? "—"}
+              </span>
+              {blocked ? (
+                <HoldButton
+                  size="sm"
+                  holdTime={700}
+                  backgroundColor="#12211a"
+                  fillColor="#14c878"
+                  textColor="#6ee7b7"
+                  fillTextColor="#08090c"
+                  doneLabel="已恢复开仓"
+                  disabled={unblockEntries.isPending}
+                  onHold={() =>
+                    unblockEntries.mutate(undefined, {
+                      onSuccess: () => notify("已解除开仓封锁", "AccountRiskFirewall 恢复正常", "bull"),
+                    })
+                  }
+                >
+                  长按解除禁止新开仓
+                </HoldButton>
+              ) : (
+                <HoldButton
+                  size="sm"
+                  holdTime={700}
+                  backgroundColor="#241318"
+                  fillColor="#ef455a"
+                  textColor="#fda4af"
+                  fillTextColor="#ffffff"
+                  doneLabel="已禁止新开仓"
+                  disabled={blockEntries.isPending}
+                  onHold={() =>
+                    blockEntries.mutate(undefined, {
+                      onSuccess: () => notify("已激活开仓防火墙", "所有新开仓指令将被拦截（重启持久化）", "bear"),
+                    })
+                  }
+                >
+                  长按禁止新开仓
+                </HoldButton>
+              )}
+            </div>
           }
         />
       </FadeIn>
@@ -192,35 +239,43 @@ export default function RiskCenterPage() {
       <FadeIn index={1}>
         <div className="grid grid-cols-2 gap-3.5">
           {/* 全局风险水位 */}
-          <VoltCard className="p-[22px]">
-            <span className="flex items-center gap-1.5 rounded-lg bg-surface px-2.5 py-1 font-mono text-[10px] text-text-2">
-              <span className="size-1.5 rounded-full" style={{ background: exposureTone }} />
-              全局风险水位 · GLOBAL RISK
-            </span>
-            <div className="mt-4 flex items-baseline gap-1.5">
-              <AnimatedNumber
-                value={exposure}
-                decimals={0}
-                separator={false}
-                className="font-display text-[48px] font-black leading-none text-text"
-              />
-              <span className="font-display text-[20px] font-semibold text-text-3">%</span>
-            </div>
-            {/* 水位条 + 刻度 */}
-            <div className="mt-4">
-              <div className="h-2.5 overflow-hidden rounded-full bg-surface">
-                <div
-                  className="h-full rounded-full transition-[width] duration-700"
-                  style={{ width: `${Math.min(exposure, 100)}%`, background: exposureTone }}
+          <VoltCard spotlight className="flex items-center justify-between gap-4 p-[22px]">
+            <div className="flex-1">
+              <span className="inline-flex items-center gap-1.5 rounded-lg bg-surface px-2.5 py-1 font-mono text-[10px] text-text-2">
+                <span className="size-1.5 rounded-full" style={{ background: exposureTone }} />
+                全局风险水位 · GLOBAL RISK
+              </span>
+              <div className="mt-4 flex items-baseline gap-1.5">
+                <AnimatedNumber
+                  value={exposure}
+                  decimals={0}
+                  separator={false}
+                  className="font-display text-[44px] font-black leading-none text-text"
                 />
+                <span className="font-display text-[20px] font-semibold text-text-3">%</span>
               </div>
-              <div className="mt-1.5 flex font-mono text-[10px] text-text-3">
-                <span style={{ width: "25%" }}>0 安全</span>
-                <span style={{ width: "25%" }}>50 关注</span>
-                <span className="text-warn" style={{ width: "35%" }}>警戒</span>
-                <span className="text-right">85 触发</span>
+              <div className="mt-4">
+                <div className="h-2 overflow-hidden rounded-full bg-surface">
+                  <div
+                    className="h-full rounded-full transition-[width] duration-700"
+                    style={{ width: `${Math.min(exposure, 100)}%`, background: exposureTone }}
+                  />
+                </div>
+                <div className="mt-1.5 flex font-mono text-[10px] text-text-3">
+                  <span style={{ width: "33%" }}>0 安全</span>
+                  <span style={{ width: "34%" }}>50 关注</span>
+                  <span className="text-right text-warn">85 触发</span>
+                </div>
               </div>
             </div>
+            <SloshGauge
+              value={Math.min(100, Math.max(0, Math.round(exposure)))}
+              unit="%"
+              liquidColor={exposure >= 85 ? "#ef455a" : exposure >= 50 ? "#f59e0b" : "#14c878"}
+              glassColor="#161a24"
+              width={92}
+              height={108}
+            />
           </VoltCard>
 
           {/* 风险指标 */}

@@ -1,17 +1,24 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { History, PlayCircle, Plus, TrendingDown, TrendingUp, X } from "lucide-react";
+import { History, PlayCircle, Plus, RefreshCcw, TrendingDown, TrendingUp } from "lucide-react";
 import { api } from "@/lib/api";
 import { backtestRequestBody } from "@/lib/backtest-request";
+import HoldButton from "@/components/HoldButton";
+import LatticeLoader from "@/components/LatticeLoader";
+import RubberSegment from "@/components/RubberSegment";
+import SpecularButton from "@/components/SpecularButton";
 import { PageHeader } from "@/components/shell/PageHeader";
+import { ObsidianDrawer } from "@/components/shell/ObsidianDrawer";
+import { ObsidianModal } from "@/components/shell/ObsidianModal";
 import { Skeleton } from "@/components/shell/Skeleton";
 import { VoltCard } from "@/components/shell/VoltCard";
 import { EmptyState } from "@/components/shell/EmptyState";
 import { VoltButton } from "@/components/shell/VoltButton";
 import { VoltSelect } from "@/components/shell/VoltSelect";
 import { FadeIn } from "@/components/effects/FadeIn";
-import { useBacktestDetail, useStrategyRuns } from "@/lib/hooks";
+import { useBacktestDetail, useStopDryRun, useStrategyRuns, useSyncDryRun } from "@/lib/hooks";
+import { useToast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
 
@@ -133,75 +140,71 @@ function NewRunDialog({ onClose, onCreated }: { onClose: () => void; onCreated: 
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-6" onClick={onClose}>
-      <div
-        className="w-full max-w-[440px] rounded-[16px] border border-border bg-card p-6 shadow-modal"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between">
-          <div className="text-[16px] font-bold text-text">新建运行</div>
-          <button onClick={onClose} className="rounded-lg p-1.5 text-text-3 hover:bg-surface-hover hover:text-text">
-            <X className="size-4" />
-          </button>
-        </div>
-
-        {!hasStrategies ? (
-          <div className="mt-5">
-            <EmptyState
-              compact
-              icon={<PlayCircle />}
-              title="暂无可选策略"
-              description="先在策略工作台创建策略并发布版本,然后回到这里发起回测或模拟。"
-              action={
-                <Link to="/strategy">
-                  <VoltButton size="md">去策略工作台</VoltButton>
-                </Link>
-              }
+    <ObsidianModal
+      open
+      onClose={onClose}
+      tone="amber"
+      maxWidth="max-w-[460px]"
+      eyebrow="BACKTEST RUNNER"
+      title="新建回测运行"
+      subtitle="从已创建策略生成样本外历史回测队列。"
+    >
+      {!hasStrategies ? (
+        <EmptyState
+          compact
+          icon={<PlayCircle />}
+          title="暂无可选策略"
+          description="先在策略工作台创建策略并发布版本,然后回到这里发起回测或模拟。"
+          action={
+            <Link to="/strategy">
+              <VoltButton size="md">去策略工作台</VoltButton>
+            </Link>
+          }
+        />
+      ) : (
+        <div className="space-y-4">
+          <div>
+            <div className="mb-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-text-3">策略</div>
+            <VoltSelect
+              label="选择策略"
+              value={strategyId}
+              onChange={setStrategyId}
+              options={strategies!.map((s) => ({ value: s.id, label: s.name }))}
             />
           </div>
-        ) : (
-          <div className="mt-5 space-y-4">
-            <div>
-              <div className="mb-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-text-3">策略</div>
-              <VoltSelect
-                label="选择策略"
-                value={strategyId}
-                onChange={setStrategyId}
-                options={strategies!.map((s) => ({ value: s.id, label: s.name }))}
-              />
-            </div>
-            <div>
-              <div className="mb-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-text-3">标的</div>
-              <input
-                value={symbol}
-                onChange={(e) => setSymbol(e.target.value)}
-                className="w-full rounded-lg border border-border bg-surface px-3 py-2.5 font-mono text-[13px] font-semibold text-text outline-none focus:border-accent-text/60"
-              />
-            </div>
-            <div>
-              <div className="mb-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-text-3">初始资金 (USDT)</div>
-              <input
-                value={capital}
-                onChange={(e) => setCapital(e.target.value)}
-                inputMode="decimal"
-                className="tnum w-full rounded-lg border border-border bg-surface px-3 py-2.5 font-mono text-[13px] font-semibold text-text outline-none focus:border-accent-text/60"
-              />
-            </div>
-            {error && (
-              <div className="rounded-lg bg-bear/10 px-3 py-2 font-mono text-[11.5px] text-bear">{error}</div>
-            )}
-            <VoltButton
-              onClick={submit}
-              disabled={!strategyId || submitting}
-              size="lg"
-              className="w-full"
-            >
-              {submitting ? "创建中…" : "创建并运行"}
-            </VoltButton>
+          <div>
+            <div className="mb-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-text-3">标的</div>
+            <input
+              value={symbol}
+              onChange={(e) => setSymbol(e.target.value)}
+              className="w-full rounded-lg border border-white/10 bg-[#141821] px-3 py-2.5 font-mono text-[13px] font-semibold text-text outline-none focus:border-[#e5a93c]/60"
+            />
           </div>
-        )}
-      </div>
-    </div>
+          <div>
+            <div className="mb-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-text-3">初始资金 (USDT)</div>
+            <input
+              value={capital}
+              onChange={(e) => setCapital(e.target.value)}
+              inputMode="decimal"
+              className="tnum w-full rounded-lg border border-white/10 bg-[#141821] px-3 py-2.5 font-mono text-[13px] font-semibold text-text outline-none focus:border-[#e5a93c]/60"
+            />
+          </div>
+          {error && (
+            <div className="rounded-lg bg-bear/10 px-3 py-2 font-mono text-[11.5px] text-bear">{error}</div>
+          )}
+          <SpecularButton
+            size="sm"
+            tint="#e5a93c"
+            tintOpacity={0.32}
+            onClick={submit}
+            disabled={!strategyId || submitting}
+            className="w-full"
+          >
+            {submitting ? "创建中…" : "创建并运行"}
+          </SpecularButton>
+        </div>
+      )}
+    </ObsidianModal>
   );
 }
 
@@ -215,8 +218,11 @@ function ProcessStat({ label, value }: { label: string; value: string }) {
 }
 
 export default function BacktestSimulationPage() {
+  const { notify } = useToast();
   const queryClient = useQueryClient();
   const { data: runs } = useStrategyRuns();
+  const syncDryRun = useSyncDryRun();
+  const stopDryRun = useStopDryRun();
   const { data: backtests } = useQuery({
     queryKey: ["backtest", "list"],
     queryFn: () => api.get<BacktestRow[]>("/api/v2/backtest?summary=true&limit=50"),
@@ -259,22 +265,16 @@ export default function BacktestSimulationPage() {
 
       {/* tab 切换 */}
       <FadeIn index={1}>
-        <div className="flex gap-1.5">
-          {TABS.map((t) => (
-            <button
-              key={t.id}
-              onClick={() => setTab(t.id)}
-              className={cn(
-                "rounded-lg px-3.5 py-1.5 text-[12.5px] font-semibold transition-colors",
-                tab === t.id
-                  ? "bg-accent-soft text-accent-text"
-                  : "text-text-2 hover:bg-surface-hover hover:text-text"
-              )}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
+        <RubberSegment
+          items={TABS.map((t) => ({ value: t.id, label: t.label }))}
+          value={tab}
+          onChange={(v) => setTab(v as (typeof TABS)[number]["id"])}
+          size="sm"
+          trackColor="#121620"
+          thumbColor="#e5a93c"
+          textColor="#949ba6"
+          activeTextColor="#08090c"
+        />
       </FadeIn>
 
       {showProcess && (
@@ -318,8 +318,56 @@ export default function BacktestSimulationPage() {
                 : "8080 上的模拟进程没有连上。"}
             </div>
             {simRuns.length > 0 && (
-              <div className="mt-3 font-mono text-[11px] text-text-3">
-                应用内模拟记录 {simRuns.length} 条
+              <div className="mt-4 space-y-2 border-t border-white/[0.06] pt-3">
+                <div className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-text-3">
+                  应用内模拟运行 ({simRuns.length})
+                </div>
+                {simRuns.slice(0, 5).map((sr) => {
+                  const idNum = Number(sr.id);
+                  const active = sr.status === "running" || sr.status === "pending";
+                  return (
+                    <div key={String(sr.id)} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/[0.06] bg-[#121620] px-3 py-2 text-xs">
+                      <span className="font-mono text-white">DryRun #{sr.id}</span>
+                      <span className="font-mono text-text-3">{sr.mode} · {sr.status}</span>
+                      <div className="flex items-center gap-2">
+                        {Number.isFinite(idNum) && (
+                          <VoltButton
+                            size="sm"
+                            variant="secondary"
+                            icon={<RefreshCcw />}
+                            disabled={syncDryRun.isPending}
+                            onClick={() =>
+                              syncDryRun.mutate(idNum, {
+                                onSuccess: () => notify("Dry-run 已同步", `#${sr.id} 状态已刷新`, "bull"),
+                              })
+                            }
+                          >
+                            同步
+                          </VoltButton>
+                        )}
+                        {active && Number.isFinite(idNum) && (
+                          <HoldButton
+                            size="sm"
+                            holdTime={650}
+                            backgroundColor="#241318"
+                            fillColor="#ef455a"
+                            textColor="#fda4af"
+                            fillTextColor="#ffffff"
+                            doneLabel="已停止"
+                            disabled={stopDryRun.isPending}
+                            onHold={() =>
+                              stopDryRun.mutate(idNum, {
+                                onSuccess: () => notify("Dry-run 已停止", `#${sr.id} 模拟运行已中止`, "amber"),
+                              })
+                            }
+                          >
+                            长按停止
+                          </HoldButton>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </VoltCard>
@@ -451,31 +499,18 @@ function BacktestDetailDrawer({ backtestId, onClose }: { backtestId: number; onC
   }, [equityCurve]);
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/40" onClick={onClose}>
-      <div
-        className="flex h-full w-[480px] flex-col border-l border-border bg-card shadow-modal"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* 头部 */}
-        <div className="flex items-center justify-between border-b border-border px-5 py-4">
-          <div>
-            <div className="text-[15px] font-bold text-text">回测 #{backtestId}</div>
-            <div className="mt-0.5 text-[12px] text-text-2">
-              {d?.symbols ? (d.symbols as string[]).join(" · ") : ""}
-            </div>
-          </div>
-          <button onClick={onClose} className="rounded-lg p-1.5 text-text-3 hover:bg-surface-hover hover:text-text">
-            <X className="size-4" />
-          </button>
-        </div>
-
-        {/* 内容 */}
-        <div className="flex-1 space-y-4 overflow-y-auto p-5">
+    <ObsidianDrawer
+      open
+      onClose={onClose}
+      maxWidth="max-w-[560px]"
+      eyebrow="BACKTEST REPORT"
+      title={`回测 #${backtestId}`}
+      subtitle={d?.symbols ? (d.symbols as string[]).join(" · ") : undefined}
+    >
+      <div className="space-y-4">
           {isLoading ? (
-            <div className="space-y-3">
-              {[0, 1, 2, 3].map((i) => (
-                <Skeleton key={i} className="h-16" style={{ opacity: 1 - i * 0.15 } as React.CSSProperties} />
-              ))}
+            <div className="flex justify-center py-12">
+              <LatticeLoader pattern="spiral" color="#e5a93c" label="LOADING BACKTEST" />
             </div>
           ) : !d ? (
             <EmptyState compact icon={<History />} title="加载失败" description="无法获取回测详情。" />
@@ -607,8 +642,7 @@ function BacktestDetailDrawer({ backtestId, onClose }: { backtestId: number; onC
             </>
           )}
         </div>
-      </div>
-    </div>
+    </ObsidianDrawer>
   );
 }
 

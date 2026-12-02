@@ -1,12 +1,21 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowRight, Grid3x3, Wand2 } from "lucide-react";
+import { ArrowRight, Grid3x3, Save, Wand2 } from "lucide-react";
+import CountUp from "@/components/CountUp";
+import GlareHover from "@/components/GlareHover";
+import SpecularButton from "@/components/SpecularButton";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { VoltButton } from "@/components/shell/VoltButton";
 import { VoltCard } from "@/components/shell/VoltCard";
 import { MetricTileGrid } from "@/components/shell/MetricTile";
 import { FadeIn } from "@/components/effects/FadeIn";
-import { useFailureClustering, useGenerateShadowFromCluster } from "@/lib/hooks";
+import {
+  useFailureClustering,
+  useGenerateShadowFromCluster,
+  useRegimeMatrix,
+  useSaveFailureClusters,
+} from "@/lib/hooks";
+import { useToast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
 const fmt2 = (v: number) =>
@@ -20,11 +29,16 @@ function severityTone(s: string): string {
 }
 
 export default function FailureClusteringPage() {
-  const { data } = useFailureClustering();
-  const generateShadow = useGenerateShadowFromCluster();
+  const { notify } = useToast();
   const navigate = useNavigate();
+  const { data } = useFailureClustering();
+  const { data: regimeMatrix } = useRegimeMatrix();
+  const saveClusters = useSaveFailureClusters();
+  const generateShadow = useGenerateShadowFromCluster();
   const [draftMsg, setDraftMsg] = useState("");
   const [errMsg, setErrMsg] = useState("");
+
+  const regimeEntries = Object.entries((regimeMatrix?.matrix as Record<string, unknown>) ?? {});
 
   return (
     <div className="mx-auto w-full max-w-[1340px] space-y-4 px-7 py-6">
@@ -32,7 +46,26 @@ export default function FailureClusteringPage() {
         <PageHeader
           eyebrow="FAILURE CLUSTERING"
           title="失败聚类"
-          subtitle="把亏损交易聚成可修复的失败模式"
+          subtitle="把亏损交易聚成可修复的失败模式 · 一键生成影子策略补丁 · 市场体制归因矩阵"
+          trailing={
+            <SpecularButton
+              size="sm"
+              tint="#e5a93c"
+              tintOpacity={0.28}
+              disabled={saveClusters.isPending}
+              onClick={() =>
+                saveClusters.mutate(
+                  { clusters: data?.clusters ?? [] },
+                  {
+                    onSuccess: () => notify("聚类快照已保存", "可用于后续策略优化与归因对比", "bull"),
+                    onError: (e) => notify("保存失败", e instanceof Error ? e.message : "请重试", "bear"),
+                  }
+                )
+              }
+            >
+              <Save className="size-3.5" /> 保存聚类快照
+            </SpecularButton>
+          }
         />
       </FadeIn>
 
@@ -40,9 +73,9 @@ export default function FailureClusteringPage() {
         <MetricTileGrid
           columns={3}
           tiles={[
-            { label: "亏损交易", value: `${data?.total_loss_trades ?? 0}`, color: "var(--bear)", icon: <Grid3x3 /> },
+            { label: "亏损交易", value: <CountUp to={data?.total_loss_trades ?? 0} from={0} />, color: "var(--bear)", icon: <Grid3x3 /> },
             { label: "亏损总额", value: fmt2(data?.total_loss_amount ?? 0), color: "var(--bear)" },
-            { label: "失败模式", value: `${data?.clusters.length ?? 0}`, color: "var(--accent-text)" },
+            { label: "失败模式", value: <CountUp to={data?.clusters.length ?? 0} from={0} />, color: "var(--accent-text)" },
           ]}
         />
       </FadeIn>
@@ -55,66 +88,81 @@ export default function FailureClusteringPage() {
             <div className="text-[13px] text-text-2">积累足够亏损交易后,聚类引擎会识别失败模式。</div>
           </VoltCard>
         ) : (
-          <div className="grid grid-cols-2 gap-3.5">
+          <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
             {data!.clusters.map((c) => (
-              <VoltCard key={c.cluster_name} spotlight className="p-5">
-                <div className="flex items-center gap-2.5">
-                  <span className="font-semibold text-text">{c.label || c.cluster_name}</span>
-                  <span
-                    className="ml-auto rounded-md px-2 py-0.5 text-[11px] font-semibold"
-                    style={{
-                      color: severityTone(c.severity),
-                      background: `color-mix(in srgb, ${severityTone(c.severity)} 12%, transparent)`,
-                    }}
-                  >
-                    {c.severity}
-                  </span>
-                </div>
-                <div className="mt-3 flex gap-6 font-mono text-[12px]">
-                  <span className="text-text-2">{c.trade_count} 笔</span>
-                  <span className="tnum text-bear">-{fmt2(Math.abs(c.total_loss))}</span>
-                  <span className="tnum text-text-3">均 {fmt2(c.avg_loss_pct)}%</span>
-                </div>
-                {c.suggested_fix && (
-                  <div className="mt-3 rounded-lg bg-accent-soft px-3 py-2 text-[12px] text-accent-text">
-                    建议:{c.suggested_fix}
-                  </div>
-                )}
-                <div className="mt-3 flex items-center justify-between gap-2 border-t border-border-subtle pt-3">
-                  {c.cluster_id ? (
-                    <VoltButton
-                      size="sm"
-                      variant="primary"
-                      disabled={generateShadow.isPending}
-                      onClick={() => {
-                        setErrMsg("");
-                        setDraftMsg("");
-                        generateShadow.mutate(c.cluster_id!, {
-                          onSuccess: (draft) => {
-                            setDraftMsg(
-                              `已由聚类「${c.label || c.cluster_name}」生成影子补丁草案 (${draft.id.slice(0, 8)}…)`,
-                            );
-                          },
-                          onError: (e) => setErrMsg((e as Error).message),
-                        });
+              <GlareHover
+                key={c.cluster_name}
+                width="100%"
+                height="auto"
+                borderRadius="12px"
+                background="#0f1218"
+                borderColor="rgba(255,255,255,0.08)"
+                glareColor="#ef455a"
+                glareOpacity={0.14}
+              >
+                <div className="obsidian-hairline w-full p-5">
+                  <div className="flex items-center gap-2.5">
+                    <span className="font-semibold text-text">{c.label || c.cluster_name}</span>
+                    <span
+                      className="ml-auto rounded-md px-2 py-0.5 text-[11px] font-semibold"
+                      style={{
+                        color: severityTone(c.severity),
+                        background: `color-mix(in srgb, ${severityTone(c.severity)} 12%, transparent)`,
                       }}
                     >
-                      <Wand2 className="h-3 w-3" />
-                      生成影子补丁草案
-                    </VoltButton>
-                  ) : (
-                    <span className="text-[11px] text-text-3">仅持久化聚类可生成补丁</span>
+                      {c.severity}
+                    </span>
+                  </div>
+                  <div className="mt-3 flex gap-6 font-mono text-[12px]">
+                    <span className="text-text-2">{c.trade_count} 笔</span>
+                    <span className="tnum text-bear">-{fmt2(Math.abs(c.total_loss))}</span>
+                    <span className="tnum text-text-3">均 {fmt2(c.avg_loss_pct)}%</span>
+                  </div>
+                  {c.suggested_fix && (
+                    <div className="mt-3 rounded-lg bg-accent-soft px-3 py-2 text-[12px] text-accent-text">
+                      建议：{c.suggested_fix}
+                    </div>
                   )}
-                  <VoltButton
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => navigate("/optimization")}
-                  >
-                    策略优化
-                    <ArrowRight className="h-3 w-3" />
-                  </VoltButton>
+                  <div className="mt-3.5 flex items-center justify-between gap-2 border-t border-white/[0.06] pt-3">
+                    {c.cluster_id ? (
+                      <VoltButton
+                        size="sm"
+                        variant="primary"
+                        disabled={generateShadow.isPending}
+                        onClick={() => {
+                          setErrMsg("");
+                          setDraftMsg("");
+                          generateShadow.mutate(c.cluster_id!, {
+                            onSuccess: (draft) => {
+                              const text = `已由聚类「${c.label || c.cluster_name}」生成影子补丁草案 (${draft.id.slice(0, 8)}…)`;
+                              setDraftMsg(text);
+                              notify("影子补丁草案已生成", text, "bull");
+                            },
+                            onError: (e) => {
+                              const err = (e as Error).message;
+                              setErrMsg(err);
+                              notify("生成失败", err, "bear");
+                            },
+                          });
+                        }}
+                      >
+                        <Wand2 className="h-3 w-3" />
+                        生成影子补丁草案
+                      </VoltButton>
+                    ) : (
+                      <span className="text-[11px] text-text-3">仅持久化聚类可生成补丁</span>
+                    )}
+                    <VoltButton
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => navigate("/factory?tab=evolve")}
+                    >
+                      策略优化
+                      <ArrowRight className="h-3 w-3" />
+                    </VoltButton>
+                  </div>
                 </div>
-              </VoltCard>
+              </GlareHover>
             ))}
           </div>
         )}
@@ -129,13 +177,34 @@ export default function FailureClusteringPage() {
           >
             <span>{errMsg || draftMsg}</span>
             {draftMsg && (
-              <VoltButton size="sm" variant="ghost" onClick={() => navigate("/optimization")}>
+              <VoltButton size="sm" variant="ghost" onClick={() => navigate("/factory?tab=evolve")}>
                 去校验并回测
                 <ArrowRight className="h-3 w-3" />
               </VoltButton>
             )}
           </div>
         )}
+      </FadeIn>
+
+      {/* Regime Matrix */}
+      <FadeIn index={3}>
+        <VoltCard className="p-5">
+          <div className="mb-3 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
+            市场体制亏损归因矩阵 (Regime Matrix)
+          </div>
+          {regimeEntries.length === 0 ? (
+            <div className="text-xs text-text-3">暂无体制分布数据。</div>
+          ) : (
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+              {regimeEntries.map(([regime, val]) => (
+                <div key={regime} className="rounded-lg border border-white/[0.08] bg-[#121620] p-3 font-mono text-xs">
+                  <div className="text-text-3">{regime}</div>
+                  <div className="mt-1 font-bold text-[#e5a93c]">{JSON.stringify(val)}</div>
+                </div>
+              ))}
+            </div>
+          )}
+        </VoltCard>
       </FadeIn>
     </div>
   );

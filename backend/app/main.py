@@ -17,8 +17,8 @@ from app.routers import (
     growth,
     live_small,
     health, commands, ledger, strategies, strategies_v2, orders, dashboard, backtest, dryrun, risk, system, auth,
-    search, notifications, attribution, sentiment, markets,
-    ai_research, agent_signals, ai_providers, websocket,
+    search, notifications, attribution, sentiment, rag, markets,
+    ai_research, agent_signals, ai_providers, factor_research, websocket,
     signals_v2, strategy_runs, inference, hotspots,
     decision, emergency_v2,
 )
@@ -153,11 +153,13 @@ app.include_router(notifications.router)
 app.include_router(attribution.router)
 app.include_router(sentiment.router)
 app.include_router(sentiment.legacy_router)  # deprecated /sentiment alias
+app.include_router(rag.router)
 app.include_router(markets.router)
 app.include_router(ai_research.router)
 app.include_router(ai_research.cache_router)  # PRD §9.1 /api/ai-risk-cache
 app.include_router(agent_signals.router)
 app.include_router(ai_providers.router)
+app.include_router(factor_research.router)
 app.include_router(websocket.router)
 app.include_router(growth.router)
 app.include_router(live_small.router)

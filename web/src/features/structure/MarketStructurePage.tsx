@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Waves, Layers } from "lucide-react";
+import CometDial from "@/components/CometDial";
+import RubberSegment from "@/components/RubberSegment";
 import { DeskChart, type DeskCandle, type DeskMarker, type DeskPriceLine } from "@/components/desk/DeskChart";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { EmptyState } from "@/components/shell/EmptyState";
@@ -11,6 +13,7 @@ import { api } from "@/lib/api";
 import { useManipulationCases, useMarketStructure } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
 
+const SYMBOLS = ["BTC/USDT", "ETH/USDT", "SOL/USDT"];
 const TIMEFRAMES = ["5m", "15m", "1h", "4h"];
 
 const REGIME_LABELS: Record<string, string> = {
@@ -35,26 +38,34 @@ function zoneTone(direction: string, status: string): string {
 
 const STAGE_MARKERS: Record<string, { label: string; color: string; position: DeskMarker["position"]; shape: DeskMarker["shape"] }> = {
   accumulate: { label: "吸筹", color: "#38bdf8", position: "belowBar", shape: "circle" },
-  markup: { label: "拉盘", color: "#3df584", position: "belowBar", shape: "arrowUp" },
-  distribute: { label: "派发", color: "#fbbf24", position: "aboveBar", shape: "circle" },
-  markdown: { label: "出货", color: "#ff4d6d", position: "aboveBar", shape: "arrowDown" },
+  accumulating: { label: "吸筹", color: "#38bdf8", position: "belowBar", shape: "circle" },
+  markup: { label: "拉盘", color: "#14c878", position: "belowBar", shape: "arrowUp" },
+  distribute: { label: "派发", color: "#e5a93c", position: "aboveBar", shape: "circle" },
+  markdown: { label: "出货", color: "#ef455a", position: "aboveBar", shape: "arrowDown" },
+  collapse: { label: "砸盘", color: "#ef455a", position: "aboveBar", shape: "arrowDown" },
   suspected: { label: "疑似", color: "#a78bfa", position: "aboveBar", shape: "square" },
 };
 
 export default function MarketStructurePage() {
+  const [symbol, setSymbol] = useState("BTC/USDT");
   const [tf, setTf] = useState("5m");
-  const { data } = useMarketStructure("BTC/USDT", tf);
+  const { data } = useMarketStructure(symbol, tf);
   const { data: manipCases } = useManipulationCases(false);
+  const score = Math.round(data?.structure_score ?? 0);
+
   const candlesQ = useQuery({
-    queryKey: ["structure", "candles", tf],
-    queryFn: () => api.get<{ candles: DeskCandle[] }>(`/api/v2/trace/candles?timeframe=${encodeURIComponent(tf)}`),
+    queryKey: ["structure", "candles", symbol, tf],
+    queryFn: () =>
+      api.get<{ candles: DeskCandle[] }>(
+        `/api/v2/trace/candles?symbol=${encodeURIComponent(symbol)}&timeframe=${encodeURIComponent(tf)}`
+      ),
     refetchInterval: 30_000,
   });
 
   const priceLines = useMemo<DeskPriceLine[]>(() => {
     const out: DeskPriceLine[] = [];
     for (const z of (data?.zones ?? []).filter((z) => z.status === "active").slice(0, 6)) {
-      const color = z.direction === "bullish" ? "#3df584" : "#ff4d6d";
+      const color = z.direction === "bullish" ? "#14c878" : "#ef455a";
       out.push({ price: z.price_top, title: `${z.zone_type} H`, color });
       out.push({ price: z.price_bottom, title: `${z.zone_type} L`, color });
     }
@@ -83,7 +94,7 @@ export default function MarketStructurePage() {
       return best;
     };
     const out: DeskMarker[] = [];
-    for (const c of manipCases.filter((item) => item.symbol === "BTC/USDT").slice(0, 8)) {
+    for (const c of manipCases.filter((item) => item.symbol === symbol).slice(0, 8)) {
       const tsSec = Math.floor(Date.parse(c.updated_at || c.created_at) / 1000);
       if (!Number.isFinite(tsSec)) continue;
       if (tsSec < minT - 86400 || tsSec > maxT + 86400) continue;
@@ -97,7 +108,7 @@ export default function MarketStructurePage() {
       });
     }
     return out;
-  }, [candles, manipCases]);
+  }, [candles, manipCases, symbol]);
 
   return (
     <div className="mx-auto w-full max-w-[1340px] space-y-4 px-7 py-6">
@@ -105,36 +116,59 @@ export default function MarketStructurePage() {
         <PageHeader
           eyebrow="MARKET STRUCTURE"
           title="市场结构"
-          subtitle={`${data?.symbol ?? "BTC/USDT"} · ${regimeLabel(data?.market_regime)} · ${pdLabel(data?.premium_discount)}`}
+          subtitle={`${data?.symbol ?? symbol} · ${regimeLabel(data?.market_regime)} · ${pdLabel(data?.premium_discount)}`}
           trailing={
-            <div className="flex gap-1">
-              {TIMEFRAMES.map((t) => (
-                <button
-                  key={t}
-                  onClick={() => setTf(t)}
-                  className={cn(
-                    "rounded-lg px-3 py-1.5 font-mono text-[12px] font-semibold transition-colors",
-                    tf === t ? "bg-accent-soft text-accent-text" : "text-text-2 hover:text-text"
-                  )}
-                >
-                  {t}
-                </button>
-              ))}
+            <div className="flex flex-wrap items-center gap-2.5">
+              <RubberSegment
+                items={SYMBOLS}
+                value={symbol}
+                onChange={setSymbol}
+                size="sm"
+                trackColor="#121620"
+                thumbColor="#e5a93c"
+                textColor="#949ba6"
+                activeTextColor="#08090c"
+              />
+              <RubberSegment
+                items={TIMEFRAMES}
+                value={tf}
+                onChange={setTf}
+                size="sm"
+                trackColor="#121620"
+                thumbColor="#e5a93c"
+                textColor="#949ba6"
+                activeTextColor="#08090c"
+              />
             </div>
           }
         />
       </FadeIn>
 
       <FadeIn index={1}>
-        <MetricTileGrid
-          columns={4}
-          tiles={[
-            { label: "结构评分", value: (data?.structure_score ?? 0).toFixed(1), color: "var(--accent-text)" },
-            { label: "活跃区域", value: `${(data?.zones ?? []).filter((z) => z.status === "active").length}`, color: "var(--bull)" },
-            { label: "流动性池", value: `${data?.liquidity_pools.length ?? 0}`, color: "var(--violet)" },
-            { label: "结构事件", value: `${data?.events.length ?? 0}`, color: "var(--warn)" },
-          ]}
-        />
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[220px_1fr]">
+          <VoltCard voltBorder className="flex flex-col items-center justify-center p-4">
+            <CometDial
+              value={Math.min(100, Math.max(0, score))}
+              min={0}
+              max={100}
+              unit="分"
+              label="结构健康分"
+              accent={score >= 60 ? "#14c878" : "#e5a93c"}
+              ink="#eef0f3"
+              size={122}
+              disabled
+            />
+          </VoltCard>
+          <MetricTileGrid
+            columns={4}
+            tiles={[
+              { label: "结构评分", value: (data?.structure_score ?? 0).toFixed(1), color: "var(--accent-text)" },
+              { label: "活跃区域", value: `${(data?.zones ?? []).filter((z) => z.status === "active").length}`, color: "var(--bull)" },
+              { label: "流动性池", value: `${data?.liquidity_pools.length ?? 0}`, color: "var(--violet)" },
+              { label: "结构事件", value: `${data?.events.length ?? 0}`, color: "var(--warn)" },
+            ]}
+          />
+        </div>
       </FadeIn>
 
       <FadeIn index={1}>

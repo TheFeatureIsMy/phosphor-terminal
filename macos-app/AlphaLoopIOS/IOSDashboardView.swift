@@ -232,8 +232,32 @@ struct IOSDashboardView: View {
     private var readinessCard: some View {
         let failed = (viewModel.liveReadiness?.checks ?? []).filter { $0.status == "failed" || $0.status == "warning" }
         let canStart = viewModel.liveReadiness?.canStartLiveSmall ?? false
+        let score = viewModel.liveReadiness?.score ?? 0
         return VStack(alignment: .leading, spacing: 0) {
             cardHeader("实盘门禁", trailing: canStart ? "可以启动" : "未通过", bad: !canStart)
+            HStack(spacing: 14) {
+                CometDialView(
+                    value: Double(score),
+                    maxValue: 100,
+                    unit: "分",
+                    label: "准入分",
+                    accent: canStart ? IOSTheme.bull : IOSTheme.accent,
+                    size: 68
+                )
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(canStart ? "全部硬门禁已就绪" : "\(failed.count) 项待核验")
+                        .font(IOSTheme.mono)
+                        .foregroundStyle(IOSTheme.text)
+                    Text("规则 · 风控 · 对账 · 租户安全")
+                        .font(IOSTheme.monoLabel)
+                        .foregroundStyle(IOSTheme.textMuted)
+                }
+                Spacer()
+            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 12)
+            Divider().overlay(IOSTheme.border)
+
             if failed.isEmpty {
                 Text(viewModel.liveReadiness == nil ? "门禁数据不可用" : "没有未通过的检查。")
                     .font(IOSTheme.mono).foregroundStyle(IOSTheme.textSecondary)

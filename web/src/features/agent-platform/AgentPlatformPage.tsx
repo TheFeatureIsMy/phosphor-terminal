@@ -1,6 +1,13 @@
 import { useState } from "react";
-import { Bot, Pencil, Play, Plus, Trash2, X } from "lucide-react";
+import { Bot, Pencil, Play, Plus, Trash2 } from "lucide-react";
+import FuseButton from "@/components/FuseButton";
+import GlareHover from "@/components/GlareHover";
+import RubberSegment from "@/components/RubberSegment";
+import SpecularButton from "@/components/SpecularButton";
+import StatusMark from "@/components/StatusMark";
+import WakeSlider from "@/components/WakeSlider";
 import { EmptyState } from "@/components/shell/EmptyState";
+import { ObsidianModal } from "@/components/shell/ObsidianModal";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { VoltButton } from "@/components/shell/VoltButton";
 import { VoltCard } from "@/components/shell/VoltCard";
@@ -10,11 +17,13 @@ import {
   useAgentRuntimes,
   useAgents,
   useAgentTasks,
+  useCancelAgentTask,
   useCreateAgent,
   useDeleteAgent,
   useRunAgent,
   useUpdateAgent,
 } from "@/lib/hooks";
+import { useToast } from "@/lib/toast";
 import type { AgentProfile } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -47,11 +56,13 @@ function permissionTone(p: string): string {
 /* ---------- 页面 ---------- */
 
 export default function AgentPlatformPage() {
+  const { notify } = useToast();
   const { data: agents } = useAgents();
   const { data: runtimes } = useAgentRuntimes();
   const { data: tasks } = useAgentTasks();
   const runAgent = useRunAgent();
   const del = useDeleteAgent();
+  const cancelTask = useCancelAgentTask();
   const [showForm, setShowForm] = useState(false);
   const [editTarget, setEditTarget] = useState<AgentProfile | null>(null);
 
@@ -98,53 +109,70 @@ export default function AgentPlatformPage() {
             />
           </VoltCard>
         ) : (
-          <div className="grid grid-cols-3 gap-3.5">
+          <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 lg:grid-cols-3">
             {activeAgents.map((a) => (
-              <VoltCard key={a.id} spotlight className="p-5">
-                <div className="flex items-center gap-3">
-                  <span className="flex size-10 items-center justify-center rounded-lg bg-accent-soft font-display text-[15px] font-bold text-accent-text">
-                    {a.name.slice(0, 1).toUpperCase()}
-                  </span>
-                  <div className="min-w-0">
-                    <div className="truncate font-semibold text-text">{a.name}</div>
-                    <div className="flex items-center gap-1.5">
-                      <span className={cn("rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold", runtimeTone(a.runtime_type))}>
-                        {RUNTIME_LABELS[a.runtime_type] ?? a.runtime_type}
-                      </span>
-                      <span className={cn("rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold", permissionTone(a.permission_mode))}>
-                        {PERMISSION_LABELS[a.permission_mode] ?? a.permission_mode}
-                      </span>
+              <GlareHover
+                key={a.id}
+                width="100%"
+                height="auto"
+                borderRadius="12px"
+                background="#0f1218"
+                borderColor="rgba(255,255,255,0.08)"
+                glareColor="#e5a93c"
+                glareOpacity={0.14}
+                rimGlint
+              >
+                <div className="obsidian-hairline w-full p-5">
+                  <div className="flex items-center gap-3">
+                    <span className="flex size-10 items-center justify-center rounded-lg bg-accent-soft font-display text-[15px] font-bold text-accent-text">
+                      {a.name.slice(0, 1).toUpperCase()}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="truncate font-semibold text-text">{a.name}</div>
+                      <div className="flex items-center gap-1.5">
+                        <span className={cn("rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold", runtimeTone(a.runtime_type))}>
+                          {RUNTIME_LABELS[a.runtime_type] ?? a.runtime_type}
+                        </span>
+                        <span className={cn("rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold", permissionTone(a.permission_mode))}>
+                          {PERMISSION_LABELS[a.permission_mode] ?? a.permission_mode}
+                        </span>
+                      </div>
                     </div>
                   </div>
+                  {a.description && (
+                    <p className="mt-3 line-clamp-2 text-[12.5px] text-text-2">{a.description}</p>
+                  )}
+                  <div className="mt-3 space-y-1 font-mono text-[10.5px] text-text-3">
+                    <div>模型:{a.model ?? "运行时默认"} · 轮次上限:{a.max_turns}</div>
+                    <div>触发:{TRIGGER_LABELS[a.trigger_type] ?? a.trigger_type} · 输出:{OUTPUT_LABELS[a.output_target] ?? a.output_target}</div>
+                  </div>
+                  <div className="mt-4 flex gap-2 border-t border-border/50 pt-3">
+                    <VoltButton
+                      size="sm"
+                      disabled={runAgent.isPending}
+                      onClick={() =>
+                        runAgent.mutate(
+                          { id: a.id },
+                          { onSuccess: () => notify("Agent 任务已入队", `${a.name} 开始执行`, "bull") }
+                        )
+                      }
+                    >
+                      <Play className="size-3.5" />运行
+                    </VoltButton>
+                    <VoltButton size="sm" variant="secondary" onClick={() => setEditTarget(a)}>
+                      <Pencil className="size-3.5" />编辑
+                    </VoltButton>
+                    <VoltButton
+                      size="sm"
+                      variant="ghost"
+                      className="ml-auto text-text-3 hover:text-bear"
+                      onClick={() => del.mutate(a.id)}
+                    >
+                      <Trash2 className="size-3.5" />
+                    </VoltButton>
+                  </div>
                 </div>
-                {a.description && (
-                  <p className="mt-3 line-clamp-2 text-[12.5px] text-text-2">{a.description}</p>
-                )}
-                <div className="mt-3 space-y-1 font-mono text-[10.5px] text-text-3">
-                  <div>模型:{a.model ?? "运行时默认"} · 轮次上限:{a.max_turns}</div>
-                  <div>触发:{TRIGGER_LABELS[a.trigger_type] ?? a.trigger_type} · 输出:{OUTPUT_LABELS[a.output_target] ?? a.output_target}</div>
-                </div>
-                <div className="mt-4 flex gap-2 border-t border-border/50 pt-3">
-                  <VoltButton
-                    size="sm"
-                    disabled={runAgent.isPending}
-                    onClick={() => runAgent.mutate({ id: a.id })}
-                  >
-                    <Play className="size-3.5" />运行
-                  </VoltButton>
-                  <VoltButton size="sm" variant="secondary" onClick={() => setEditTarget(a)}>
-                    <Pencil className="size-3.5" />编辑
-                  </VoltButton>
-                  <VoltButton
-                    size="sm"
-                    variant="ghost"
-                    className="ml-auto text-text-3 hover:text-bear"
-                    onClick={() => del.mutate(a.id)}
-                  >
-                    <Trash2 className="size-3.5" />
-                  </VoltButton>
-                </div>
-              </VoltCard>
+              </GlareHover>
             ))}
           </div>
         )}
@@ -162,10 +190,11 @@ export default function AgentPlatformPage() {
             <div className="divide-y divide-border/50">
               {(tasks ?? []).slice(0, 15).map((t) => (
                 <div key={t.task_id} className="flex items-center gap-3 px-5 py-2.5 text-[12.5px]">
-                  <span className={cn(
-                    "size-1.5 shrink-0 rounded-full",
-                    t.status === "succeeded" ? "bg-bull" : t.status === "failed" ? "bg-bear" : "bg-warn animate-pulse"
-                  )} />
+                  <StatusMark
+                    status={t.status === "succeeded" ? "done" : t.status === "failed" ? "failed" : "running"}
+                    size={15}
+                    color={t.status === "succeeded" ? "#14c878" : t.status === "failed" ? "#ef455a" : "#e5a93c"}
+                  />
                   <span className="font-mono text-text">{t.symbol ?? "—"}</span>
                   <span className={cn("rounded px-1.5 py-0.5 font-mono text-[10px]", runtimeTone(t.runtime_type))}>
                     {RUNTIME_LABELS[t.runtime_type] ?? t.runtime_type}
@@ -177,6 +206,16 @@ export default function AgentPlatformPage() {
                   <span className="ml-auto font-mono text-[10.5px] text-text-3">
                     {t.created_at ? new Date(t.created_at).toLocaleString("zh-CN", { hour12: false }) : ""}
                   </span>
+                  {(t.status === "running" || t.status === "pending") && (
+                    <FuseButton
+                      size="sm"
+                      label="取消"
+                      undoLabel="撤销"
+                      doneLabel="已取消"
+                      fuseColor="#ef455a"
+                      onCommit={() => cancelTask.mutate(t.task_id)}
+                    />
+                  )}
                 </div>
               ))}
             </div>
@@ -226,132 +265,145 @@ function AgentFormDialog({ initial, onClose }: { initial: AgentProfile | null; o
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-6" onClick={onClose}>
-      <div
-        className="max-h-[85vh] w-full max-w-[560px] overflow-y-auto rounded-[16px] border border-border bg-card p-6 shadow-modal"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between">
-          <h3 className="text-[16px] font-bold text-text">{initial ? "编辑 Agent" : "新增 Agent"}</h3>
-          <button onClick={onClose} className="text-text-3 hover:text-text"><X className="size-4" /></button>
-        </div>
-
-        <div className="mt-5 space-y-4">
-          <Field label="名称" required>
-            <input value={name} onChange={(e) => setName(e.target.value)} className={inputCls} placeholder="如:投研助手" />
-          </Field>
-          <Field label="职责描述">
-            <input value={description} onChange={(e) => setDescription(e.target.value)} className={inputCls} placeholder="这个 agent 做什么" />
-          </Field>
-
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="运行时" required>
-              <VoltSelect
-                label="运行时"
-                value={runtimeType}
-                onChange={setRuntimeType}
-                options={[
-                  { value: "qoder", label: "Qoder 沙箱" },
-                  { value: "claude-code", label: "Claude Code 沙箱" },
-                  { value: "native", label: "平台原生 (TradingAgents)" },
-                ]}
-              />
-            </Field>
-            <Field label="类型">
-              <VoltSelect
-                label="类型"
-                value={kind}
-                onChange={setKind}
-                options={[
-                  { value: "research", label: "研究型" },
-                  { value: "signal", label: "信号型" },
-                  { value: "ops", label: "运维型" },
-                ]}
-              />
-            </Field>
-          </div>
-
-          {runtimeType !== "native" && (
-            <>
-              <div className="grid grid-cols-2 gap-3">
-                <Field label="模型" hint="留空用运行时默认">
-                  <input value={model} onChange={(e) => setModel(e.target.value)} className={inputCls} placeholder="default" />
-                </Field>
-                <Field label="轮次上限">
-                  <input type="number" value={maxTurns} onChange={(e) => setMaxTurns(Number(e.target.value))} className={inputCls} min={1} max={200} />
-                </Field>
-              </div>
-              <Field label="工作目录(沙箱边界)" hint="agent 只能在该目录内读写">
-                <input value={cwd} onChange={(e) => setCwd(e.target.value)} className={inputCls} placeholder="/path/to/workspace" />
-              </Field>
-              <Field label="权限模式" required>
-                <div className="grid grid-cols-3 gap-2">
-                  {(["readonly", "approval", "auto"] as const).map((m) => (
-                    <button
-                      key={m}
-                      onClick={() => setPermissionMode(m)}
-                      className={cn(
-                        "rounded-lg border px-2 py-2 text-[12px] font-medium transition-colors",
-                        permissionMode === m
-                          ? "border-accent bg-accent-soft text-accent-text"
-                          : "border-border text-text-2 hover:border-border-hover"
-                      )}
-                    >
-                      {PERMISSION_LABELS[m]}
-                    </button>
-                  ))}
-                </div>
-                {permissionMode === "auto" && (
-                  <div className="mt-1.5 text-[11px] text-bear">⚠ 完全自动模式不经过任何审批,仅建议用于隔离环境</div>
-                )}
-              </Field>
-              <Field label="系统提示词(角色注入)">
-                <textarea
-                  value={systemPrompt}
-                  onChange={(e) => setSystemPrompt(e.target.value)}
-                  className={cn(inputCls, "min-h-20 resize-y")}
-                  placeholder="如:你是加密市场研究助手,只做只读分析,输出结构化结论"
-                />
-              </Field>
-            </>
-          )}
-
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="触发方式">
-              <VoltSelect
-                label="触发方式"
-                value={triggerType}
-                onChange={setTriggerType}
-                options={[
-                  { value: "manual", label: "手动" },
-                  { value: "schedule", label: "定时(待调度器接入)" },
-                  { value: "event", label: "事件(待信号接入)" },
-                ]}
-              />
-            </Field>
-            <Field label="输出目标">
-              <VoltSelect
-                label="输出目标"
-                value={outputTarget}
-                onChange={setOutputTarget}
-                options={[
-                  { value: "inbox", label: "收件箱" },
-                  { value: "signals", label: "信号中心" },
-                  { value: "growth", label: "成长复盘" },
-                ]}
-              />
-            </Field>
-          </div>
-        </div>
-
-        <div className="mt-6 flex gap-2">
-          <VoltButton variant="secondary" onClick={onClose} className="flex-1">取消</VoltButton>
-          <VoltButton onClick={submit} disabled={!name || pending} className="flex-1">
+    <ObsidianModal
+      open
+      onClose={onClose}
+      tone="amber"
+      maxWidth="max-w-[580px]"
+      eyebrow="AGENT SANDBOX PROFILE"
+      title={initial ? "编辑 Agent" : "新增 Agent"}
+      subtitle="配置独立沙箱运行时、权限边界与输出队列目标。"
+      footer={
+        <>
+          <VoltButton variant="secondary" onClick={onClose}>取消</VoltButton>
+          <SpecularButton
+            size="sm"
+            tint="#e5a93c"
+            tintOpacity={0.32}
+            onClick={submit}
+            disabled={!name || pending}
+          >
             {pending ? "保存中…" : initial ? "保存修改" : "创建 Agent"}
-          </VoltButton>
+          </SpecularButton>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <Field label="名称" required>
+          <input value={name} onChange={(e) => setName(e.target.value)} className={inputCls} placeholder="如:投研助手" />
+        </Field>
+        <Field label="职责描述">
+          <input value={description} onChange={(e) => setDescription(e.target.value)} className={inputCls} placeholder="这个 agent 做什么" />
+        </Field>
+
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="运行时" required>
+            <VoltSelect
+              label="运行时"
+              value={runtimeType}
+              onChange={setRuntimeType}
+              options={[
+                { value: "qoder", label: "Qoder 沙箱" },
+                { value: "claude-code", label: "Claude Code 沙箱" },
+                { value: "native", label: "平台原生 (TradingAgents)" },
+              ]}
+            />
+          </Field>
+          <Field label="类型">
+            <VoltSelect
+              label="类型"
+              value={kind}
+              onChange={setKind}
+              options={[
+                { value: "research", label: "研究型" },
+                { value: "signal", label: "信号型" },
+                { value: "ops", label: "运维型" },
+              ]}
+            />
+          </Field>
+        </div>
+
+        {runtimeType !== "native" && (
+          <>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="模型" hint="留空用运行时默认">
+                <input value={model} onChange={(e) => setModel(e.target.value)} className={inputCls} placeholder="default" />
+              </Field>
+              <Field label={`轮次上限 (${maxTurns})`}>
+                <div className="pt-2">
+                  <WakeSlider
+                    value={maxTurns}
+                    min={1}
+                    max={100}
+                    step={1}
+                    fillColor="#e5a93c"
+                    trackColor="#1a1f2b"
+                    crestColor="#f5c96e"
+                    onChange={setMaxTurns}
+                  />
+                </div>
+              </Field>
+            </div>
+            <Field label="工作目录(沙箱边界)" hint="agent 只能在该目录内读写">
+              <input value={cwd} onChange={(e) => setCwd(e.target.value)} className={inputCls} placeholder="/path/to/workspace" />
+            </Field>
+            <Field label="权限模式" required>
+              <RubberSegment
+                items={(["readonly", "approval", "auto"] as const).map((m) => ({
+                  value: m,
+                  label: PERMISSION_LABELS[m],
+                }))}
+                value={permissionMode}
+                onChange={(v) => setPermissionMode(v as typeof permissionMode)}
+                size="sm"
+                trackColor="#141821"
+                thumbColor={permissionMode === "auto" ? "#ef455a" : "#e5a93c"}
+                textColor="#949ba6"
+                activeTextColor="#08090c"
+              />
+              {permissionMode === "auto" && (
+                <div className="mt-1.5 text-[11px] text-bear">⚠ 完全自动模式不经过任何审批,仅建议用于隔离环境</div>
+              )}
+            </Field>
+            <Field label="系统提示词(角色注入)">
+              <textarea
+                value={systemPrompt}
+                onChange={(e) => setSystemPrompt(e.target.value)}
+                className={cn(inputCls, "min-h-20 resize-y")}
+                placeholder="如:你是加密市场研究助手,只做只读分析,输出结构化结论"
+              />
+            </Field>
+          </>
+        )}
+
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="触发方式">
+            <VoltSelect
+              label="触发方式"
+              value={triggerType}
+              onChange={setTriggerType}
+              options={[
+                { value: "manual", label: "手动" },
+                { value: "schedule", label: "定时(待调度器接入)" },
+                { value: "event", label: "事件(待信号接入)" },
+              ]}
+            />
+          </Field>
+          <Field label="输出目标">
+            <VoltSelect
+              label="输出目标"
+              value={outputTarget}
+              onChange={setOutputTarget}
+              options={[
+                { value: "inbox", label: "收件箱" },
+                { value: "signals", label: "信号中心" },
+                { value: "growth", label: "成长复盘" },
+              ]}
+            />
+          </Field>
         </div>
       </div>
-    </div>
+    </ObsidianModal>
   );
 }
 

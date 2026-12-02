@@ -1,95 +1,53 @@
 @import "tailwindcss";
 
 /* ============================================================
-   AlphaLoop 双主题设计 token(翻译自 SwiftUI DesignTokens.swift)
-   dark  = VOLT Terminal(夜盘终端):近黑 + 霓虹数据色 + 发光
-   light = VOLT Daylight(纸面研究):纯白 + 油墨数据色 + 柔和阴影
+   AlphaLoop Institutional Obsidian & Tungsten Amber Tokens
    ============================================================ */
 
 :root,
-[data-theme="dark"] {
-  --bg: #0a0a0c;
-  --card: #121216;
-  --surface: #17171c;
-  --surface-elevated: #1b1b21;
-  --surface-hover: #1e1e25;
-  --surface-active: #22260f;
-
-  --text: #f5f6f8;
-  --text-2: #9ba0ae;
-  --text-3: #60656f;
-
-  --border: #26262c;
-  --border-hover: #3a3a44;
-
-  /* 品牌 accent:电光柠檬黄(两主题同签名) */
-  --accent: #d8ff3d;
-  --accent-light: #e4ff70;
-  --accent-text: #d8ff3d; /* accent 作文字(暗色=lime) */
-  --accent-shine: #ffffff; /* shine 扫光(暗色=白,亮色对比) */
-  --accent-soft: #22260f; /* accent 浅底 */
-  --on-accent: #0a0a0c; /* accent 实底之上的前景 */
-
-  /* 语义数据色(暗色=霓虹) */
-  --bull: #3df584;
-  --bear: #ff4d6d;
-  --warn: #ffb84d;
-  --violet: #8b7cff;
-  --on-bull: #0a0a0c;
-  --on-bear: #ffffff;
-
-  /* 导航选中态 */
-  --nav-sel: #22260f;
-  --on-nav-sel: #f5f6f8;
-  --nav-sel-ind: #d8ff3d;
-
-  /* 阴影(暗色:深度靠边框+发光) */
-  --shadow-card: 0 4px 10px rgb(0 0 0 / 0.35);
-  --shadow-elevated: 0 10px 20px rgb(0 0 0 / 0.5);
-  --shadow-modal: 0 12px 30px rgb(0 0 0 / 0.5);
-  --glow-accent: 0 0 18px rgb(216 255 61 / 0.35);
-}
-
+[data-theme="dark"],
 [data-theme="light"] {
-  --bg: #ffffff;
-  --card: #ffffff;
-  --surface: #eff0f3;
-  --surface-elevated: #ffffff;
-  --surface-hover: #f3f4f6;
-  --surface-active: #f1f7d8;
+  color-scheme: dark;
+  --bg: #07090d;
+  --card: #0f1218;
+  --surface: #141821;
+  --surface-elevated: #181d28;
+  --surface-hover: #1d2330;
+  --surface-active: rgba(229, 169, 60, 0.14);
 
-  --text: #16181c;
-  --text-2: #4a5058;
-  --text-3: #8a9099;
+  --text: #eef0f3;
+  --text-2: #949ba6;
+  --text-3: #6b7280;
 
-  --border: #d8dadf;
-  --border-hover: #bec2c9;
+  --border: rgba(255, 255, 255, 0.08);
+  --border-hover: rgba(255, 255, 255, 0.18);
 
-  --accent: #d8ff3d;
-  --accent-light: #e4ff70;
-  --accent-text: #5a7a00; /* accent 作文字(亮色=深橄榄,对比 5.5:1) */
-  --accent-shine: #d8ff3d; /* shine 扫光(亮色=accent本身) */
-  --accent-soft: #e9f9c0;
-  --on-accent: #0a0a0c;
+  /* Brand Accent: Tungsten Amber */
+  --accent: #e5a93c;
+  --accent-light: #f0bc5e;
+  --accent-text: #e5a93c;
+  --accent-shine: #ffffff;
+  --accent-soft: rgba(229, 169, 60, 0.12);
+  --on-accent: #08090c;
 
-  /* 语义数据色(亮色=印刷油墨) */
-  --bull: #15803d;
-  --bear: #e11d48;
-  --warn: #b45309;
-  --violet: #6b54e8;
-  --on-bull: #ffffff;
+  /* Semantic Data Colors */
+  --bull: #14c878;
+  --bear: #ef455a;
+  --warn: #f59e0b;
+  --violet: #60a5fa;
+  --on-bull: #07090d;
   --on-bear: #ffffff;
 
-  /* 导航选中:荧光笔实底 + 近黑字 */
-  --nav-sel: #d8ff3d;
-  --on-nav-sel: #0a0a0c;
-  --nav-sel-ind: #0a0a0c;
+  /* Navigation Selection */
+  --nav-sel: rgba(248, 250, 252, 0.94);
+  --on-nav-sel: #090b10;
+  --nav-sel-ind: #e5a93c;
 
-  /* 阴影(亮色:真实柔和投影) */
-  --shadow-card: 0 6px 16px rgb(20 22 26 / 0.1);
-  --shadow-elevated: 0 14px 28px rgb(20 22 26 / 0.14);
-  --shadow-modal: 0 12px 30px rgb(20 22 26 / 0.16);
-  --glow-accent: 0 0 16px rgb(90 122 0 / 0.14);
+  /* Depth & Specular Shadows */
+  --shadow-card: 0 8px 24px rgb(0 0 0 / 0.42), inset 0 1px 0 rgb(255 255 255 / 0.04);
+  --shadow-elevated: 0 14px 32px rgb(0 0 0 / 0.56), inset 0 1px 0 rgb(255 255 255 / 0.06);
+  --shadow-modal: 0 20px 48px rgb(0 0 0 / 0.72);
+  --glow-accent: 0 0 22px rgb(229 169 60 / 0.24);
 }
 
 /* Tailwind v4:把 token 映射为工具类色名 */
@@ -215,4 +173,33 @@ a:focus-visible {
 @keyframes star-movement-top {
   0% { transform: translate(0%, 0%); opacity: 1; }
   100% { transform: translate(100%, 0%); opacity: 0; }
+}
+
+/* Obsidian 顶部微高光与细滚动条 */
+.obsidian-hairline {
+  position: relative;
+}
+.obsidian-hairline::before {
+  content: "";
+  position: absolute;
+  inset: 0 12px auto 12px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.14), transparent);
+  pointer-events: none;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(229, 169, 60, 0.28) transparent;
+}
+*::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+*::-webkit-scrollbar-thumb {
+  background: rgba(229, 169, 60, 0.25);
+  border-radius: 999px;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: rgba(229, 169, 60, 0.45);
 }

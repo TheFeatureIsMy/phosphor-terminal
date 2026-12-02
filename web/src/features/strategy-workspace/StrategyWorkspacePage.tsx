@@ -17,9 +17,12 @@ import {
   XCircle,
 } from "lucide-react";
 import { EmptyState } from "@/components/shell/EmptyState";
+import { ObsidianModal } from "@/components/shell/ObsidianModal";
 import { Skeleton } from "@/components/shell/Skeleton";
 import { VoltButton } from "@/components/shell/VoltButton";
 import { VoltCard } from "@/components/shell/VoltCard";
+import RubberSegment from "@/components/RubberSegment";
+import SpecularButton from "@/components/SpecularButton";
 import { useCreateVersion, useStrategyWorkspace, useValidateDSL } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
 import { statusTone } from "@/lib/statusTone";
@@ -72,15 +75,16 @@ const TABS: { id: TabId; label: string; icon: typeof Cpu }[] = [
 ];
 
 export default function StrategyWorkspacePage() {
-  const { data: strategies } = useQuery({
+  const { data: strategiesRaw } = useQuery({
     queryKey: ["strategies", "list"],
     queryFn: () => api.get<StrategyBrief[]>("/api/v2/strategies"),
   });
+  const strategies = Array.isArray(strategiesRaw) ? strategiesRaw : [];
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [tab, setTab] = useState<TabId>("canvas");
   const [view, setView] = useState<"grid" | "detail">("grid");
   // grid 视图不预选策略;进入详情才确定 activeId
-  const activeId = view === "detail" ? (selectedId ?? strategies?.[0]?.id ?? null) : null;
+  const activeId = view === "detail" ? (selectedId ?? strategies[0]?.id ?? null) : null;
 
   const { data: workspace, isLoading } = useStrategyWorkspace(activeId);
   const validate = useValidateDSL();
@@ -182,22 +186,25 @@ export default function StrategyWorkspacePage() {
       </div>
 
       {/* Tab 栏 */}
-      <div className="flex items-center gap-1.5 border-b border-border px-7 py-2">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            onClick={() => setTab(t.id)}
-            className={cn(
-              "flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12.5px] font-semibold transition-colors",
-              tab === t.id
-                ? "bg-accent-soft text-accent-text"
-                : "text-text-2 hover:bg-surface-hover hover:text-text"
-            )}
-          >
-            <t.icon className="size-3.5" />
-            {t.label}
-          </button>
-        ))}
+      <div className="border-b border-border px-7 py-2.5">
+        <RubberSegment
+          items={TABS.map((t) => ({
+            value: t.id,
+            label: (
+              <span className="inline-flex items-center gap-1.5">
+                <t.icon className="size-3.5" />
+                {t.label}
+              </span>
+            ),
+          }))}
+          value={tab}
+          onChange={(v) => setTab(v as TabId)}
+          size="sm"
+          trackColor="#121620"
+          thumbColor="#e5a93c"
+          textColor="#949ba6"
+          activeTextColor="#08090c"
+        />
       </div>
 
       <div className="flex min-h-0 flex-1">
@@ -306,31 +313,40 @@ export default function StrategyWorkspacePage() {
 
       {/* 新建策略弹窗(grid / detail 共用) */}
       {showNew && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-6" onClick={() => setShowNew(false)}>
-          <div className="w-full max-w-[360px] rounded-[16px] border border-border bg-card p-6 shadow-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="text-[16px] font-bold text-text">新建策略</div>
-            <div className="mt-4">
-              <input
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-                placeholder="策略名称"
-                autoFocus
-                className="w-full rounded-lg border border-border bg-surface px-3 py-2.5 text-[13px] text-text outline-none focus:border-accent-text/60"
-              />
-            </div>
-            {createStrategy.isError && (
-              <div className="mt-2 rounded-lg bg-bear/10 px-3 py-2 text-[12px] text-bear">创建失败,请重试</div>
-            )}
-            <VoltButton
-              size="lg"
-              className="mt-4 w-full"
-              disabled={!newName.trim() || createStrategy.isPending}
-              onClick={() => createStrategy.mutate(newName.trim())}
-            >
-              {createStrategy.isPending ? "创建中…" : "创建"}
-            </VoltButton>
-          </div>
-        </div>
+        <ObsidianModal
+          open
+          onClose={() => setShowNew(false)}
+          tone="amber"
+          maxWidth="max-w-[400px]"
+          eyebrow="STRATEGY WORKBENCH"
+          title="新建策略"
+          subtitle="自动预置一份可直接在画布编辑的 Rule DSL v2.5 初始模板。"
+          footer={
+            <>
+              <VoltButton variant="secondary" onClick={() => setShowNew(false)}>取消</VoltButton>
+              <SpecularButton
+                size="sm"
+                tint="#e5a93c"
+                tintOpacity={0.32}
+                disabled={!newName.trim() || createStrategy.isPending}
+                onClick={() => createStrategy.mutate(newName.trim())}
+              >
+                {createStrategy.isPending ? "创建中…" : "确认创建"}
+              </SpecularButton>
+            </>
+          }
+        >
+          <input
+            value={newName}
+            onChange={(e) => setNewName(e.target.value)}
+            placeholder="策略名称"
+            autoFocus
+            className="w-full rounded-lg border border-white/10 bg-[#141821] px-3 py-2.5 text-[13px] text-text outline-none focus:border-[#e5a93c]/60"
+          />
+          {createStrategy.isError && (
+            <div className="mt-2 rounded-lg bg-bear/10 px-3 py-2 text-[12px] text-bear">创建失败,请重试</div>
+          )}
+        </ObsidianModal>
       )}
     </div>
   );
