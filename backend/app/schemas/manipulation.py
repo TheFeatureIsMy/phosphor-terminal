@@ -13,6 +13,12 @@ class ManipulationScanRequest(BaseModel):
     timeframe: str = Field(default="1h", max_length=8)
 
 
+class ManipulationPushSignalRequest(BaseModel):
+    profile: str = Field(default="aggressive", pattern="^(aggressive|conservative)$")
+    timeframe: str = Field(default="1h", max_length=8)
+    note: Optional[str] = Field(default=None, max_length=500)
+
+
 class ManipulationScoreResponse(BaseModel):
     id: uuid.UUID
     symbol: str

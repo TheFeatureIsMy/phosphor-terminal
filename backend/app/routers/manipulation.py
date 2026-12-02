@@ -1,34 +1,92 @@
-"""Manipulation Radar API — scan + score retrieval."""
-import logging
+"""Manipulation Radar API — live 5-layer scan, persistent cases, similarity & Signal push."""
+from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+import logging
+import uuid
+from datetime import datetime, timedelta, timezone
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.schemas.manipulation import ManipulationScanRequest, ManipulationScoreResponse
-from app.services.manipulation.radar_service import ManipulationRadarService, ProviderNotConfiguredError
+from app.schemas.manipulation import (
+    ManipulationPushSignalRequest,
+    ManipulationScanRequest,
+    ManipulationScoreResponse,
+)
+from app.security.deps import get_current_tenant_id, parse_tenant_int
+from app.services.manipulation.classifier import ManipulationPatternClassifier
 from app.services.manipulation.lifecycle import ManipulationLifecycleTracker
+from app.services.manipulation.radar_service import (
+    ManipulationRadarService,
+    ProviderNotConfiguredError,
+    build_evidence_layers,
+    build_live_radar_service,
+)
 from app.services.manipulation.strategy_impact import compute_strategy_impact
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v2/manipulation", tags=["manipulation-radar"])
 
-# ---------------------------------------------------------------------------
-# Lazy singleton for case repository
-# ---------------------------------------------------------------------------
 _case_repo = None
 _LIFECYCLE_TRACKER = ManipulationLifecycleTracker()
+_CLASSIFIER = ManipulationPatternClassifier()
 
 LAYER_KEYS = ("A_price", "B_orderbook", "C_onchain", "D_social", "E_cross_market")
 
 
-def _get_case_repo():
+def _tenant_id_from_request(request: Request | None) -> int | None:
+    if request is None:
+        return None
+    return parse_tenant_int(get_current_tenant_id(request))
+
+
+def _get_case_repo(db: Session | None = None, tenant_id: int | None = None):
+    """Return DB-backed repository when session passed, or legacy memory singleton."""
+    from app.services.manipulation.case_repository import ManipulationCaseRepository
+
+    if db is not None:
+        return ManipulationCaseRepository(db=db, tenant_id=tenant_id)
     global _case_repo
     if _case_repo is None:
-        from app.services.manipulation.case_repository import ManipulationCaseRepository
         _case_repo = ManipulationCaseRepository()
     return _case_repo
+
+
+def _find_case(case_id: str, db: Session | None = None, tenant_id: int | None = None) -> tuple[dict | None, object]:
+    """Lookup case in DB first, then memory singleton (supports legacy test fixtures)."""
+    if db is not None:
+        db_repo = _get_case_repo(db, tenant_id)
+        found = db_repo.get_case(case_id)
+        if found is not None:
+            return found, db_repo
+    mem_repo = _get_case_repo(None)
+    return mem_repo.get_case(case_id), mem_repo
+
+
+def _merged_cases(
+    db: Session,
+    tenant_id: int | None,
+    *,
+    stage: str | None = None,
+    symbol: str | None = None,
+    manipulation_type: str | None = None,
+    active_only: bool = True,
+) -> list[dict]:
+    db_cases = _get_case_repo(db, tenant_id).list_cases(
+        stage=stage, symbol=symbol, manipulation_type=manipulation_type, active_only=active_only,
+    )
+    mem_cases = _get_case_repo(None).list_cases(
+        stage=stage, symbol=symbol, manipulation_type=manipulation_type, active_only=active_only,
+    )
+    seen: set[str] = {c["id"] for c in db_cases}
+    merged = list(db_cases)
+    for mc in mem_cases:
+        if mc["id"] not in seen:
+            merged.append(mc)
+            seen.add(mc["id"])
+    return sorted(merged, key=lambda c: c["created_at"], reverse=True)
 
 
 def _risk_level_from_stage(stage: str) -> str:
@@ -43,9 +101,6 @@ _STABLE_QUOTE_CURRENCIES = ("USDT", "USDC", "FDUSD")
 
 
 def _expand_affected_symbols(symbol: str) -> list[str]:
-    """Expand a futures symbol to same-base stablecoin pairs.
-    SOL/USDT -> [SOL/USDT, SOL/USDC, SOL/FDUSD]; BTC (no /) -> [BTC].
-    """
     if "/" not in symbol:
         return [symbol]
     base, _quote = symbol.split("/", 1)
@@ -60,10 +115,30 @@ def _completeness(layers: dict | None) -> float:
 
 
 def _build_case_detail_v2(case: dict) -> dict:
+    from app.services.manipulation.model_interface import get_active_ml_predictor
+
     layers = case.get("evidence_layers")
     completeness = _completeness(layers)
     max_confidence = round(min(completeness * 1.2, 1.0), 4)
     dual = _LIFECYCLE_TRACKER.generate_dual_signal(case["lifecycle_stage"])
+
+    ml_prediction = None
+    timeline = case.get("timeline", [])
+    latest_feats = {}
+    if timeline:
+        latest_feats = timeline[-1].get("features_snapshot") or timeline[-1].get("features") or {}
+    if not latest_feats and isinstance(case.get("evidence"), dict):
+        latest_feats = {k: float(v) for k, v in case["evidence"].items() if isinstance(v, (int, float))}
+    if latest_feats:
+        predictor = get_active_ml_predictor()
+        pred = predictor.predict(latest_feats)
+        ml_prediction = {
+            **pred.to_dict(),
+            "model_version": predictor.model_version,
+            "model_type": predictor.model_type,
+            "is_trained": predictor.is_trained,
+        }
+
     return {
         "id": case["id"],
         "symbol": case["symbol"],
@@ -76,8 +151,9 @@ def _build_case_detail_v2(case: dict) -> dict:
         "evidence_layers": layers,
         "completeness": completeness,
         "max_confidence": max_confidence,
-        "timeline": case.get("timeline", []),
+        "timeline": timeline,
         "trading_signal": dual,
+        "ml_prediction": ml_prediction,
         "affected_symbols": _expand_affected_symbols(case["symbol"]),
         "sources": [{
             "type": case.get("source", "rule_engine"),
@@ -93,19 +169,71 @@ def _build_case_detail_v2(case: dict) -> dict:
     }
 
 
+def _sync_case_from_scan(
+    db: Session,
+    tenant_id: int | None,
+    symbol: str,
+    result,
+) -> dict | None:
+    """Create or advance persisted manipulation case from a scan result."""
+    from app.services.manipulation.training_pipeline import ManipulationTrainingPipeline
+
+    repo = _get_case_repo(db, tenant_id)
+    layers = build_evidence_layers(result)
+    existing = repo.list_cases(symbol=symbol, active_only=True)
+    if existing:
+        case = existing[0]
+        next_stage = _LIFECYCLE_TRACKER.evaluate_transition(case["lifecycle_stage"], result.features)
+        if next_stage != case["lifecycle_stage"]:
+            conf = max(case["confidence"], min(result.manipulation_score / 100.0, 1.0))
+            updated = repo.update_stage(
+                case["id"], next_stage, confidence=conf, features_snapshot=result.features,
+            )
+            if updated and next_stage == "completed":
+                pipeline = ManipulationTrainingPipeline(db=db, tenant_id=tenant_id)
+                pipeline.persist_samples(pipeline.extract_samples_from_case(updated))
+            return updated
+        return case
+
+    matches = _CLASSIFIER.classify(result.features)
+    if not matches:
+        return None
+    primary = matches[0]
+    if primary.confidence < 0.55:
+        return None
+
+    initial_stage = "suspected"
+    if result.features.get("consolidation_score", 0) > 55:
+        initial_stage = "accumulate"
+    elif result.features.get("breakout_velocity", 0) > 60:
+        initial_stage = "markup"
+
+    return repo.create_case(
+        symbol=symbol,
+        market="crypto",
+        manipulation_type=primary.manipulation_type,
+        confidence=round(primary.confidence, 4),
+        evidence=primary.evidence,
+        source="rule_engine",
+        evidence_layers=layers,
+        initial_stage=initial_stage,
+    )
+
+
 # ---------------------------------------------------------------------------
-# Existing endpoints — scan + scores
+# Scan + Score Retrieval
 # ---------------------------------------------------------------------------
 
 @router.post("/scan", response_model=ManipulationScoreResponse, status_code=201)
-def scan_symbol(req: ManipulationScanRequest, db: Session = Depends(get_db)):
-    from app.services.manipulation.data_adapter import LiveMarketDataAdapter
-
-    # Inject the real market-data adapter; without it the scan cannot run
-    # (no silent mock fallback).
-    svc = ManipulationRadarService(db, adapter=LiveMarketDataAdapter())
+def scan_symbol(
+    req: ManipulationScanRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    tenant_id = _tenant_id_from_request(request)
+    svc = build_live_radar_service(db, tenant_id=tenant_id)
     try:
-        svc.scan_symbol(req.symbol, req.timeframe)
+        result = svc.scan_symbol(req.symbol, req.timeframe)
     except ProviderNotConfiguredError as e:
         raise HTTPException(status_code=503, detail={
             "state": "data_source_unavailable",
@@ -118,6 +246,8 @@ def scan_symbol(req: ManipulationScanRequest, db: Session = Depends(get_db)):
             "reason_codes": ["market_data_unavailable"],
             "message": str(e),
         })
+
+    _sync_case_from_scan(db, tenant_id, req.symbol, result)
     db.commit()
 
     record = svc.get_latest_score(req.symbol)
@@ -147,14 +277,40 @@ def get_symbol_score(symbol: str, db: Session = Depends(get_db)):
 
 
 # ---------------------------------------------------------------------------
-# New endpoints — Radar, Cases, Alerts, Signals, Historical Scan
+# Radar, Cases, Similarity, Alerts, Signals, Historical Scan & Push-to-Signal
 # ---------------------------------------------------------------------------
 
 @router.get("/radar")
-async def get_radar_overview():
+async def get_radar_overview(request: Request, db: Session = Depends(get_db)):
     try:
-        repo = _get_case_repo()
-        return repo.get_radar_overview()
+        tenant_id = _tenant_id_from_request(request)
+        active = _merged_cases(db, tenant_id, active_only=True)
+        mem_alerts = _get_case_repo(None).get_alerts(limit=10)
+        by_stage: dict[str, int] = {}
+        high_risk: list[str] = []
+        summaries = []
+        for c in active:
+            st = c["lifecycle_stage"]
+            by_stage[st] = by_stage.get(st, 0) + 1
+            if st in ("distribute", "collapse") or c["confidence"] > 0.7:
+                high_risk.append(c["symbol"])
+            sig_action = _LIFECYCLE_TRACKER.generate_signal(st, "aggressive").action
+            summaries.append({
+                "id": c["id"],
+                "symbol": c["symbol"],
+                "manipulation_type": c["manipulation_type"],
+                "lifecycle_stage": st,
+                "confidence": c["confidence"],
+                "trading_signal_action": sig_action,
+                "created_at": c["created_at"],
+            })
+        return {
+            "active_cases": summaries,
+            "total_active": len(active),
+            "by_stage": by_stage,
+            "high_risk_symbols": list(set(high_risk)),
+            "recent_alerts": mem_alerts,
+        }
     except Exception as exc:
         logger.exception("Radar overview failed: %s", exc)
         return {
@@ -169,12 +325,26 @@ async def get_radar_overview():
 
 
 @router.get("/cases")
-async def list_cases(stage: str | None = None, symbol: str | None = None,
-                     manipulation_type: str | None = None, active_only: bool = True):
+async def list_cases(
+    request: Request,
+    stage: str | None = None,
+    symbol: str | None = None,
+    manipulation_type: str | None = None,
+    active_only: bool = True,
+    db: Session = Depends(get_db),
+):
     try:
-        repo = _get_case_repo()
-        return repo.list_cases(stage=stage, symbol=symbol,
-                               manipulation_type=manipulation_type, active_only=active_only)
+        tenant_id = _tenant_id_from_request(request)
+        cases = _merged_cases(
+            db, tenant_id,
+            stage=stage, symbol=symbol, manipulation_type=manipulation_type, active_only=active_only,
+        )
+        for c in cases:
+            if not c.get("trading_signal_action"):
+                c["trading_signal_action"] = _LIFECYCLE_TRACKER.generate_signal(
+                    c["lifecycle_stage"], "aggressive",
+                ).action
+        return cases
     except Exception as exc:
         logger.exception("List cases failed: %s", exc)
         return {
@@ -186,10 +356,10 @@ async def list_cases(stage: str | None = None, symbol: str | None = None,
 
 
 @router.get("/cases/{case_id}")
-async def get_case(case_id: str):
+async def get_case(case_id: str, request: Request, db: Session = Depends(get_db)):
     try:
-        repo = _get_case_repo()
-        case = repo.get_case(case_id)
+        tenant_id = _tenant_id_from_request(request)
+        case, _ = _find_case(case_id, db, tenant_id)
         if not case:
             raise HTTPException(404, "Case not found")
         return _build_case_detail_v2(case)
@@ -204,10 +374,10 @@ async def get_case(case_id: str):
 
 
 @router.get("/cases/{case_id}/strategy-impact")
-async def get_strategy_impact(case_id: str, db: Session = Depends(get_db)):
+async def get_strategy_impact(case_id: str, request: Request, db: Session = Depends(get_db)):
     try:
-        repo = _get_case_repo()
-        case = repo.get_case(case_id)
+        tenant_id = _tenant_id_from_request(request)
+        case, _ = _find_case(case_id, db, tenant_id)
         if not case:
             raise HTTPException(404, "Case not found")
         return compute_strategy_impact(case, db)
@@ -226,10 +396,10 @@ async def get_strategy_impact(case_id: str, db: Session = Depends(get_db)):
 
 
 @router.get("/cases/{case_id}/similar")
-async def get_similar(case_id: str, top_n: int = 5):
+async def get_similar(case_id: str, request: Request, top_n: int = 5, db: Session = Depends(get_db)):
     try:
-        repo = _get_case_repo()
-        case = repo.get_case(case_id)
+        tenant_id = _tenant_id_from_request(request)
+        case, repo = _find_case(case_id, db, tenant_id)
         if not case:
             raise HTTPException(404, "Case not found")
         similar = repo.find_similar(case_id, top_n=top_n)
@@ -247,10 +417,101 @@ async def get_similar(case_id: str, top_n: int = 5):
         }
 
 
+@router.post("/cases/{case_id}/push-to-signal", status_code=201)
+async def push_case_to_signal(
+    case_id: str,
+    req: ManipulationPushSignalRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    """Convert a manipulation case (conservative avoid or aggressive ride) into a Signal Center entry (ADR-003)."""
+    tenant_id = _tenant_id_from_request(request)
+    case, repo = _find_case(case_id, db, tenant_id)
+    if not case:
+        raise HTTPException(404, "Case not found")
+
+    from app.services.signal_service import SignalService
+
+    sig_plan = _LIFECYCLE_TRACKER.generate_signal(case["lifecycle_stage"], req.profile)
+    # Map lifecycle trading signal into Signal Center canonical direction
+    direction = sig_plan.direction if sig_plan.direction in ("long", "short") else "hold"
+    confidence = round(max(0.1, min(float(case.get("confidence") or 0.5), 1.0)), 4)
+    score = round(confidence * 100.0, 2)
+    similar = repo.find_similar(case_id, top_n=3)
+
+    reasoning_parts = [
+        f"[操纵雷达 · {case['manipulation_type']} · 阶段 {case['lifecycle_stage']}]",
+        f"策略模式={req.profile}, 推荐动作={sig_plan.action}, 仓位={sig_plan.sizing}, 止损={sig_plan.stop_loss}",
+        sig_plan.rationale,
+    ]
+    if req.note:
+        reasoning_parts.append(f"人工备注: {req.note}")
+
+    ev_items = [
+        {
+            "evidence_type": "manipulation_case",
+            "evidence_ref": case["id"],
+            "evidence_payload": {
+                "manipulation_type": case["manipulation_type"],
+                "lifecycle_stage": case["lifecycle_stage"],
+                "evidence": case.get("evidence") or {},
+                "evidence_layers": case.get("evidence_layers") or {},
+                "similar_historical_cases": similar,
+            },
+            "quality_score": _completeness(case.get("evidence_layers")),
+        }
+    ]
+
+    signal_service = SignalService(db)
+    try:
+        src_uuid = uuid.UUID(str(case["id"]))
+    except (ValueError, TypeError):
+        src_uuid = None
+
+    sig = signal_service.create_signal({
+        "source_type": "manipulation_radar",
+        "source_id": src_uuid,
+        "source_name": f"ManipulationRadar({case['manipulation_type']}/{sig_plan.action})",
+        "symbol": case["symbol"],
+        "market": case.get("market", "crypto"),
+        "timeframe": req.timeframe,
+        "direction": direction,
+        "confidence": confidence,
+        "score": score,
+        "risk_level": sig_plan.risk_level,
+        "expires_at": datetime.now(timezone.utc) + timedelta(hours=12),
+        "can_live_trade": False,
+        "reasoning": " | ".join(reasoning_parts),
+        "structured_output": {
+            "profile": req.profile,
+            "action": sig_plan.action,
+            "sizing": sig_plan.sizing,
+            "stop_loss": sig_plan.stop_loss,
+            "manipulation_type": case["manipulation_type"],
+            "lifecycle_stage": case["lifecycle_stage"],
+        },
+        "current_state": case.get("evidence") or {},
+        "evidence": ev_items,
+    })
+    # Transition pending -> active so Signal Center displays it immediately in the main active queue
+    signal_service.transition_status(sig.id, "active", reason="radar push-to-signal")
+    db.commit()
+
+    return {
+        "signal_id": str(sig.id),
+        "case_id": case["id"],
+        "symbol": case["symbol"],
+        "profile": req.profile,
+        "action": sig_plan.action,
+        "direction": direction,
+        "status": "active",
+    }
+
+
 @router.get("/alerts")
 async def get_alerts(limit: int = 20):
     try:
-        repo = _get_case_repo()
+        repo = _get_case_repo(None)
         return repo.get_alerts(limit=limit)
     except Exception as exc:
         logger.exception("Get alerts failed: %s", exc)
@@ -263,27 +524,67 @@ async def get_alerts(limit: int = 20):
 
 
 @router.post("/historical-scan")
-async def historical_scan(symbol: str = "BTC/USDT", market: str = "crypto", limit: int = 500):
+async def historical_scan(
+    request: Request,
+    symbol: str = "BTC/USDT",
+    market: str = "crypto",
+    limit: int = 500,
+    db: Session = Depends(get_db),
+):
+    """Scan real historical OHLCV data, persist confirmed cases and training samples."""
+    tenant_id = _tenant_id_from_request(request)
     try:
-        from app.services.manipulation.data_adapter import MockMarketDataAdapter
+        import app.services.manipulation.data_adapter as da
         from app.services.manipulation.historical_scanner import HistoricalManipulationScanner
-        adapter = MockMarketDataAdapter()
+        from app.services.manipulation.training_pipeline import ManipulationTrainingPipeline
+
+        adapter = da.LiveMarketDataAdapter()
         candles = adapter.get_ohlcv(symbol, "1h", limit)
         scanner = HistoricalManipulationScanner()
         result = scanner.scan(candles, symbol=symbol, market=market)
-        repo = _get_case_repo()
+        repo = _get_case_repo(db, tenant_id)
+        pipeline = ManipulationTrainingPipeline(db=db, tenant_id=tenant_id)
+
+        persisted = 0
         for case_data in result.cases:
-            repo.create_case(
-                symbol=case_data["symbol"], market=case_data["market"],
+            peak_features = case_data.get("peak_features") or {}
+            timeline = []
+            for st in case_data.get("timeline") or []:
+                timeline.append({
+                    "stage": st.get("stage", "completed"),
+                    "entered_at": datetime.now(timezone.utc).isoformat(),
+                    "confidence": case_data["confidence"],
+                    "features_snapshot": st.get("features") or peak_features,
+                })
+            created = repo.create_case(
+                symbol=case_data["symbol"],
+                market=case_data["market"],
                 manipulation_type=case_data["manipulation_type"],
-                confidence=case_data["confidence"], evidence=case_data["evidence"],
-                source="historical_scan"
+                confidence=case_data["confidence"],
+                evidence=case_data["evidence"],
+                source="historical_scan",
+                evidence_layers={
+                    "A_price": {
+                        "available": True,
+                        "score": round(min(float(case_data.get("peak_anomaly_score", 0.0)) / 100.0, 1.0), 4),
+                        "quality": 0.9,
+                        "features": {},
+                    }
+                },
+                initial_stage="completed",
+                timeline=timeline or None,
+                outcome=case_data.get("outcome") or {},
             )
+            persisted += 1
+            pipeline.persist_samples(pipeline.extract_samples_from_case(created))
+
+        db.commit()
         return {
             "symbol": result.symbol,
             "scanned_candles": result.scanned_candles,
             "events_detected": result.events_detected,
             "confirmed_cases": result.confirmed_cases,
+            "persisted_cases": persisted,
         }
     except Exception as exc:
         logger.exception("Historical scan failed: %s", exc)
@@ -298,15 +599,13 @@ async def historical_scan(symbol: str = "BTC/USDT", market: str = "crypto", limi
 
 
 @router.get("/signals")
-async def get_signals(user_profile: str = "conservative"):
+async def get_signals(request: Request, user_profile: str = "conservative", db: Session = Depends(get_db)):
     try:
-        from app.services.manipulation.lifecycle import ManipulationLifecycleTracker
-        repo = _get_case_repo()
-        tracker = ManipulationLifecycleTracker()
-        active = repo.list_cases(active_only=True)
+        tenant_id = _tenant_id_from_request(request)
+        active = _merged_cases(db, tenant_id, active_only=True)
         signals = []
         for case in active:
-            signal = tracker.generate_signal(case["lifecycle_stage"], user_profile)
+            signal = _LIFECYCLE_TRACKER.generate_signal(case["lifecycle_stage"], user_profile)
             signals.append({
                 "case_id": case["id"],
                 "symbol": case["symbol"],
@@ -330,10 +629,11 @@ async def get_signals(user_profile: str = "conservative"):
 
 
 @router.get("/training/stats")
-async def get_training_stats():
+async def get_training_stats(request: Request, db: Session = Depends(get_db)):
     try:
+        tenant_id = _tenant_id_from_request(request)
         from app.services.manipulation.training_pipeline import ManipulationTrainingPipeline
-        pipeline = ManipulationTrainingPipeline()
+        pipeline = ManipulationTrainingPipeline(db=db, tenant_id=tenant_id)
         stats = pipeline.get_stats()
         stats["state"] = "healthy"
         return stats
@@ -349,3 +649,17 @@ async def get_training_stats():
             "state": "data_source_unavailable",
             "reason_codes": ["data_source_unavailable", type(exc).__name__],
         }
+
+
+@router.post("/training/train")
+async def train_manipulation_model(request: Request, db: Session = Depends(get_db)):
+    """Train MLStagePredictor from accumulated persisted manipulation training samples."""
+    from app.services.manipulation.training_pipeline import ManipulationTrainingPipeline
+
+    tenant_id = _tenant_id_from_request(request)
+    pipeline = ManipulationTrainingPipeline(db=db, tenant_id=tenant_id)
+    result = pipeline.train_ml_predictor()
+    return {
+        **result,
+        "state": "healthy",
+    }

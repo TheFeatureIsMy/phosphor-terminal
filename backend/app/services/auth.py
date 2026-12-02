@@ -41,6 +41,14 @@ def create_refresh_token(data: dict) -> str:
     return jwt.encode(to_encode, settings.secret_key, algorithm=ALGORITHM)
 
 
+def create_ws_ticket(data: dict, expires_seconds: int = 60) -> str:
+    """Create a short-lived single-purpose token for WebSocket handshakes."""
+    to_encode = data.copy()
+    expire = datetime.now(timezone.utc) + timedelta(seconds=expires_seconds)
+    to_encode.update({"exp": expire, "type": "ws_ticket"})
+    return jwt.encode(to_encode, settings.secret_key, algorithm=ALGORITHM)
+
+
 def decode_token(token: str) -> Optional[dict]:
     try:
         payload = jwt.decode(token, settings.secret_key, algorithms=[ALGORITHM])

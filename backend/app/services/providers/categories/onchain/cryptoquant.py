@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from app.services.providers.base import (
     HealthCheckResult, ProviderCategory, ProviderStatus, RateLimitInfo,
 )
+from app.services.providers.http_client import base_asset, fetch_json
 
 
 class CryptoQuantConfig(BaseModel):
@@ -70,3 +71,30 @@ class CryptoQuantProvider:
 
     def mask_config(self, config: dict) -> dict:
         return dict(config)
+
+    async def fetch_onchain_metrics(
+        self, credentials: dict, config: dict, symbol: str,
+    ) -> dict | None:
+        """Fetch exchange inflow/outflow metrics from CryptoQuant."""
+        api_key = (credentials or {}).get("api_key", "")
+        if not api_key:
+            return None
+        cfg = self.config_schema.model_validate(config or {})
+        asset = base_asset(symbol).lower()
+        url = f"{cfg.base_url.rstrip('/')}/v1/{asset}/exchange-flows/inflow"
+        status, data = await fetch_json(
+            url,
+            params={"window": "day", "limit": 2},
+            headers={"X-API-Token": api_key},
+            timeout_s=cfg.timeout_s,
+        )
+        if status != 200 or not isinstance(data, dict):
+            return None
+        rows = (data.get("result") or {}).get("data") or []
+        if not rows:
+            return None
+        latest = rows[-1] if isinstance(rows[-1], dict) else {}
+        return {
+            "provider": self.provider_name,
+            "exchange_inflow_24h": float(latest.get("inflow_total") or latest.get("value") or 0.0),
+        }

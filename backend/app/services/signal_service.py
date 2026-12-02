@@ -343,9 +343,23 @@ class SignalService:
             "name": draft.name,
         }
 
-    def observe_paper(self, signal_id: uuid.UUID) -> Signal:
-        """Mark signal as observed_in_paper."""
-        return self.transition_status(signal_id, "observed_in_paper", "added to paper observation")
+    def observe_paper(
+        self,
+        signal_id: uuid.UUID,
+        *,
+        tenant_id: int | None = None,
+        entry_price: float | None = None,
+        size_usdt: float = 1000.0,
+    ) -> Signal:
+        """Mark signal as observed_in_paper and open a tracked simulated PaperSignalPosition."""
+        sig = self.transition_status(signal_id, "observed_in_paper", "added to paper observation")
+        from app.services.paper_signal_service import PaperSignalService
+
+        payload = self._repo.get_payload(signal_id)
+        PaperSignalService(self._s).open_from_signal(
+            sig, payload, tenant_id=tenant_id, entry_price=entry_price, size_usdt=size_usdt,
+        )
+        return sig
 
     def conflict_check(self, symbol: str, direction: str) -> dict:
         """Find active signals with opposite direction for same symbol."""

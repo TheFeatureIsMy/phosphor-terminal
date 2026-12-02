@@ -53,6 +53,9 @@ def compute_manipulation_scores(
     symbol: str = "",
     timeframe: str = "1h",
     cross_market_features: dict[str, float] | None = None,
+    orderbook_features: dict[str, float] | None = None,
+    onchain_features: dict[str, float] | None = None,
+    social_features: dict[str, float] | None = None,
 ) -> ManipulationResult:
     stop_hunt = _weighted_avg([
         (features.get("wick_ratio_up", 0), 0.3),
@@ -73,25 +76,32 @@ def compute_manipulation_scores(
         (features.get("dump_then_recover", 0), 0.3),
     ])
 
-    # Cross-market scores (Layer E)
     cm = cross_market_features or {}
-    funding_squeeze = cm.get("cross_market_squeeze_score", 0)
+    ob = orderbook_features or {}
+    oc = onchain_features or {}
+    sc = social_features or {}
 
-    # Update overall score to include cross-market when available
+    funding_squeeze = cm.get("cross_market_squeeze_score", 0.0)
+    holder_conc = _weighted_avg([
+        (oc.get("holder_concentration_score", 0.0), 0.50),
+        (oc.get("holder_concentration_delta", 0.0), 0.20),
+        (oc.get("exchange_inflow_zscore", 0.0), 0.20),
+        (oc.get("whale_activity_score", 0.0), 0.10),
+    ]) if oc else 0.0
+
+    components: list[tuple[float, float]] = [
+        (stop_hunt, 0.30 if not cm else 0.22),
+        (pump_dump, 0.30 if not cm else 0.22),
+        (liquidity_trap, 0.25 if not cm else 0.18),
+    ]
     if cm:
-        overall = _weighted_avg([
-            (stop_hunt, 0.25),
-            (pump_dump, 0.25),
-            (liquidity_trap, 0.20),
-            (funding_squeeze, 0.30),  # Cross-market gets highest weight when available
-        ])
-    else:
-        overall = _weighted_avg([
-            (stop_hunt, 0.35),
-            (pump_dump, 0.35),
-            (liquidity_trap, 0.30),
-        ])
+        components.append((funding_squeeze, 0.25))
+    if oc:
+        components.append((holder_conc, 0.15))
+    if ob and ob.get("spoof_score", 0) > 0:
+        components.append((ob.get("spoof_score", 0), 0.10))
 
+    overall = _weighted_avg(components)
     risk = _risk_level(overall)
 
     reasons = []
@@ -103,6 +113,10 @@ def compute_manipulation_scores(
         reasons.append(f"liquidity trap signals ({liquidity_trap:.0f})")
     if funding_squeeze > 50:
         reasons.append(f"cross-market squeeze detected ({funding_squeeze:.0f})")
+    if holder_conc > 50:
+        reasons.append(f"on-chain holder concentration elevated ({holder_conc:.0f})")
+    if ob.get("spoof_score", 0) > 50:
+        reasons.append(f"orderbook spoofing elevated ({ob['spoof_score']:.0f})")
     if not reasons:
         reasons.append("no significant manipulation signals")
 
@@ -113,10 +127,16 @@ def compute_manipulation_scores(
         stop_hunt_score=round(stop_hunt, 1),
         pump_dump_score=round(pump_dump, 1),
         liquidity_trap_score=round(liquidity_trap, 1),
-        holder_concentration_score=0.0,
+        holder_concentration_score=round(holder_conc, 1),
         funding_squeeze_score=round(funding_squeeze, 1),
         risk_level=risk,
         features=features,
         reasoning="; ".join(reasons),
-        data_quality={"layer_a": True, "layer_b": False, "layer_c": False, "layer_e": bool(cm)},
+        data_quality={
+            "layer_a": True,
+            "layer_b": bool(ob),
+            "layer_c": bool(oc),
+            "layer_d": bool(sc),
+            "layer_e": bool(cm),
+        },
     )

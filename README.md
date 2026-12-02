@@ -133,26 +133,22 @@ scripts/verify-migrations-postgres.sh
 
 完整文档清单见 [`docs/README.md`](docs/README.md)。常用入口：
 
-- **产品愿景与 IA**: [`docs/product/ia_backend_redesign.md`](docs/product/ia_backend_redesign.md)
-- **架构总览 (v2.5)**: [`docs/architecture/00_master_architecture_decision_v2_5.md`](docs/architecture/00_master_architecture_decision_v2_5.md)
-- **开发计划**: [`docs/planning/development_plan_v2_5.md`](docs/planning/development_plan_v2_5.md)
-- **页面设计稿**: [`docs/superpowers/specs/`](docs/superpowers/specs/)
+- **Web + iOS 优先架构**: [`docs/superpowers/specs/2026-11-15-web-ios-first-architecture-design.md`](docs/superpowers/specs/2026-11-15-web-ios-first-architecture-design.md)
+- **多租户 SaaS 架构**: [`docs/superpowers/specs/2026-11-15-multi-client-saas-architecture-design.md`](docs/superpowers/specs/2026-11-15-multi-client-saas-architecture-design.md)
+- **引擎架构契约 (v2.5)**: [`docs/architecture/00_master_architecture_decision_v2_5.md`](docs/architecture/00_master_architecture_decision_v2_5.md)
+- **组件化与结构分析**: [`docs/architecture/18_componentization_web_ios_server.md`](docs/architecture/18_componentization_web_ios_server.md)
 - **Claude Code 协作约定**: [`CLAUDE.md`](CLAUDE.md)
 
 ## 仓库布局
 
 ```
 phosphor-terminal/
-├── backend/              FastAPI 后端
-├── macos-app/            SwiftUI 原生应用 (AlphaLoop)
-├── canvas-web/           React 策略画布
-├── docs/                 全部产品 / 架构 / 设计文档
-│   ├── product/          顶层产品 PRD
-│   ├── architecture/     v2.5 架构决策与阶段方案
-│   ├── planning/         开发计划
-│   ├── superpowers/      页面级设计稿 (specs)
-│   ├── ui-references/    截图与 HTML 原型
-│   └── archive/          历史重构报告
+├── backend/              FastAPI 多租户后端
+├── web/                  React 19 Web 客户端（主线）
+├── macos-app/            SwiftUI 工程（含 AlphaLoopIOS 与暂停的 macOS 壳）
+├── canvas-web/           React 策略画布独立包（供原生端 WebView 嵌入）
+├── deploy/               K8s 清单与 Postgres 多租户角色初始化脚本
+├── docs/                 架构契约 / 规划报告 / 运维文档 / 用户指南
 ├── docker-compose.yml
 └── CLAUDE.md             Claude Code 工作规约
 ```

@@ -65,8 +65,8 @@ class HistoricalManipulationScanner:
                 continue
             primary = patterns[0]
 
-            # Measure outcome: price change from event start to end + lookforward
-            start_idx = event[0]["index"]
+            # Measure outcome from the start of the first anomaly window through lookforward
+            start_idx = max(0, event[0]["index"] - window_size)
             end_idx = event[-1]["index"]
             lookforward = min(end_idx + window_size * 3, len(candles) - 1)
 

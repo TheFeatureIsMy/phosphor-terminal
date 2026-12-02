@@ -48,6 +48,7 @@ def _db_records_to_cluster_responses(records) -> list[FailureClusterResponse]:
         avg = float(r.avg_loss) if r.avg_loss is not None else 0
 
         results.append(FailureClusterResponse(
+            cluster_id=str(r.id),
             cluster_name=r.label,
             label=r.label,
             trade_count=r.sample_size,

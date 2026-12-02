@@ -19,7 +19,7 @@ phosphor-terminal/
 │   └── Tests/      XCTest target
 ├── canvas-web/     React 19 · Vite · @xyflow/react strategy DAG editor (embedded in macOS WebView)
 ├── freqtrade/      Freqtrade user_data + start.py (runs as docker-compose service)
-├── docs/           architecture/ (v2.5, numbered 00–17), product/, planning/, superpowers/specs/
+├── docs/           architecture/ (v2.5 contracts & multi-tenant specs), planning/, superpowers/specs/
 └── docker-compose.yml  postgres :5432, redis :6379, backend :8000, freqtrade :8080
 ```
 
@@ -31,7 +31,6 @@ phosphor-terminal/
 - `python3 -m pytest tests/ -q --cov=app` — run tests (CI gate `--cov-fail-under=65`; CI runs Python 3.11)
 - `python3 -m pytest tests/test_risk_rules.py -q` — single file; add `-k "pattern"` to filter by name
 - DB migrations: alembic (`backend/alembic/versions/`); `init_db()` in `app/main.py` lifespan also runs `create_all`. New ORM models must be imported in the `main.py` lifespan block before `init_db()`.
-- `scripts/build-backend.sh` is a legacy PyInstaller/Tauri-sidecar build script — not part of the normal dev loop.
 
 **macOS App** (`macos-app/`):
 - `swift build && swift run` — build and launch AlphaLoop

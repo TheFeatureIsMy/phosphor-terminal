@@ -64,6 +64,11 @@ class Settings(BaseSettings):
 
     # API authentication. Disable only for local test runs; production and
     # remote deployments must keep this on.
+    # Periodic Manipulation Radar & Scheduled Agent workstation watchers (0 = disabled)
+    manipulation_scan_interval_s: int = 0
+    manipulation_watch_symbols: list[str] = ["BTC/USDT", "ETH/USDT", "SOL/USDT"]
+    agent_schedule_interval_s: int = 0
+
     auth_required: bool = True
     background_loops_enabled: bool = True
     tenant_audit_retention_days: int = 365

@@ -50,23 +50,28 @@ class RiskRulesService:
             return round(value * 100, 4)
         return float(value)
 
-    def get_effective(self, db: Session | None = None) -> RiskRules:
+    def get_effective(
+        self,
+        db: Session | None = None,
+        tenant_id: int | None = None,
+    ) -> RiskRules:
         """Return the effective risk rule thresholds.
 
         When *db* is provided, queries the most recently created active
-        ``RiskPolicyVersion`` and reads thresholds from its *policy_json*.
+        ``RiskPolicyVersion`` (scoped to *tenant_id* when provided) and reads
+        thresholds from its *policy_json*.
         Any field missing from the JSON falls back to the class default.
         When *db* is None (or no active policy exists), returns defaults.
         """
         if db is not None:
-            from app.domain.risk import RiskPolicyVersion
+            from app.domain.risk import RiskPolicy, RiskPolicyVersion
 
-            active = (
-                db.query(RiskPolicyVersion)
-                .filter(RiskPolicyVersion.status == "active")
-                .order_by(RiskPolicyVersion.created_at.desc())
-                .first()
-            )
+            q = db.query(RiskPolicyVersion).filter(RiskPolicyVersion.status == "active")
+            if tenant_id is not None:
+                q = q.join(RiskPolicy, RiskPolicy.id == RiskPolicyVersion.risk_policy_id).filter(
+                    RiskPolicy.tenant_id == tenant_id
+                )
+            active = q.order_by(RiskPolicyVersion.created_at.desc()).first()
             if active is not None:
                 pj = active.policy_json
                 return RiskRules(

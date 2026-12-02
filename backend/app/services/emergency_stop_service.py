@@ -62,8 +62,9 @@ class EmergencyStopService:
         self,
         strategy_run_id: uuid.UUID | None = None,
         reason: str = "emergency_stop",
+        tenant_id: int | None = None,
     ) -> dict:
-        """Stop one or all active runs. Returns summary of stopped runs."""
+        """Stop one or all active runs (scoped to *tenant_id* when set). Returns summary."""
         stopped_run_ids: list[uuid.UUID] = []
         ledger_event_ids: list[uuid.UUID] = []
         now = self._now()
@@ -71,10 +72,14 @@ class EmergencyStopService:
         if strategy_run_id:
             stmt = select(StrategyRun).where(StrategyRun.id == strategy_run_id)
         else:
-            # Stop ALL active runs
+            # Stop active runs
             stmt = select(StrategyRun).where(
                 StrategyRun.status.in_(["created", "starting", "running", "degraded"])
             )
+        if tenant_id is not None:
+            stmt = stmt.join(
+                StrategyVersion, StrategyVersion.id == StrategyRun.strategy_version_id
+            ).where(StrategyVersion.tenant_id == tenant_id)
 
         runs = list(self._s.scalars(stmt).all())
 
@@ -128,11 +133,16 @@ class EmergencyStopService:
         self,
         strategy_run_id: uuid.UUID,
         reason: str | None = None,
+        tenant_id: int | None = None,
     ) -> dict:
         """Resume from emergency stop. Requires stopped or manual_review_required status."""
         run = self._s.get(StrategyRun, strategy_run_id)
         if not run:
             raise ValueError(f"StrategyRun {strategy_run_id} not found")
+        if tenant_id is not None and run.strategy_version_id is not None:
+            version = self._s.get(StrategyVersion, run.strategy_version_id)
+            if version is None or version.tenant_id not in (None, tenant_id):
+                raise ValueError(f"StrategyRun {strategy_run_id} not found")
         if run.status not in ("stopped", "manual_review_required"):
             raise ValueError(
                 f"Cannot resume run in status '{run.status}'. "

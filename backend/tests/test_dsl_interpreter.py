@@ -245,6 +245,28 @@ class TestEvaluateRule:
         result = evaluate_rule(df, rule, {})
         assert result.all()
 
+    def test_manipulation_score_filter_blocks_high_scores(self, df):
+        df_m = df.copy()
+        df_m["manipulation_score"] = 0.2
+        df_m.iloc[-5:, df_m.columns.get_loc("manipulation_score")] = 0.8
+        rule = {
+            "type": "manipulation_score_filter",
+            "max_score": 0.5,
+            "missing_data_policy": "reject",
+        }
+        result = evaluate_rule(df_m, rule, {})
+        assert result.iloc[:-5].all()
+        assert (~result.iloc[-5:]).all()
+
+    def test_manipulation_score_filter_missing_data_reject(self, df):
+        rule = {
+            "type": "manipulation_score_filter",
+            "max_score": 0.5,
+            "missing_data_policy": "reject",
+        }
+        result = evaluate_rule(df, rule, {"__manipulation_score__": None})
+        assert (~result).all()
+
     def test_unsupported_rule_type_returns_false(self, df):
         rule = {"type": "nonexistent_rule_type"}
         result = evaluate_rule(df, rule, {})

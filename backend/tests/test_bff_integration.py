@@ -212,18 +212,6 @@ class TestRisk:
         assert "state" in data
         assert "records" in data
 
-    @pytest.mark.anyio
-    @pytest.mark.skip(reason="data_source_bff removed, replaced by provider adapter")
-    async def test_enable_source(self, client):
-        r = await client.post("/api/data-sources/ds-001/enable")
-        assert r.status_code == 200
-
-    @pytest.mark.anyio
-    @pytest.mark.skip(reason="data_source_bff removed, replaced by provider adapter")
-    async def test_disable_source(self, client):
-        r = await client.post("/api/data-sources/ds-001/disable")
-        assert r.status_code == 200
-
 
 # ═══════════════════════════════════════════════════════════════════════
 # UNIFIED BFF CONTRACT — every endpoint has state + reason_codes

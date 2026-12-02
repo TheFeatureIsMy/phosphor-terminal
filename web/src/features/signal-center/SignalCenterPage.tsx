@@ -36,7 +36,26 @@ function symbolInitials(symbol: string) {
   return base.slice(0, 2).toUpperCase();
 }
 
-const SOURCES = ["全部", "AI研究", "TradingAgents", "手动", "Canvas"];
+const SOURCES = ["全部", "操纵雷达", "AI研究", "TradingAgents", "手动", "Canvas"];
+const SOURCE_MATCHERS: Record<string, string[]> = {
+  "操纵雷达": ["manipulation_radar", "manipulation"],
+  "AI研究": ["ai_research", "research", "ai_studio"],
+  TradingAgents: ["trading_agents", "tradingagents"],
+  "手动": ["manual"],
+  Canvas: ["canvas"],
+};
+const SOURCE_DISPLAY: Record<string, string> = {
+  manipulation_radar: "操纵雷达",
+  ai_research: "AI 研究",
+  research: "AI 研究",
+  trading_agents: "TradingAgents",
+  tradingagents: "TradingAgents",
+  manual: "手动",
+  canvas: "Canvas",
+};
+function sourceLabel(src: string): string {
+  return SOURCE_DISPLAY[src.toLowerCase()] ?? src;
+}
 const SYMBOLS = ["全部", "BTC", "ETH", "SOL", "PEPE"];
 const DIRECTIONS = ["全部", "Long", "Short", "Hold"];
 const STATUSES = ["全部", "active", "pending", "rejected"];
@@ -131,7 +150,13 @@ export default function SignalCenterPage() {
 
   const filtered = useMemo(() => {
     let list = [...all];
-    if (source !== "全部") list = list.filter((s) => s.source_type.includes(source));
+    if (source !== "全部") {
+      const tokens = SOURCE_MATCHERS[source] ?? [source.toLowerCase()];
+      list = list.filter((s) => {
+        const st = s.source_type.toLowerCase();
+        return tokens.some((tok) => st.includes(tok));
+      });
+    }
     if (symbol !== "全部") list = list.filter((s) => s.symbol.includes(symbol));
     if (direction !== "全部") list = list.filter((s) => s.direction.toLowerCase() === direction.toLowerCase());
     if (status !== "全部") list = list.filter((s) => s.status === status);
@@ -262,7 +287,7 @@ export default function SignalCenterPage() {
                         {s.status}
                       </span>
                     </td>
-                    <td className="px-3 py-3 text-text-2">{s.source_type}</td>
+                    <td className="px-3 py-3 text-text-2">{sourceLabel(s.source_type)}</td>
                     <td className="px-5 py-3 font-mono text-[12px] text-text-3">
                       {new Date(s.expires_at).toLocaleDateString("zh-CN")}
                     </td>

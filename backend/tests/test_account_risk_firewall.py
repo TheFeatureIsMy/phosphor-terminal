@@ -88,6 +88,18 @@ async def test_manual_block_rejects_orders(firewall):
     assert state.reason_code == "manual_block_active"
 
 
+@pytest.mark.asyncio
+async def test_manual_block_isolated_by_tenant(firewall):
+    AccountRiskFirewall.activate_manual_block("tenant1_lock", tenant_id=1)
+    s1 = await firewall.check("acc1", tenant_id=1)
+    s2 = await firewall.check("acc2", tenant_id=2)
+    assert s1.allowed is False
+    assert s1.reason_code == "manual_block_active"
+    assert s2.allowed is True
+    AccountRiskFirewall.deactivate_manual_block(tenant_id=1)
+    assert (await firewall.check("acc1", tenant_id=1)).allowed is True
+
+
 def test_manual_block_persists_and_reloads(session):
     from app.models.system_settings import SystemSetting
 

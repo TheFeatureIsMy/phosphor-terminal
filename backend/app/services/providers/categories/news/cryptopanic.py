@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from app.services.providers.base import (
     HealthCheckResult, ProviderCategory, ProviderStatus, RateLimitInfo,
 )
+from app.services.providers.http_client import base_asset, fetch_json
 
 
 class CryptoPanicConfig(BaseModel):
@@ -55,3 +56,33 @@ class CryptoPanicProvider:
 
     def mask_config(self, config: dict) -> dict:
         return dict(config)
+
+    async def fetch_symbol_sentiment_feed(
+        self, credentials: dict, config: dict, symbol: str,
+    ) -> dict | None:
+        """Fetch symbol-filtered news posts from CryptoPanic."""
+        cfg = self.config_schema.model_validate(config or {})
+        asset = base_asset(symbol)
+        params: dict = {"currencies": asset, "filter": "hot", "public": "true"}
+        token = (credentials or {}).get("api_key") or (credentials or {}).get("auth_token")
+        if token:
+            params["auth_token"] = token
+        url = f"{cfg.base_url.rstrip('/')}/api/v1/posts/"
+        status, data = await fetch_json(url, params=params, timeout_s=cfg.timeout_s)
+        if status != 200 or not isinstance(data, dict):
+            return None
+        posts = data.get("results") or []
+        titles = [str(p.get("title") or "") for p in posts[:15] if p.get("title")]
+        items = [
+            {
+                "source": self.provider_name,
+                "author": ((p.get("source") or {}).get("title") or "CryptoPanic"),
+                "title": str(p.get("title") or ""),
+                "url": str(p.get("url") or ""),
+                "published_at": str(p.get("published_at") or ""),
+                "votes": p.get("votes") or {},
+            }
+            for p in posts[:15]
+            if isinstance(p, dict) and p.get("title")
+        ]
+        return {"provider": self.provider_name, "post_count": len(posts), "texts": titles, "items": items}

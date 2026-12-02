@@ -5,24 +5,29 @@ import json
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
+from app.security.ws_auth import authenticate_websocket
+
 router = APIRouter(tags=["websocket"])
 
 
 class ConnectionManager:
-    """Manages WebSocket connections and channel subscriptions."""
+    """Manages WebSocket connections, tenant context, and channel subscriptions."""
 
     def __init__(self):
         self._connections: dict[WebSocket, set[str]] = {}
+        self._tenants: dict[WebSocket, int | None] = {}
         self._lock = asyncio.Lock()
 
-    async def connect(self, ws: WebSocket):
+    async def connect(self, ws: WebSocket, tenant_id: int | None = None):
         await ws.accept()
         async with self._lock:
             self._connections[ws] = set()
+            self._tenants[ws] = tenant_id
 
     async def disconnect(self, ws: WebSocket):
         async with self._lock:
             self._connections.pop(ws, None)
+            self._tenants.pop(ws, None)
 
     async def subscribe(self, ws: WebSocket, channels: list[str]):
         async with self._lock:
@@ -34,10 +39,15 @@ class ConnectionManager:
             if ws in self._connections:
                 self._connections[ws] -= set(channels)
 
-    async def broadcast(self, channel: str, data: dict):
+    async def broadcast(self, channel: str, data: dict, tenant_id: int | None = None):
         message = json.dumps({"channel": channel, "data": data})
         async with self._lock:
-            targets = [ws for ws, chs in self._connections.items() if channel in chs]
+            targets = [
+                ws
+                for ws, chs in self._connections.items()
+                if channel in chs
+                and (tenant_id is None or self._tenants.get(ws) in (None, tenant_id))
+            ]
         for ws in targets:
             try:
                 await ws.send_text(message)
@@ -50,7 +60,10 @@ manager = ConnectionManager()
 
 @router.websocket("/ws")
 async def websocket_endpoint(ws: WebSocket):
-    await manager.connect(ws)
+    ctx = await authenticate_websocket(ws)
+    if ctx is None:
+        return
+    await manager.connect(ws, tenant_id=ctx["tenant_id"])
     try:
         while True:
             raw = await ws.receive_text()

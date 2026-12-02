@@ -18,15 +18,15 @@ import { api, getAuthToken } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 const GROUPS = [
-  { id: "appearance", label: "外观", icon: Palette },
-  { id: "tenant", label: "租户", icon: Building2 },
-  { id: "execution", label: "执行运行时", icon: Server },
-  { id: "members", label: "成员", icon: Users },
-  { id: "sessions", label: "设备会话", icon: MonitorSmartphone },
-  { id: "audit", label: "审计日志", icon: ScrollText },
-  { id: "alerts", label: "告警规则", icon: Bell },
-  { id: "system", label: "系统参数", icon: SlidersHorizontal },
-  { id: "advanced", label: "高级", icon: Settings2 },
+  { id: "appearance", label: "外观", icon: Palette, saas: false },
+  { id: "execution", label: "执行运行时", icon: Server, saas: false },
+  { id: "alerts", label: "告警规则", icon: Bell, saas: false },
+  { id: "members", label: "成员", icon: Users, saas: false },
+  { id: "advanced", label: "高级", icon: Settings2, saas: false },
+  { id: "tenant", label: "租户", icon: Building2, saas: true },
+  { id: "sessions", label: "设备会话", icon: MonitorSmartphone, saas: true },
+  { id: "audit", label: "审计日志", icon: ScrollText, saas: true },
+  { id: "system", label: "系统参数", icon: SlidersHorizontal, saas: true },
 ] as const;
 
 type GroupId = (typeof GROUPS)[number]["id"];
@@ -954,18 +954,33 @@ function AuditSection() {
 
 export default function SystemSettingsPage() {
   const [group, setGroup] = useState<GroupId>("appearance");
+  const [showSaasAdmin, setShowSaasAdmin] = useState(false);
+  const visibleGroups = GROUPS.filter((g) => showSaasAdmin || !g.saas);
 
   return (
     <div className="mx-auto w-full max-w-[1340px] space-y-4 px-7 py-6">
       <FadeIn index={0}>
-        <PageHeader eyebrow="SETTINGS" title="系统设置" subtitle="外观、系统参数与高级选项" />
+        <PageHeader
+          eyebrow="WORKSTATION SETTINGS"
+          title="工作站设置"
+          subtitle="外观、执行引擎、告警规则与高级选项（默认隐藏商业 SaaS 平台管理项）"
+          trailing={
+            <button
+              type="button"
+              onClick={() => setShowSaasAdmin((v) => !v)}
+              className="rounded-lg border border-border bg-surface px-3 py-1.5 font-mono text-[11px] text-text-2 transition-colors hover:border-accent-text/40 hover:text-text"
+            >
+              {showSaasAdmin ? "隐藏平台 SaaS 管理" : "显示平台 SaaS 管理"}
+            </button>
+          }
+        />
       </FadeIn>
 
       <FadeIn index={1}>
         <div className="flex gap-5">
           {/* 分组 */}
           <div className="w-44 shrink-0 space-y-1">
-            {GROUPS.map((g) => (
+            {visibleGroups.map((g) => (
               <button
                 key={g.id}
                 onClick={() => setGroup(g.id)}

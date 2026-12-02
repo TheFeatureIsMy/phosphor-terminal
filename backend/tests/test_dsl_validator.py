@@ -39,25 +39,28 @@ class TestValidDSL:
         assert result.valid is True
 
 
-class TestUnimplementedRuleTypes:
-    def test_alt_data_filter_returns_actionable_error(self):
+class TestAltDataAndPlatformRuleTypes:
+    def test_alt_data_filters_validate_cleanly(self):
         dsl = _load("minimal.json")
-        dsl["filters"] = [{
-            "type": "sentiment_filter",
-            "indicator": "sentiment_score",
-            "operator": ">=",
-            "value": 0.3,
-        }]
+        dsl["filters"] = [
+            {
+                "type": "sentiment_filter",
+                "indicator": "sentiment_score",
+                "operator": ">=",
+                "value": 0.3,
+            },
+            {
+                "type": "news_heat_filter",
+                "indicator": "news_heat",
+                "params": {"keywords": ["ETF", "SOL"]},
+                "operator": ">=",
+                "value": 60,
+            },
+        ]
         result = DSLValidator().validate(dsl)
-        assert result.valid is False
-        errs = _find_error(result, "DSL_RULE_NOT_IMPLEMENTED")
-        assert len(errs) == 1
-        assert errs[0].path == "filters.0"
-        assert "sentiment_filter" in errs[0].message
-        # Must not leak Pydantic's union_tag_invalid as the primary error.
-        assert not any("union_tag_invalid" in e.message for e in result.errors)
+        assert result.valid is True
 
-    def test_v3_entry_logic_is_checked(self):
+    def test_v3_entry_logic_funding_filter_validates_cleanly(self):
         dsl = _load("minimal.json")
         dsl["schema_version"] = "3.0"
         dsl["strategy"] = {
@@ -72,11 +75,16 @@ class TestUnimplementedRuleTypes:
                 "value": 0.0001,
             }],
         }
+        dsl["exit_logic"] = dsl["exit"]
+        result = DSLValidator().validate(dsl)
+        assert result.valid is True
+
+    def test_unknown_rule_type_fails_cleanly(self):
+        dsl = _load("minimal.json")
+        dsl["filters"] = [{"type": "totally_unknown_filter"}]
         result = DSLValidator().validate(dsl)
         assert result.valid is False
-        errs = _find_error(result, "DSL_RULE_NOT_IMPLEMENTED")
-        assert len(errs) == 1
-        assert errs[0].path == "entry_logic.rules.0"
+        assert len(_find_error(result, "DSL_UNSUPPORTED_RULE_TYPE")) == 1
 
 
 # ── Schema Version ──────────────────────────────────────────────────
@@ -638,3 +646,44 @@ class TestBackwardCompat:
                       "invalid_rule_type.json", "missing_stoploss.json", "missing_version.json"):
             result = DSLValidator().validate(_load(name))
             assert result.valid is False, f"{name} should fail"
+
+    def test_v3_valid_with_fixed_pct_market_close_and_mtf_guards(self):
+        dsl = {
+            "schema_version": "3.0",
+            "strategy": {"id": "s1", "name": "v3", "symbol": "BTC/USDT", "timeframe": "1h"},
+            "entry_logic": {
+                "logic": "AND",
+                "rules": [{"type": "indicator_threshold", "indicator": "rsi", "params": {"period": 14}, "operator": "<", "value": 30}],
+            },
+            "exit_logic": {
+                "logic": "AND",
+                "rules": [{"type": "indicator_threshold", "indicator": "rsi", "params": {"period": 14}, "operator": ">", "value": 70}],
+            },
+            "stop_policy": {"mode": "fixed_pct", "fallback_stop_pct": 0.05},
+            "disconnect_protection": {"emergency_action": "market_close"},
+            "mtf_guards": [{
+                "guard_id": "g1", "name": "HTF", "fast_timeframe": "15m", "slow_timeframe": "4h",
+                "source_node": "n1", "target_node": "n2", "structure_type": "fvg",
+            }],
+        }
+        result = DSLValidator().validate(dsl)
+        assert result.valid is True
+
+    def test_v3_rejects_bad_symbol_or_timeframe(self):
+        dsl = {
+            "schema_version": "3.0",
+            "strategy": {"id": "s1", "name": "v3", "symbol": "BAD", "timeframe": "99h"},
+            "entry_logic": {
+                "logic": "AND",
+                "rules": [{"type": "indicator_threshold", "indicator": "rsi", "params": {"period": 14}, "operator": "<", "value": 30}],
+            },
+            "exit_logic": {
+                "logic": "AND",
+                "rules": [{"type": "indicator_threshold", "indicator": "rsi", "params": {"period": 14}, "operator": ">", "value": 70}],
+            },
+        }
+        result = DSLValidator().validate(dsl)
+        assert result.valid is False
+        codes = {e.code for e in result.errors}
+        assert "DSL_SYMBOL_NOT_ALLOWED" in codes
+        assert "DSL_TIMEFRAME_NOT_ALLOWED" in codes

@@ -24,8 +24,14 @@ import type {
   StructureMatrixResponse,
   ManipulationScore,
   ManipulationCaseSummary,
+  ManipulationCaseDetail,
+  ManipulationSimilarCase,
+  ManipulationTrainingStats,
   GrowthReport,
   StrategyCandidate,
+  ShadowStrategyDraft,
+  ShadowBacktestComparison,
+  StrategyUpgradeRequest,
   FailureClusteringResponse,
   AIResearchRun,
   AgentProfile,
@@ -41,6 +47,9 @@ import type {
   GlobalStatusResponse,
   LiveReadinessResponse,
   SignalSummary,
+  HotspotsFeedResponse,
+  PaperSignalPosition,
+  SignalSourceStatsResponse,
   TradingCommandResponse,
   StartLiveSmallResponse,
   DisableAutoResponse,
@@ -89,6 +98,60 @@ export function useSignals() {
     placeholderData: keepPreviousData,    queryKey: ["signals", "list"],
     queryFn: () => api.get<SignalSummary[]>("/api/v2/signals"),
      select: (d) => unwrapList<SignalSummary>(d),
+  });
+}
+
+export function useHotspotsFeed(symbol?: string, source?: string) {
+  return useQuery({
+    placeholderData: keepPreviousData,
+    queryKey: ["hotspots", "feed", symbol ?? "", source ?? ""],
+    queryFn: () => {
+      const sp = new URLSearchParams();
+      if (symbol) sp.set("symbol", symbol);
+      if (source && source !== "all") sp.set("source", source);
+      const q = sp.toString();
+      return api.get<HotspotsFeedResponse>(`/api/v2/hotspots/feed${q ? `?${q}` : ""}`);
+    },
+    refetchInterval: 60_000,
+  });
+}
+
+export function usePaperSignalPositions(status?: string, refresh = false) {
+  return useQuery({
+    placeholderData: keepPreviousData,
+    queryKey: ["signals", "paper-positions", status ?? "all", refresh],
+    queryFn: () => {
+      const sp = new URLSearchParams();
+      if (status) sp.set("status", status);
+      if (refresh) sp.set("refresh", "true");
+      const q = sp.toString();
+      return api.get<{ positions: PaperSignalPosition[]; total: number }>(
+        `/api/v2/signals/paper-positions${q ? `?${q}` : ""}`,
+      );
+    },
+  });
+}
+
+export function useClosePaperSignal() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (params: { signalId: string; exitPrice?: number; reason?: string }) =>
+      api.post<PaperSignalPosition>(`/api/v2/signals/${params.signalId}/close-paper`, {
+        exit_price: params.exitPrice,
+        reason: params.reason ?? "manual_close",
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["signals"] });
+      qc.invalidateQueries({ queryKey: ["manipulation"] });
+    },
+  });
+}
+
+export function useSignalSourceStats() {
+  return useQuery({
+    placeholderData: keepPreviousData,
+    queryKey: ["signals", "source-stats"],
+    queryFn: () => api.get<SignalSourceStatsResponse>("/api/v2/signals/source-stats"),
   });
 }
 
@@ -160,11 +223,91 @@ export function useManipulationScores() {
   });
 }
 
-export function useManipulationCases() {
+export function useManipulationCases(activeOnly = true) {
   return useQuery({
-    placeholderData: keepPreviousData,    queryKey: ["manipulation", "cases"],
-    queryFn: () => api.get<ManipulationCaseSummary[]>("/api/v2/manipulation/cases"),
-     select: (d) => unwrapList<ManipulationCaseSummary>(d),
+    placeholderData: keepPreviousData,
+    queryKey: ["manipulation", "cases", activeOnly],
+    queryFn: () =>
+      api.get<ManipulationCaseSummary[]>(`/api/v2/manipulation/cases?active_only=${activeOnly}`),
+    select: (d) => unwrapList<ManipulationCaseSummary>(d),
+  });
+}
+
+export function useManipulationCaseDetail(caseId: string | null) {
+  return useQuery({
+    queryKey: ["manipulation", "case", caseId],
+    queryFn: () => api.get<ManipulationCaseDetail>(`/api/v2/manipulation/cases/${caseId}`),
+    enabled: Boolean(caseId),
+  });
+}
+
+export function useManipulationSimilarCases(caseId: string | null) {
+  return useQuery({
+    queryKey: ["manipulation", "similar", caseId],
+    queryFn: () =>
+      api.get<{ similar: ManipulationSimilarCase[]; total: number }>(
+        `/api/v2/manipulation/cases/${caseId}/similar?top_n=5`,
+      ),
+    enabled: Boolean(caseId),
+  });
+}
+
+export function useScanManipulation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { symbol: string; timeframe: string }) =>
+      api.post<ManipulationScore>("/api/v2/manipulation/scan", body),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["manipulation"] });
+    },
+  });
+}
+
+export function useHistoricalScanManipulation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (params: { symbol: string; limit?: number }) =>
+      api.post<{ symbol: string; scanned_candles: number; events_detected: number; confirmed_cases: number }>(
+        `/api/v2/manipulation/historical-scan?symbol=${encodeURIComponent(params.symbol)}&market=crypto&limit=${params.limit ?? 500}`,
+      ),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["manipulation"] });
+    },
+  });
+}
+
+export function usePushManipulationSignal() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (params: { caseId: string; profile: "aggressive" | "conservative"; timeframe?: string; note?: string }) =>
+      api.post<{ signal_id: string; case_id: string; symbol: string; profile: string; action: string; direction: string; status: string }>(
+        `/api/v2/manipulation/cases/${params.caseId}/push-to-signal`,
+        { profile: params.profile, timeframe: params.timeframe ?? "1h", note: params.note },
+      ),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["signals"] });
+    },
+  });
+}
+
+export function useManipulationTrainingStats() {
+  return useQuery({
+    placeholderData: keepPreviousData,
+    queryKey: ["manipulation", "training-stats"],
+    queryFn: () => api.get<ManipulationTrainingStats>("/api/v2/manipulation/training/stats"),
+  });
+}
+
+export function useTrainManipulationModel() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () =>
+      api.post<{ trained: boolean; sample_count: number; model_version: string; model_type: string; min_samples: number }>(
+        "/api/v2/manipulation/training/train",
+      ),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["manipulation"] });
+    },
   });
 }
 
@@ -184,10 +327,104 @@ export function useStrategyCandidates() {
   });
 }
 
+export function useShadowStrategies() {
+  return useQuery({
+    placeholderData: keepPreviousData,
+    queryKey: ["growth", "shadow-strategies"],
+    queryFn: () => api.get<ShadowStrategyDraft[]>("/api/shadow-strategies"),
+    select: (d) => unwrapList<ShadowStrategyDraft>(d),
+  });
+}
+
+export function useValidateShadowStrategy() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) =>
+      api.post<{ valid: boolean; error_count: number }>(`/api/shadow-strategies/${id}/validate`),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["growth", "shadow-strategies"] });
+    },
+  });
+}
+
+export function useBacktestShadowStrategy() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) =>
+      api.post<{ backtest_command_id: string; command_status: string }>(
+        `/api/shadow-strategies/${id}/backtest`,
+      ),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["growth", "shadow-strategies"] });
+      qc.invalidateQueries({ queryKey: ["growth", "shadow-comparison"] });
+    },
+  });
+}
+
+export function useShadowComparison(id: string, enabled = true) {
+  return useQuery({
+    placeholderData: keepPreviousData,
+    queryKey: ["growth", "shadow-comparison", id],
+    queryFn: () => api.get<ShadowBacktestComparison>(`/api/shadow-strategies/${id}/comparison`),
+    enabled: Boolean(id) && enabled,
+  });
+}
+
+export function useRequestShadowUpgrade() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) =>
+      api.post<StrategyUpgradeRequest>(`/api/shadow-strategies/${id}/request-upgrade`),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["growth", "shadow-strategies"] });
+      qc.invalidateQueries({ queryKey: ["growth", "upgrade-requests"] });
+    },
+  });
+}
+
+export function useUpgradeRequests(strategyId: string | undefined) {
+  return useQuery({
+    placeholderData: keepPreviousData,
+    queryKey: ["growth", "upgrade-requests", strategyId],
+    queryFn: () =>
+      api.get<StrategyUpgradeRequest[]>(`/api/v2/strategies/${strategyId}/upgrade-requests`),
+    select: (d) => unwrapList<StrategyUpgradeRequest>(d),
+    enabled: Boolean(strategyId),
+  });
+}
+
+export function useApproveUpgradeRequest() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (params: { strategyId: string; requestId: string; approvedBy?: string }) =>
+      api.post<{ id: string; version_no: number }>(
+        `/api/v2/strategies/${params.strategyId}/upgrade-requests/${params.requestId}/approve`,
+        { approved_by: params.approvedBy ?? "workstation_owner" },
+      ),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["growth", "shadow-strategies"] });
+      qc.invalidateQueries({ queryKey: ["growth", "upgrade-requests"] });
+    },
+  });
+}
+
 export function useFailureClustering() {
   return useQuery({
     placeholderData: keepPreviousData,    queryKey: ["growth", "failure-summary"],
     queryFn: () => api.get<FailureClusteringResponse>("/api/growth/failure-summary"),
+  });
+}
+
+export function useGenerateShadowFromCluster() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (clusterId: string) =>
+      api.post<ShadowStrategyDraft>(
+        `/api/growth/failure-clusters/${clusterId}/generate-shadow-strategy`,
+      ),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["growth", "shadow-strategies"] });
+    },
   });
 }
 

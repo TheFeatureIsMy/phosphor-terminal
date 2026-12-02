@@ -9,10 +9,12 @@ from app.services.runtime_redis_store import RuntimeRedisStore
 
 logger = logging.getLogger(__name__)
 
-# Module-level manual block state, mirrored from system_settings on startup and
-# on every write so a restart cannot silently re-enable new entries.
+# Module-level manual block state (global + per-tenant), mirrored from
+# system_settings on startup and on every write so a restart cannot silently
+# re-enable new entries and tenants remain isolated.
 _manual_block_active: bool = False
 _manual_block_reason: str | None = None
+_tenant_manual_blocks: dict[int, tuple[bool, str | None]] = {}
 
 MANUAL_BLOCK_KEY = "risk.manual_block"
 MANUAL_BLOCK_CATEGORY = "risk"
@@ -38,35 +40,64 @@ class AccountRiskFirewall:
         self._states: dict[str, dict] = {}
 
     @classmethod
+    def key_for_tenant(cls, tenant_id: int | None = None) -> str:
+        if tenant_id is None:
+            return cls.MANUAL_BLOCK_KEY
+        return f"{cls.MANUAL_BLOCK_KEY}.tenant.{tenant_id}"
+
+    @classmethod
     def activate_manual_block(
         cls,
         reason: str = "manual",
         db=None,
         updated_by: str = "api",
+        tenant_id: int | None = None,
     ) -> list[dict]:
         """Activate a manual block lock and persist it when a session is given."""
         global _manual_block_active, _manual_block_reason
-        _manual_block_active = True
-        _manual_block_reason = reason
+        if tenant_id is None:
+            _manual_block_active = True
+            _manual_block_reason = reason
+        else:
+            _tenant_manual_blocks[tenant_id] = (True, reason)
         if db is not None:
-            cls._persist(db, active=True, reason=reason, updated_by=updated_by)
-        return cls.current_locks()
+            cls._persist(
+                db, active=True, reason=reason, updated_by=updated_by,
+                key=cls.key_for_tenant(tenant_id),
+            )
+        return cls.current_locks(tenant_id=tenant_id)
 
     @classmethod
-    def deactivate_manual_block(cls, db=None, updated_by: str = "api") -> list[dict]:
+    def deactivate_manual_block(
+        cls,
+        db=None,
+        updated_by: str = "api",
+        tenant_id: int | None = None,
+    ) -> list[dict]:
         """Deactivate the manual block lock and persist the cleared state."""
         global _manual_block_active, _manual_block_reason
-        _manual_block_active = False
-        _manual_block_reason = None
+        if tenant_id is None:
+            _manual_block_active = False
+            _manual_block_reason = None
+            _tenant_manual_blocks.clear()
+        else:
+            _tenant_manual_blocks.pop(tenant_id, None)
         if db is not None:
-            cls._persist(db, active=False, reason=None, updated_by=updated_by)
-        return cls.current_locks()
+            cls._persist(
+                db, active=False, reason=None, updated_by=updated_by,
+                key=cls.key_for_tenant(tenant_id),
+            )
+        return cls.current_locks(tenant_id=tenant_id)
 
     @classmethod
-    def current_locks(cls) -> list[dict]:
+    def current_locks(cls, tenant_id: int | None = None) -> list[dict]:
         locks: list[dict] = []
         if _manual_block_active:
             locks.append({"lock": "manual_block", "reason": _manual_block_reason or "manual"})
+        if tenant_id is not None:
+            t_active, t_reason = _tenant_manual_blocks.get(tenant_id, (False, None))
+            if t_active:
+                locks.append({"lock": "manual_block", "reason": t_reason or "manual", "tenant_id": tenant_id})
         return locks
 
     # Backward-compatible alias for existing callers/tests.
@@ -75,12 +106,15 @@ class AccountRiskFirewall:
         return cls.current_locks()
 
     @classmethod
-    def _persist(cls, db, *, active: bool, reason: str | None, updated_by: str) -> None:
+    def _persist(
+        cls, db, *, active: bool, reason: str | None, updated_by: str,
+        key: str = MANUAL_BLOCK_KEY,
+    ) -> None:
         from app.services.system_settings import SystemSettingsService
 
         SystemSettingsService().upsert(
             db,
-            MANUAL_BLOCK_KEY,
+            key,
             {"active": active, "reason": reason},
             MANUAL_BLOCK_CATEGORY,
             updated_by=updated_by,
@@ -91,6 +125,7 @@ class AccountRiskFirewall:
     def load_persisted_block(cls, db=None) -> list[dict]:
         """Sync in-memory state from system_settings (called at startup)."""
         from app.database import SessionLocal
+        from app.models.system_settings import SystemSetting
         from app.services.system_settings import SystemSettingsService
 
         global _manual_block_active, _manual_block_reason
@@ -101,6 +136,23 @@ class AccountRiskFirewall:
             value = (row.value or {}) if row is not None else {}
             _manual_block_active = bool(value.get("active"))
             _manual_block_reason = value.get("reason") if _manual_block_active else None
+
+            _tenant_manual_blocks.clear()
+            prefix = f"{MANUAL_BLOCK_KEY}.tenant."
+            tenant_rows = (
+                session.query(SystemSetting)
+                .filter(SystemSetting.key.like(f"{prefix}%"))
+                .all()
+            )
+            for trow in tenant_rows:
+                suffix = trow.key[len(prefix):]
+                try:
+                    tid = int(suffix)
+                except ValueError:
+                    continue
+                tval = trow.value or {}
+                if tval.get("active"):
+                    _tenant_manual_blocks[tid] = (True, tval.get("reason"))
         except Exception:
             logger.exception("failed to load persisted manual block; keeping memory state")
         finally:
@@ -125,10 +177,10 @@ class AccountRiskFirewall:
         if self._store:
             await self._store.write_account_risk_state(account_id, state, ttl=86400)
 
-    async def check(self, account_id: str) -> AccountRiskState:
+    async def check(self, account_id: str, tenant_id: int | None = None) -> AccountRiskState:
         state = await self._load_state(account_id)
 
-        if _manual_block_active:
+        if self.current_locks(tenant_id=tenant_id):
             return AccountRiskState(
                 allowed=False, decision="reject_order",
                 reason_code="manual_block_active",

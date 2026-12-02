@@ -66,6 +66,7 @@ services:
       FREQTRADE_URL: http://freqtrade:8080
       FREQTRADE_DB_PATH: /freqtrade/user_data/tradesv3.sqlite
       CORS_ORIGINS: '["http://localhost:5173","http://127.0.0.1:5173"]'
+      RUN_MIGRATIONS_ON_START: ${RUN_MIGRATIONS_ON_START:-true}
       LOG_LEVEL: INFO
       LOG_FORMAT: json
       # Remote deployments must provide real secrets; with APP_ENV=production

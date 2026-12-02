@@ -12,74 +12,20 @@ import { useLocation } from "react-router-dom";
 import { ALL_ROUTES } from "@/lib/nav";
 import DesignPreviews from "@/pages/Previews/DesignPreviews";
 
-const DashboardPage = lazy(() =>
-  import("@/features/dashboard").then((m) => ({ default: m.DashboardPage }))
+const CombatTerminalPage = lazy(() =>
+  import("@/features/workbenches").then((m) => ({ default: m.CombatTerminalPage }))
 );
-const SignalCenterPage = lazy(() =>
-  import("@/features/signal-center").then((m) => ({ default: m.SignalCenterPage }))
+const QuantFactoryPage = lazy(() =>
+  import("@/features/workbenches").then((m) => ({ default: m.QuantFactoryPage }))
 );
-const ExecutionCenterPage = lazy(() =>
-  import("@/features/execution").then((m) => ({ default: m.ExecutionCenterPage }))
+const TradeRiskPage = lazy(() =>
+  import("@/features/workbenches").then((m) => ({ default: m.TradeRiskPage }))
 );
-const OrdersPositionsPage = lazy(() =>
-  import("@/features/execution").then((m) => ({ default: m.OrdersPositionsPage }))
+const ResearchStatsPage = lazy(() =>
+  import("@/features/workbenches").then((m) => ({ default: m.ResearchStatsPage }))
 );
-const ReconciliationBusPage = lazy(() =>
-  import("@/features/execution").then((m) => ({ default: m.ReconciliationBusPage }))
-);
-const RiskCenterPage = lazy(() =>
-  import("@/features/risk").then((m) => ({ default: m.RiskCenterPage }))
-);
-const StopProtectionPage = lazy(() =>
-  import("@/features/risk").then((m) => ({ default: m.StopProtectionPage }))
-);
-const CircuitBreakersPage = lazy(() =>
-  import("@/features/risk").then((m) => ({ default: m.CircuitBreakersPage }))
-);
-const LiveReadinessPage = lazy(() =>
-  import("@/features/live-readiness").then((m) => ({ default: m.LiveReadinessPage }))
-);
-const MarketStructurePage = lazy(() =>
-  import("@/features/structure").then((m) => ({ default: m.MarketStructurePage }))
-);
-const StructureMatrixPage = lazy(() =>
-  import("@/features/structure").then((m) => ({ default: m.StructureMatrixPage }))
-);
-const ManipulationRadarPage = lazy(() =>
-  import("@/features/manipulation").then((m) => ({ default: m.ManipulationRadarPage }))
-);
-const GrowthReviewPage = lazy(() =>
-  import("@/features/growth").then((m) => ({ default: m.GrowthReviewPage }))
-);
-const FailureClusteringPage = lazy(() =>
-  import("@/features/growth").then((m) => ({ default: m.FailureClusteringPage }))
-);
-const StrategyOptimizationPage = lazy(() =>
-  import("@/features/growth").then((m) => ({ default: m.StrategyOptimizationPage }))
-);
-const AIResearchRoomPage = lazy(() =>
-  import("@/features/ai-studio").then((m) => ({ default: m.AIResearchRoomPage }))
-);
-const AgentPlatformPage = lazy(() =>
-  import("@/features/agent-platform").then((m) => ({ default: m.AgentPlatformPage }))
-);
-const MarketSentimentPage = lazy(() =>
-  import("@/features/sentiment").then((m) => ({ default: m.MarketSentimentPage }))
-);
-const BacktestSimulationPage = lazy(() =>
-  import("@/features/backtest").then((m) => ({ default: m.BacktestSimulationPage }))
-);
-const ServiceManagementPage = lazy(() =>
-  import("@/features/system").then((m) => ({ default: m.ServiceManagementPage }))
-);
-const SystemSettingsPage = lazy(() =>
-  import("@/features/settings").then((m) => ({ default: m.SystemSettingsPage }))
-);
-const ConnectionsPage = lazy(() =>
-  import("@/features/settings").then((m) => ({ default: m.ConnectionsPage }))
-);
-const StrategyWorkspacePage = lazy(() =>
-  import("@/features/strategy-workspace").then((m) => ({ default: m.StrategyWorkspacePage }))
+const SettingsHubPage = lazy(() =>
+  import("@/features/workbenches").then((m) => ({ default: m.SettingsHubPage }))
 );
 
 function PageLoader() {
@@ -90,28 +36,36 @@ function PageLoader() {
   );
 }
 
+const LEGACY_REDIRECTS: Array<[string, string]> = [
+  ["/data-sources", "/settings?tab=connections"],
+  ["/connections", "/settings?tab=connections"],
+  ["/services", "/settings?tab=services"],
+  ["/live-readiness", "/factory?tab=readiness"],
+  ["/strategy", "/factory?tab=compose"],
+  ["/backtest", "/factory?tab=backtest"],
+  ["/growth", "/factory?tab=evolve"],
+  ["/failure-clustering", "/factory?tab=evolve"],
+  ["/optimization", "/factory?tab=evolve"],
+  ["/market-structure", "/?tab=structure"],
+  ["/structure-matrix", "/?tab=structure"],
+  ["/manipulation", "/?tab=radar"],
+  ["/execution", "/trade?tab=execution"],
+  ["/orders", "/trade?tab=execution"],
+  ["/reconciliation", "/trade?tab=reconcile"],
+  ["/risk", "/trade?tab=risk"],
+  ["/stop-protection", "/trade?tab=risk"],
+  ["/circuit-breakers", "/trade?tab=risk"],
+  ["/signals", "/research?tab=signals"],
+  ["/ai-research", "/research?tab=ai"],
+  ["/agent-platform", "/research?tab=ai"],
+  ["/sentiment", "/research?tab=sentiment"],
+];
+
 const EXTRA_ROUTES: Record<string, ComponentType> = {
-  executionCenter: ExecutionCenterPage,
-  ordersPositions: OrdersPositionsPage,
-  reconciliationBus: ReconciliationBusPage,
-  riskCenter: RiskCenterPage,
-  stopProtection: StopProtectionPage,
-  circuitBreakers: CircuitBreakersPage,
-  liveReadiness: LiveReadinessPage,
-  marketStructure: MarketStructurePage,
-  structureMatrix: StructureMatrixPage,
-  manipulationRadar: ManipulationRadarPage,
-  growthReview: GrowthReviewPage,
-  failureClustering: FailureClusteringPage,
-  strategyOptimization: StrategyOptimizationPage,
-  aiResearchRoom: AIResearchRoomPage,
-  agentPlatform: AgentPlatformPage,
-  marketSentiment: MarketSentimentPage,
-  backtestSimulation: BacktestSimulationPage,
-  serviceManagement: ServiceManagementPage,
-  connections: ConnectionsPage,
-  systemSettings: SystemSettingsPage,
-  strategyWorkspace: StrategyWorkspacePage,
+  quantFactory: QuantFactoryPage,
+  tradeRisk: TradeRiskPage,
+  researchStats: ResearchStatsPage,
+  settingsHub: SettingsHubPage,
 };
 
 /** 全量阶段前的占位页 */
@@ -171,12 +125,8 @@ function Shell() {
             <ErrorBoundary resetKey={pathname}>
             <Suspense fallback={<PageLoader />}>
             <Routes>
-              <Route path="/data-sources" element={<Navigate to="/connections" replace />} />
-              <Route path="/" element={<DashboardPage />} />
-              <Route path="/signals" element={<SignalCenterPage />} />
-              {ALL_ROUTES.filter(
-                (r) => r.id !== "dashboard" && r.id !== "signalCenter"
-              ).map((r) => {
+              <Route path="/" element={<CombatTerminalPage />} />
+              {ALL_ROUTES.filter((r) => r.id !== "dashboard").map((r) => {
                 const Impl = EXTRA_ROUTES[r.id];
                 return (
                   <Route
@@ -186,6 +136,9 @@ function Shell() {
                   />
                 );
               })}
+              {LEGACY_REDIRECTS.map(([from, to]) => (
+                <Route key={from} path={from} element={<Navigate to={to} replace />} />
+              ))}
             </Routes>
             </Suspense>
             </ErrorBoundary>

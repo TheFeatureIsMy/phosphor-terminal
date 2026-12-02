@@ -5,6 +5,7 @@ from app.schemas.common import AvailableAction
 
 
 class FailureClusterResponse(BaseModel):
+    cluster_id: str | None = None
     cluster_name: str
     label: str = ""
     trade_count: int = 0

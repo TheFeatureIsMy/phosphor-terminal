@@ -113,6 +113,7 @@ class LiveReadinessService:
         selected_capital_pool_id: str = "",
         selected_exchange: str = "binance",
         db: "Session | None" = None,
+        tenant_id: int | None = None,
     ) -> ReadinessResult:
         if self._store:
             try:
@@ -176,7 +177,7 @@ class LiveReadinessService:
             score -= 10
 
         # 5. exchange
-        c = self._check_exchange(selected_exchange)
+        c = self._check_exchange(selected_exchange, db=db, tenant_id=tenant_id)
         checks.append(c)
         if c.status == "failed":
             # Distinguish "not picked" (needs_config) from "actually unreachable" (not_live)
@@ -190,7 +191,7 @@ class LiveReadinessService:
             score -= 5
 
         # 6. data source
-        c = self._check_data_source()
+        c = self._check_data_source(db=db, tenant_id=tenant_id)
         checks.append(c)
         if c.status == "failed":
             blockers.append({"code": "data_source_unavailable", "message": "数据源不可用"})
@@ -232,7 +233,7 @@ class LiveReadinessService:
             score -= 3
 
         # 10. notification
-        c = self._check_notification()
+        c = self._check_notification(db=db, tenant_id=tenant_id)
         checks.append(c)
         if c.status == "failed":
             warns.append({"code": "notification_unset", "message": "通知未配置，建议设置 Telegram"})
@@ -249,7 +250,7 @@ class LiveReadinessService:
         redis_check = await self._check_redis()
         freqtrade_check = await self._check_freqtrade()
         db_check = self._check_database()
-        risk_check = await self._check_risk_state(account_id)
+        risk_check = await self._check_risk_state(account_id, tenant_id=tenant_id)
 
         # Map infra to existing infra failures
         if redis_check.status == "failed":
@@ -976,26 +977,37 @@ class LiveReadinessService:
             )
 
     @staticmethod
-    def _provider_rows(category: str) -> list:
+    def _provider_rows(
+        category: str,
+        db: "Session | None" = None,
+        tenant_id: int | None = None,
+    ) -> list:
         """Read enabled provider_configs rows for a category (real health rows)."""
         from sqlalchemy import select
 
         from app.database import SessionLocal
         from app.models.provider_config import ProviderConfig
 
-        db = SessionLocal()
+        own_session = db is None
+        session = db or SessionLocal()
         try:
-            return list(db.scalars(
-                select(ProviderConfig).where(
-                    ProviderConfig.category == category,
-                    ProviderConfig.enabled.is_(True),
-                )
-            ).all())
+            stmt = select(ProviderConfig).where(
+                ProviderConfig.category == category,
+                ProviderConfig.enabled.is_(True),
+            )
+            if tenant_id is not None:
+                stmt = stmt.where(ProviderConfig.tenant_id == tenant_id)
+            return list(session.scalars(stmt).all())
         finally:
-            db.close()
+            if own_session:
+                session.close()
 
     @staticmethod
-    def _check_exchange(exchange: str) -> CheckResult:
+    def _check_exchange(
+        exchange: str,
+        db: "Session | None" = None,
+        tenant_id: int | None = None,
+    ) -> CheckResult:
         if not exchange:
             return CheckResult(
                 key="exchange", label="交易所连接", status="failed",
@@ -1003,7 +1015,7 @@ class LiveReadinessService:
             )
         # Real probe: derive from persisted cex provider health rows.
         try:
-            rows = LiveReadinessService._provider_rows("cex")
+            rows = LiveReadinessService._provider_rows("cex", db=db, tenant_id=tenant_id)
         except Exception:
             rows = []
         if not rows:
@@ -1025,10 +1037,14 @@ class LiveReadinessService:
             detail="CEX provider 均不可用（error/inactive）",
         )
 
-    def _check_data_source(self) -> CheckResult:
+    def _check_data_source(
+        self,
+        db: "Session | None" = None,
+        tenant_id: int | None = None,
+    ) -> CheckResult:
         """Real probe: market_data provider health from provider_configs."""
         try:
-            rows = self._provider_rows("market_data")
+            rows = self._provider_rows("market_data", db=db, tenant_id=tenant_id)
         except Exception:
             return CheckResult(
                 key="data_source", label="数据源健康", status="warning",
@@ -1053,10 +1069,24 @@ class LiveReadinessService:
         )
 
     @staticmethod
-    def _check_notification() -> CheckResult:
+    def _check_notification(
+        db: "Session | None" = None,
+        tenant_id: int | None = None,
+    ) -> CheckResult:
+        try:
+            rows = LiveReadinessService._provider_rows("notification", db=db, tenant_id=tenant_id)
+        except Exception:
+            rows = []
+        if not rows:
+            return CheckResult(
+                key="notification", label="通知可用", status="healthy",
+                value="unconfigured (optional)", threshold="optional", group="system",
+            )
+        active = sum(1 for r in rows if r.status == "active")
         return CheckResult(
             key="notification", label="通知可用", status="healthy",
-            value="已配置", threshold="optional", group="system",
+            value=f"configured ({active}/{len(rows)} active)",
+            threshold="optional", group="system",
         )
 
     @staticmethod
@@ -1102,10 +1132,10 @@ class LiveReadinessService:
         except Exception:
             return CheckResult(key="postgres", label="PostgreSQL", status="failed", value="error", threshold="connected")
 
-    async def _check_risk_state(self, account_id: str) -> CheckResult:
+    async def _check_risk_state(self, account_id: str, tenant_id: int | None = None) -> CheckResult:
         from app.services.account_risk_firewall import AccountRiskFirewall
 
-        if AccountRiskFirewall.current_locks():
+        if AccountRiskFirewall.current_locks(tenant_id=tenant_id):
             return CheckResult(
                 key="risk", label="风控状态", status="failed",
                 value="manual block active", threshold="not locked",

@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from app.services.providers.base import (
     HealthCheckResult, ProviderCategory, ProviderStatus, RateLimitInfo,
 )
+from app.services.providers.http_client import base_asset, fetch_json
 
 
 class CryptoCompareSocialConfig(BaseModel):
@@ -55,3 +56,22 @@ class CryptoCompareSocialProvider:
 
     def mask_config(self, config: dict) -> dict:
         return dict(config)
+
+    async def fetch_symbol_sentiment_feed(
+        self, credentials: dict, config: dict, symbol: str,
+    ) -> dict | None:
+        """Fetch CryptoCompare hourly social stats for base symbol."""
+        cfg = self.config_schema.model_validate(config or {})
+        asset = base_asset(symbol)
+        params: dict = {"symbol": asset, "aggregate": "1h", "limit": 24}
+        api_key = (credentials or {}).get("api_key")
+        if api_key:
+            params["api_key"] = api_key
+        url = f"{cfg.base_url.rstrip('/')}/data/v2/social/stats/latest"
+        status, data = await fetch_json(url, params=params, timeout_s=cfg.timeout_s)
+        if status != 200 or not isinstance(data, dict):
+            return None
+        rows = (data.get("Data") or {}).get("Data") if isinstance(data.get("Data"), dict) else data.get("Data")
+        if not isinstance(rows, list):
+            return None
+        return {"provider": self.provider_name, "hourly_stats": rows}

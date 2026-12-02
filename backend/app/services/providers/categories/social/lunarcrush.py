@@ -55,3 +55,35 @@ class LunarCrushProvider:
 
     def mask_config(self, config: dict) -> dict:
         return dict(config)
+
+    async def fetch_symbol_sentiment_feed(
+        self, credentials: dict, config: dict, symbol: str,
+    ) -> dict | None:
+        """Fetch coin social buzz metrics from LunarCrush /4.0/coins/list."""
+        from app.services.providers.http_client import base_asset, fetch_json
+
+        cfg = self.config_schema.model_validate(config or {})
+        asset = base_asset(symbol)
+        headers = {}
+        token = str((credentials or {}).get("api_key") or "").strip()
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+        url = f"{cfg.base_url.rstrip('/')}/4.0/coins/list"
+        status, data = await fetch_json(url, headers=headers or None, timeout_s=cfg.timeout_s)
+        if status != 200 or not isinstance(data, dict):
+            return None
+        rows = data.get("data") or []
+        matched = [r for r in rows if isinstance(r, dict) and str(r.get("symbol") or "").upper() == asset]
+        if not matched:
+            return None
+        c = matched[0]
+        social_vol = int(c.get("social_volume_24h") or c.get("interactions_24h") or 0)
+        galaxy = float(c.get("galaxy_score") or 50.0)
+        sent = float(c.get("sentiment") or 50.0)
+        text = f"{asset} LunarCrush galaxy={galaxy:.1f} sentiment={sent:.1f}% interactions={social_vol}"
+        return {
+            "provider": self.provider_name,
+            "post_count": max(1, social_vol),
+            "texts": [text],
+            "items": [{"source": "lunarcrush", "author": "LunarCrush", "title": text, "url": "", "published_at": ""}],
+        }

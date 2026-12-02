@@ -16,7 +16,7 @@ from app.schemas.auth import (
 )
 from app.services.auth import (
     authenticate_user, create_access_token, create_refresh_token,
-    decode_token, get_password_hash, get_user_by_id,
+    create_ws_ticket, decode_token, get_password_hash, get_user_by_id,
 )
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -225,6 +225,22 @@ def logout(
             session.revoked_at = datetime.now(timezone.utc)
             db.commit()
     return {"status": "logged_out"}
+
+
+@router.post("/ws-ticket")
+def issue_ws_ticket(
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Issue a short-lived single-purpose ticket for WebSocket handshakes."""
+    claims = _claims(db, current_user)
+    header = request.headers.get("authorization", "")
+    if header.lower().startswith("bearer "):
+        payload = decode_token(header[7:].strip())
+        if payload and payload.get("sid"):
+            claims["sid"] = payload["sid"]
+    return {"ticket": create_ws_ticket(claims, expires_seconds=60), "expires_in": 60}
 
 
 @router.get("/tenant", response_model=TenantResponse)

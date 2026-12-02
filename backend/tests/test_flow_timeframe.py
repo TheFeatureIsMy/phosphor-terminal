@@ -4,7 +4,7 @@ import zipfile
 
 from app.services.backtest_runner import FreqtradeBacktestRunner
 from app.services.dryrun_manager import DryRunProcessManager
-from app.services.freqtrade_launch import rule_timeframe
+from app.services.freqtrade_launch import build_protections, rule_timeframe
 
 
 PACKAGE = {
@@ -59,3 +59,14 @@ def test_zip_result_exposes_closed_trades_win_rate_and_absolute_profit(tmp_path)
     assert parsed.metrics.total_trades == 56
     assert parsed.metrics.win_rate == 40 / 56
     assert parsed.metrics.absolute_profit == 3.95714062
+
+
+def test_build_protections_translates_cooldown():
+    dsl = {
+        "schema_version": "3.0",
+        "strategy": {"timeframe": "15m"},
+        "filters": [{"type": "cooldown_filter", "candles": 6}],
+        "risk": {"cooldown": 3},
+    }
+    assert rule_timeframe(dsl) == "15m"
+    assert build_protections(dsl) == [{"method": "CooldownPeriod", "stop_duration_candles": 6}]

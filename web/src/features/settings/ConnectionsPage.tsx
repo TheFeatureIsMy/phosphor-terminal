@@ -97,6 +97,12 @@ export default function ConnectionsPage() {
         />
       </div>
 
+      {group === "dex" && (
+        <p className="mt-4 rounded border border-warn/40 bg-warn/10 px-3 py-2 font-mono text-[12px] text-warn">
+          实验占位：当前工作站优先专注 Crypto CEX (Spot + Perp) 实盘与操纵监测，DEX 协议适配器尚未接通实盘签名下单。
+        </p>
+      )}
+
       {isError && (
         <p className="mt-4 font-mono text-[12px] text-text-2">
           已保存的连接没读到。目录仍可查看，保存需要后端在跑。

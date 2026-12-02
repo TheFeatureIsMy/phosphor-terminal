@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from app.config import settings
-from app.services.freqtrade_launch import rule_timeframe
+from app.services.freqtrade_launch import build_protections, rule_timeframe
 
 logger = logging.getLogger(__name__)
 
@@ -91,6 +91,7 @@ class FreqtradeBacktestRunner:
             fee=fee,
             run_id=run_id,
             slippage_bps=slippage_bps,
+            protections=build_protections(dsl),
         )
         export_filename = f"backtest-result-{run_id}" if run_id else "backtest-result"
 
@@ -127,6 +128,7 @@ class FreqtradeBacktestRunner:
         fee: float | None,
         run_id: str,
         slippage_bps: float | None = None,
+        protections: list[dict[str, Any]] | None = None,
     ) -> Path:
         if self._base_config.exists():
             base = json.loads(self._base_config.read_text(encoding="utf-8"))
@@ -146,6 +148,8 @@ class FreqtradeBacktestRunner:
                 "pair_whitelist": symbols,
             },
         }
+        if protections:
+            config["protections"] = protections
 
         if fee is not None or slippage_bps is not None:
             effective_fee = fee if fee is not None else 0.0005

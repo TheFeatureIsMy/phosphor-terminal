@@ -1,9 +1,14 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
+from app.security.deps import require_platform_admin
 from app.services.freqtrade_db import freqtrade_db
 from app.schemas.api import DashboardKPIsResponse, EquityPointResponse
 
-router = APIRouter(prefix="/api/dashboard", tags=["dashboard"])
+router = APIRouter(
+    prefix="/api/dashboard",
+    tags=["dashboard"],
+    dependencies=[Depends(require_platform_admin)],
+)
 
 
 @router.get("/kpis", response_model=DashboardKPIsResponse)

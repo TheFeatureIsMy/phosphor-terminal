@@ -123,11 +123,13 @@ class PulseDeskUniversalStrategy(IStrategy):
 
     def _validate_rules_minimal(self, rules: dict) -> dict:
         sv = rules.get("schema_version")
-        if sv != "2.5":
+        if sv not in ("2.5", "3.0"):
             return {"valid": False, "reason": f"unsupported schema_version: {sv}"}
-        if "entry" not in rules or "exit" not in rules:
+        has_entry = "entry" in rules or "entry_logic" in rules
+        has_exit = "exit" in rules or "exit_logic" in rules
+        if not has_entry or not has_exit:
             return {"valid": False, "reason": "missing entry or exit group"}
-        if "risk" not in rules:
+        if "risk" not in rules and "stop_policy" not in rules:
             return {"valid": False, "reason": "missing risk config"}
         return {"valid": True, "reason": ""}
 
@@ -135,6 +137,10 @@ class PulseDeskUniversalStrategy(IStrategy):
         risk = rules.get("risk", {})
         if "stoploss" in risk:
             self.stoploss = float(risk["stoploss"])
+        elif isinstance(rules.get("stop_policy"), dict):
+            fallback = rules["stop_policy"].get("fallback_stop_pct")
+            if fallback is not None:
+                self.stoploss = -abs(float(fallback))
         if risk.get("trailing_stop") is True:
             self.trailing_stop = True
             if risk.get("trailing_stop_positive") is not None:
@@ -143,7 +149,7 @@ class PulseDeskUniversalStrategy(IStrategy):
                 self.trailing_stop_positive_offset = float(risk["trailing_stop_positive_offset"])
         else:
             self.trailing_stop = False
-        tf = rules.get("timeframe")
+        tf = rules.get("timeframe") or (rules.get("strategy") or {}).get("timeframe")
         if tf:
             self.timeframe = tf
 
@@ -169,6 +175,8 @@ class PulseDeskUniversalStrategy(IStrategy):
         self._try_reload_rules()
 
     def _init_snapshot_mode(self):
+        if os.environ.get("PULSEDESK_EXECUTION_MODE", "").lower() != "snapshot":
+            return
         try:
             from redis_snapshot_client import RedisSnapshotClient
             self._snapshot_client = RedisSnapshotClient()
@@ -221,7 +229,7 @@ class PulseDeskUniversalStrategy(IStrategy):
             )
             cache = self._indicator_cache
 
-            entry_group = self._rules_cache.get("entry", {})
+            entry_group = self._rules_cache.get("entry") or self._rules_cache.get("entry_logic") or {}
             filters = self._rules_cache.get("filters", [])
 
             entry_signal = evaluate_group(dataframe, entry_group, cache)
@@ -247,7 +255,7 @@ class PulseDeskUniversalStrategy(IStrategy):
             from app.services.dsl_interpreter import evaluate_group
             cache = self._indicator_cache
 
-            exit_group = self._rules_cache.get("exit", {})
+            exit_group = self._rules_cache.get("exit") or self._rules_cache.get("exit_logic") or {}
             exit_signal = evaluate_group(dataframe, exit_group, cache)
             dataframe.loc[exit_signal, "exit_long"] = 1
 

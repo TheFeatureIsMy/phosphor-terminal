@@ -30,6 +30,7 @@ class CommandBusService:
         priority: int = 100, max_retries: int = 3, timeout_sec: int = 300,
         correlation_id: uuid.UUID | None = None,
         causation_id: uuid.UUID | None = None,
+        tenant_id: int | None = None,
     ) -> tuple[CommandBusCommand, bool]:
         existing = self._get_by_key(idempotency_key)
         if existing:
@@ -45,7 +46,8 @@ class CommandBusService:
                 return existing, False
             return existing, False
 
-        tenant_id = payload.get("tenant_id")
+        if tenant_id is None:
+            tenant_id = payload.get("tenant_id")
         if tenant_id is None:
             from app.security.tenant_context import get_current_tenant
             tenant_id = get_current_tenant()

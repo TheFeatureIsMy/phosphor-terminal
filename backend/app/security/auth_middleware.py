@@ -1,17 +1,16 @@
 """Authentication middleware for the AlphaLoop API.
 
 Every HTTP route requires a valid access token unless it is explicitly
-allowlisted. WebSocket routes are not covered yet (tracked as P0 debt); they
-should be migrated to a query-token handshake before remote deployment.
+allowlisted. WebSocket routes validate short-lived tickets or Bearer headers via
+``app.security.ws_auth.authenticate_websocket``.
 """
 from __future__ import annotations
-
-from datetime import datetime, timezone
 
 from starlette.responses import JSONResponse
 
 from app.config import settings
 from app.security.tenant_context import reset_current_tenant, set_current_tenant
+from app.security.ws_auth import is_device_session_active
 from app.services.auth import decode_token
 
 # Paths that must stay reachable without a token:
@@ -27,8 +26,10 @@ PUBLIC_PATHS = {
     "/redoc",
     "/openapi.json",
     "/favicon.ico",
+    "/api/v1/billing/plans",
+    "/api/v1/billing/webhook",
 }
-PUBLIC_PREFIXES = ("/auth/", "/api/v1/billing/")
+PUBLIC_PREFIXES = ("/auth/",)
 
 _UNAUTHORIZED_BODY = {
     "detail": "Not authenticated",
@@ -77,30 +78,14 @@ class AuthMiddleware:
             await response(scope, receive, send)
             return
 
-        sid = payload.get("sid")
-        if sid:
-            from app.database import SessionLocal
-            from app.models.tenant import DeviceSession
-
-            session_db = SessionLocal()
-            try:
-                session = session_db.get(DeviceSession, sid)
-                now_naive = datetime.now(timezone.utc).replace(tzinfo=None)
-                revoked = (
-                    session is None
-                    or session.revoked_at is not None
-                    or (session.expires_at is not None and session.expires_at < now_naive)
-                )
-            finally:
-                session_db.close()
-            if revoked:
-                response = JSONResponse(
-                    {"detail": "Session revoked"},
-                    status_code=401,
-                    headers={"WWW-Authenticate": "Bearer"},
-                )
-                await response(scope, receive, send)
-                return
+        if not is_device_session_active(payload.get("sid")):
+            response = JSONResponse(
+                {"detail": "Session revoked"},
+                status_code=401,
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+            await response(scope, receive, send)
+            return
 
         state = scope.setdefault("state", {})
         state["user_id"] = payload["sub"]

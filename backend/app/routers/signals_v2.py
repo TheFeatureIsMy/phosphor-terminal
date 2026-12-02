@@ -1,10 +1,13 @@
-"""Signal Center v2 API — create, list, detail, lifecycle, conflict, aggregate."""
+"""Signal Center v2 API — create, list, detail, lifecycle, conflict, aggregate, & Paper positions."""
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.security.deps import get_current_tenant_id
+from app.services.paper_signal_service import PaperSignalService
 from app.services.signal_service import SignalService
 from app.schemas.signal_v2 import (
     SignalCreate, SignalSummary, SignalView, SignalTransitionRequest,
@@ -13,6 +16,51 @@ from app.schemas.signal_v2 import (
 )
 
 router = APIRouter(prefix="/api/v2/signals", tags=["signals-v2"])
+
+
+def _tenant_int(raw: str | None) -> int | None:
+    try:
+        return int(raw) if raw is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
+class ObservePaperRequest(BaseModel):
+    entry_price: float | None = None
+    size_usdt: float = 1000.0
+
+
+class ClosePaperRequest(BaseModel):
+    exit_price: float | None = None
+    reason: str = "manual_close"
+
+
+@router.get("/paper-positions")
+def list_paper_positions(
+    status: str | None = Query(None, description="open | closed"),
+    refresh: bool = Query(False, description="Mark-to-market open positions using live prices"),
+    limit: int = Query(100, ge=1, le=200),
+    db: Session = Depends(get_db),
+    tenant_raw: str | None = Depends(get_current_tenant_id),
+):
+    svc = PaperSignalService(db)
+    positions = svc.list_positions(
+        tenant_id=_tenant_int(tenant_raw),
+        status=status,
+        refresh_prices=refresh,
+        limit=limit,
+    )
+    if refresh:
+        db.commit()
+    return {"positions": positions, "total": len(positions)}
+
+
+@router.get("/source-stats")
+def get_signal_source_stats(
+    db: Session = Depends(get_db),
+    tenant_raw: str | None = Depends(get_current_tenant_id),
+):
+    return PaperSignalService(db).source_stats(tenant_id=_tenant_int(tenant_raw))
 
 
 @router.post("", status_code=201, response_model=SignalSummary)
@@ -86,13 +134,43 @@ def publish_to_strategy(signal_id: uuid.UUID, db: Session = Depends(get_db)):
 
 
 @router.post("/{signal_id}/observe-paper", response_model=SignalSummary)
-def observe_paper(signal_id: uuid.UUID, db: Session = Depends(get_db)):
+def observe_paper(
+    signal_id: uuid.UUID,
+    body: ObservePaperRequest | None = None,
+    db: Session = Depends(get_db),
+    tenant_raw: str | None = Depends(get_current_tenant_id),
+):
     svc = SignalService(db)
     try:
-        signal = svc.observe_paper(signal_id)
+        signal = svc.observe_paper(
+            signal_id,
+            tenant_id=_tenant_int(tenant_raw),
+            entry_price=body.entry_price if body else None,
+            size_usdt=body.size_usdt if body else 1000.0,
+        )
     except ValueError as e:
         raise HTTPException(status_code=409, detail=str(e))
     db.commit()
+    return signal
+
+
+@router.post("/{signal_id}/close-paper")
+def close_paper_position(
+    signal_id: uuid.UUID,
+    body: ClosePaperRequest | None = None,
+    db: Session = Depends(get_db),
+):
+    svc = PaperSignalService(db)
+    try:
+        pos = svc.close_position(
+            signal_id,
+            exit_price=body.exit_price if body else None,
+            reason=body.reason if body else "manual_close",
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    db.commit()
+    return PaperSignalService.to_dict(pos)
     return signal
 
 

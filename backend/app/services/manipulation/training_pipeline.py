@@ -97,11 +97,13 @@ class TrainingDataset:
 
 
 class ManipulationTrainingPipeline:
-    """Extracts training samples from confirmed cases and manages the training lifecycle."""
+    """Extracts training samples from confirmed cases and persists them when DB is supplied."""
 
     RETRAIN_THRESHOLD = 50  # retrain after this many new cases
 
-    def __init__(self):
+    def __init__(self, db=None, tenant_id: int | None = None):
+        self._db = db
+        self._tenant_id = tenant_id
         self.dataset = TrainingDataset()
         self._cases_since_last_train = 0
 
@@ -142,12 +144,35 @@ class ManipulationTrainingPipeline:
 
         return samples
 
+    def persist_samples(self, samples: list[TrainingSample]) -> int:
+        """Persist extracted training samples into PostgreSQL/SQLite if session is present."""
+        if not samples:
+            return 0
+        self.dataset.add_samples(samples)
+        if self._db is not None:
+            from app.domain.manipulation import ManipulationTrainingSampleRecord
+            for s in samples:
+                self._db.add(ManipulationTrainingSampleRecord(
+                    tenant_id=self._tenant_id,
+                    case_id=str(s.case_id),
+                    symbol=s.symbol,
+                    market=s.market,
+                    manipulation_type=s.manipulation_type,
+                    lifecycle_stage=s.lifecycle_stage,
+                    next_stage=s.next_stage,
+                    feature_vector=s.feature_vector,
+                    available_layers=s.available_layers,
+                    outcome=s.outcome,
+                ))
+            self._db.flush()
+        return len(samples)
+
     async def on_case_completed(self, case: dict):
         """Called when a manipulation case completes its full lifecycle.
         Extracts samples and checks if retraining is needed."""
         samples = self.extract_samples_from_case(case)
         if samples:
-            self.dataset.add_samples(samples)
+            self.persist_samples(samples)
             self._cases_since_last_train += 1
             logger.info("Case %s: extracted %d training samples (total=%d)",
                         case.get("id", "?"), len(samples), self.dataset.size)
@@ -156,19 +181,84 @@ class ManipulationTrainingPipeline:
                 await self._trigger_retrain()
 
     async def _trigger_retrain(self):
-        """Trigger model retraining with current dataset.
-        v1: Just log stats. v2: Actually train XGBoost. v3: Transformer."""
-        stats = self.dataset.stats()
-        logger.info("Retrain triggered: %d samples, %d types, %d stages",
-                     stats["total_samples"], len(stats["by_type"]), len(stats["by_stage"]))
+        """Train MLStagePredictor with accumulated samples."""
+        result = self.train_ml_predictor()
+        logger.info("Retrain completed: %s", result)
         self._cases_since_last_train = 0
-        # Future: train model here
-        # model = train_xgboost(self.dataset.get_feature_matrix())
-        # evaluate and swap if better
+
+    def load_all_training_rows(self) -> tuple[list[dict[str, float]], list[str], list[str]]:
+        """Collect (features, types, next_stages_or_stage) from DB + in-memory dataset."""
+        features: list[dict[str, float]] = []
+        types: list[str] = []
+        stages: list[str] = []
+        if self._db is not None:
+            from app.domain.manipulation import ManipulationTrainingSampleRecord
+            q = self._db.query(ManipulationTrainingSampleRecord)
+            if self._tenant_id is not None:
+                q = q.filter(
+                    (ManipulationTrainingSampleRecord.tenant_id == self._tenant_id)
+                    | (ManipulationTrainingSampleRecord.tenant_id.is_(None))
+                )
+            for r in q.all():
+                if r.feature_vector:
+                    features.append(dict(r.feature_vector))
+                    types.append(r.manipulation_type)
+                    stages.append(r.next_stage or r.lifecycle_stage)
+        for s in self.dataset._samples:
+            if s.feature_vector:
+                features.append(dict(s.feature_vector))
+                types.append(s.manipulation_type)
+                stages.append(s.next_stage or s.lifecycle_stage)
+        return features, types, stages
+
+    def train_ml_predictor(self, predictor=None) -> dict:
+        """Fit shared MLStagePredictor from accumulated persisted + memory samples."""
+        from app.services.manipulation.model_interface import get_active_ml_predictor
+
+        target = predictor or get_active_ml_predictor()
+        features, types, stages = self.load_all_training_rows()
+        trained = target.fit(features, types, stages)
+        if trained:
+            self._cases_since_last_train = 0
+        return {
+            "trained": trained,
+            "sample_count": len(features),
+            **target.status_dict(),
+        }
 
     def get_stats(self) -> dict:
+        from app.services.manipulation.model_interface import get_active_ml_predictor
+
+        ml_status = get_active_ml_predictor().status_dict()
+        if self._db is not None:
+            from app.domain.manipulation import ManipulationTrainingSampleRecord
+            q = self._db.query(ManipulationTrainingSampleRecord)
+            if self._tenant_id is not None:
+                q = q.filter(
+                    (ManipulationTrainingSampleRecord.tenant_id == self._tenant_id)
+                    | (ManipulationTrainingSampleRecord.tenant_id.is_(None))
+                )
+            rows = q.all()
+            by_type: dict[str, int] = {}
+            by_stage: dict[str, int] = {}
+            symbols: set[str] = set()
+            for r in rows:
+                by_type[r.manipulation_type] = by_type.get(r.manipulation_type, 0) + 1
+                by_stage[r.lifecycle_stage] = by_stage.get(r.lifecycle_stage, 0) + 1
+                symbols.add(r.symbol)
+            return {
+                "total_samples": len(rows),
+                "version": max(1, len(rows)) if rows else 0,
+                "by_type": by_type,
+                "by_stage": by_stage,
+                "symbols": sorted(symbols),
+                "cases_since_last_train": self._cases_since_last_train,
+                "retrain_threshold": self.RETRAIN_THRESHOLD,
+                "ml_model_status": ml_status,
+            }
         return {
             **self.dataset.stats(),
             "cases_since_last_train": self._cases_since_last_train,
             "retrain_threshold": self.RETRAIN_THRESHOLD,
+            "ml_model_status": ml_status,
         }

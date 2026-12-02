@@ -151,8 +151,27 @@ class ManipulationPatternClassifier:
                           "social_mention_velocity": mention_vel},
             ))
 
-        # M4 requires Layer C data (not yet available)
-        # Will be added when on-chain data layer is implemented
+        # M4: Whale Wallet Control (Layer C)
+        holder_conc = features.get("holder_concentration_score", 0)
+        holder_delta = features.get("holder_concentration_delta", 0)
+        exchange_inflow = features.get("exchange_inflow_zscore", 0)
+        whale_act = features.get("whale_activity_score", 0)
+        if holder_conc > 55 or (holder_conc > 40 and (holder_delta > 25 or exchange_inflow > 45 or whale_act > 50)):
+            conf = min(
+                (holder_conc * 0.55 + max(holder_delta, exchange_inflow, whale_act) * 0.45) / 100,
+                1.0,
+            )
+            matches.append(PatternMatch(
+                manipulation_type="M4",
+                type_label=MANIPULATION_TYPES["M4"],
+                confidence=round(conf, 4),
+                evidence={
+                    "holder_concentration_score": holder_conc,
+                    "holder_concentration_delta": holder_delta,
+                    "exchange_inflow_zscore": exchange_inflow,
+                    "whale_activity_score": whale_act,
+                },
+            ))
 
         # Sort by confidence descending
         matches.sort(key=lambda m: m.confidence, reverse=True)

@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from app.services.providers.base import (
     HealthCheckResult, ProviderCategory, ProviderStatus, RateLimitInfo,
 )
+from app.services.providers.http_client import base_asset, fetch_json
 
 
 class CryptoCompareNewsConfig(BaseModel):
@@ -55,3 +56,36 @@ class CryptoCompareNewsProvider:
 
     def mask_config(self, config: dict) -> dict:
         return dict(config)
+
+    async def fetch_symbol_sentiment_feed(
+        self, credentials: dict, config: dict, symbol: str,
+    ) -> dict | None:
+        """Fetch latest CryptoCompare news articles relevant to base symbol."""
+        cfg = self.config_schema.model_validate(config or {})
+        asset = base_asset(symbol)
+        params: dict = {"lang": "EN", "categories": asset}
+        api_key = (credentials or {}).get("api_key")
+        if api_key:
+            params["api_key"] = api_key
+        url = f"{cfg.base_url.rstrip('/')}/data/v2/news/"
+        status, data = await fetch_json(url, params=params, timeout_s=cfg.timeout_s)
+        if status != 200 or not isinstance(data, dict):
+            return None
+        items = data.get("Data") or []
+        texts = [
+            f"{it.get('title', '')}. {str(it.get('body', ''))[:200]}".strip()
+            for it in items[:15]
+            if isinstance(it, dict) and it.get("title")
+        ]
+        structured = [
+            {
+                "source": self.provider_name,
+                "author": str(it.get("source") or "CryptoCompare"),
+                "title": str(it.get("title") or ""),
+                "url": str(it.get("url") or ""),
+                "published_at": str(it.get("published_on") or ""),
+            }
+            for it in items[:15]
+            if isinstance(it, dict) and it.get("title")
+        ]
+        return {"provider": self.provider_name, "post_count": len(items), "texts": texts, "items": structured}

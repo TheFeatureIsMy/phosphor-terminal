@@ -80,3 +80,24 @@ class TestTrustedHosts:
         with TestClient(app, base_url="http://evil.example") as client:
             resp = client.get("/health")
         assert resp.status_code == 400
+
+
+class TestWebSocketAuthAndBillingScope:
+    def test_billing_plans_public_but_unknown_billing_route_protected(self, client, auth_on):
+        assert client.get("/api/v1/billing/plans").status_code == 200
+        assert client.get("/api/v1/billing/private-summary").status_code == 401
+
+    def test_websocket_rejects_anonymous_when_auth_on(self, client, auth_on):
+        from starlette.websockets import WebSocketDisconnect
+
+        with pytest.raises(WebSocketDisconnect):
+            with client.websocket_connect("/ws"):
+                pass
+
+    def test_websocket_accepts_ws_ticket(self, client, auth_on):
+        from app.services.auth import create_ws_ticket
+
+        ticket = create_ws_ticket({"sub": "1", "tid": "1", "role": "owner"})
+        with client.websocket_connect(f"/ws?ticket={ticket}") as ws:
+            ws.send_text('{"action":"ping"}')
+            assert ws.receive_text() == '{"action": "pong"}'

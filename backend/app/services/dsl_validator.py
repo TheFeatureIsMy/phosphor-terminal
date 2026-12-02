@@ -37,6 +37,13 @@ IMPLEMENTED_RULE_TYPES = {
     "volatility_filter",
     "cooldown_filter",
     "portfolio_exposure_filter",
+    "sentiment_filter",
+    "news_heat_filter",
+    "funding_filter",
+    "onchain_filter",
+    "circuit_breaker_filter",
+    "structure_signal_filter",
+    "ai_growth_filter",
 }
 UNIMPLEMENTED_RULE_TYPES = RULE_TYPE_VALUES - IMPLEMENTED_RULE_TYPES
 
@@ -115,7 +122,36 @@ class DSLValidator:
         return report
 
     def _validate_v3(self, dsl: dict[str, Any]) -> ValidationReport:
-        report = ValidationReport()
+        errors: list[DSLError] = []
+        warnings: list[DSLError] = []
+
+        strategy = dsl.get("strategy")
+        if isinstance(strategy, dict):
+            tf = strategy.get("timeframe")
+            if tf is not None and tf not in ALLOWED_TIMEFRAMES:
+                errors.append(DSLError("DSL_TIMEFRAME_NOT_ALLOWED", "strategy.timeframe", f"timeframe '{tf}' not allowed"))
+            sym = strategy.get("symbol")
+            if sym is not None and (not isinstance(sym, str) or not _SYMBOL_RE.match(sym)):
+                errors.append(DSLError("DSL_SYMBOL_NOT_ALLOWED", "strategy.symbol", f"symbol '{sym}' must match BASE/QUOTE format"))
+
+        self._check_rules_group(dsl, "entry_logic", errors, warnings)
+        self._check_rules_group(dsl, "exit_logic", errors, warnings)
+        self._check_filters(dsl, errors, warnings)
+        self._check_dsl_hash(dsl, errors)
+
+        if errors:
+            safe_hold, reasons = self._compute_safe_hold(errors)
+            return ValidationReport(
+                valid=False,
+                error_count=len(errors),
+                warning_count=len(warnings),
+                safe_hold_required=safe_hold,
+                safe_hold_reasons=reasons,
+                errors=errors,
+                warnings=warnings,
+            )
+
+        report = ValidationReport(warnings=warnings, warning_count=len(warnings))
         try:
             from app.domain.dsl import RulePackageV3
             parsed = RulePackageV3.model_validate(dsl)

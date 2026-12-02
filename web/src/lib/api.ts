@@ -1,8 +1,9 @@
-// AlphaLoop BFF fetch client — dev 经 vite proxy 转发;生产(Tauri)直连 8000
+// AlphaLoop BFF fetch client — dev 经 vite proxy 转发; 生产同源或运行时配置
 
 import { apiUrl } from "@/shared/config";
 
 const TOKEN_KEY = "alphaloop_token";
+const REFRESH_TOKEN_KEY = "alphaloop_refresh_token";
 
 export class ApiError extends Error {
   constructor(
@@ -22,12 +23,52 @@ export function getAuthToken(): string | null {
   }
 }
 
-export function setAuthToken(token: string): void {
+export function getRefreshToken(): string | null {
+  try {
+    return window.localStorage.getItem(REFRESH_TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setAuthToken(token: string, refreshToken?: string): void {
   window.localStorage.setItem(TOKEN_KEY, token);
+  if (refreshToken) {
+    window.localStorage.setItem(REFRESH_TOKEN_KEY, refreshToken);
+  }
 }
 
 export function clearAuthToken(): void {
   window.localStorage.removeItem(TOKEN_KEY);
+  window.localStorage.removeItem(REFRESH_TOKEN_KEY);
+}
+
+let inflightRefresh: Promise<boolean> | null = null;
+
+async function refreshAccessToken(): Promise<boolean> {
+  if (inflightRefresh) return inflightRefresh;
+  const refreshToken = getRefreshToken();
+  if (!refreshToken) return false;
+
+  inflightRefresh = (async () => {
+    try {
+      const res = await fetch(apiUrl("/auth/refresh"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ refresh_token: refreshToken }),
+      });
+      if (!res.ok) return false;
+      const data = (await res.json()) as { access_token?: string; refresh_token?: string };
+      if (!data.access_token) return false;
+      setAuthToken(data.access_token, data.refresh_token);
+      return true;
+    } catch {
+      return false;
+    } finally {
+      inflightRefresh = null;
+    }
+  })();
+  return inflightRefresh;
 }
 
 /** Login against the backend OAuth2 password flow. */
@@ -48,16 +89,21 @@ export async function login(username: string, password: string): Promise<void> {
     }
     throw new ApiError(res.status, message);
   }
-  const data = (await res.json()) as { access_token?: string };
+  const data = (await res.json()) as { access_token?: string; refresh_token?: string };
   if (!data.access_token) throw new ApiError(500, "login response missing access_token");
-  setAuthToken(data.access_token);
+  setAuthToken(data.access_token, data.refresh_token);
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+/** Issue a short-lived WebSocket handshake ticket using the active session. */
+export async function fetchWsTicket(): Promise<string> {
+  const res = await request<{ ticket: string }>("/auth/ws-ticket", { method: "POST" });
+  return res.ticket;
+}
+
+async function doFetch(path: string, init?: RequestInit): Promise<Response> {
   const token = getAuthToken();
-  let res: Response;
   try {
-    res = await fetch(apiUrl(path), {
+    return await fetch(apiUrl(path), {
       ...init,
       headers: {
         "Content-Type": "application/json",
@@ -67,6 +113,13 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     });
   } catch {
     throw new ApiError(0, "backend unreachable");
+  }
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  let res = await doFetch(path, init);
+  if (res.status === 401 && (await refreshAccessToken())) {
+    res = await doFetch(path, init);
   }
   if (res.status === 401) {
     clearAuthToken();

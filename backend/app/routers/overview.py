@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.security.deps import get_current_tenant_id, parse_tenant_int
 from app.schemas.overview import (
     DashboardResponse, LiveReadinessResponse, GlobalStatusResponse,
     AccountOverview, RuntimeOverview, RiskOverview, SystemOverview,
@@ -95,11 +96,15 @@ def _empty_global_status(reason: str) -> dict:
 
 
 @router.get("/dashboard", response_model=DashboardResponse)
-async def get_dashboard():
+async def get_dashboard(
+    db: Session = Depends(get_db),
+    tenant_raw: str | None = Depends(get_current_tenant_id),
+):
+    tenant_id = parse_tenant_int(tenant_raw)
     try:
         from app.services.overview_aggregator import OverviewAggregatorService
         svc = OverviewAggregatorService()
-        data = await svc.aggregate()
+        data = await svc.aggregate(db=db, tenant_id=tenant_id)
         return data
     except Exception as exc:
         logger.exception("Aggregator failed, returning data_source_unavailable: %s", exc)
@@ -113,7 +118,10 @@ async def get_live_readiness(
     capital_pool_id: str = "",
     exchange: str = "binance",
     db: Session = Depends(get_db),
+    tenant_raw: str | None = Depends(get_current_tenant_id),
 ):
+    tenant_id = parse_tenant_int(tenant_raw)
+    account_id = f"tenant:{tenant_id}" if tenant_id is not None else "default"
     try:
         from app.services.live_readiness_service import LiveReadinessService
         from app.services.runtime_redis_store import RuntimeRedisStore
@@ -123,20 +131,28 @@ async def get_live_readiness(
         ft = FreqtradeClient(base_url=settings.freqtrade_url)
         svc = LiveReadinessService(redis_store=store, freqtrade_client=ft)
         result = await svc.evaluate(
+            account_id=account_id,
             selected_mode=mode,
             selected_strategy_id=strategy_id,
             selected_capital_pool_id=capital_pool_id,
             selected_exchange=exchange,
             db=db,
+            tenant_id=tenant_id,
         )
-        return _build_live_readiness_response(result)
+        return _build_live_readiness_response(result, db=db, tenant_id=tenant_id)
     except Exception as e:
         logger.exception(f"[live-readiness] LiveReadinessService unavailable: {e}")
         return _empty_live_readiness(reason=type(e).__name__)
 
 
 @router.post("/live-readiness/check", response_model=LiveReadinessResponse)
-async def run_readiness_check(body: dict = {}, db: Session = Depends(get_db)):
+async def run_readiness_check(
+    body: dict = {},
+    db: Session = Depends(get_db),
+    tenant_raw: str | None = Depends(get_current_tenant_id),
+):
+    tenant_id = parse_tenant_int(tenant_raw)
+    account_id = f"tenant:{tenant_id}" if tenant_id is not None else "default"
     try:
         from app.services.live_readiness_service import LiveReadinessService
         from app.services.runtime_redis_store import RuntimeRedisStore
@@ -146,19 +162,21 @@ async def run_readiness_check(body: dict = {}, db: Session = Depends(get_db)):
         ft = FreqtradeClient(base_url=settings.freqtrade_url)
         svc = LiveReadinessService(redis_store=store, freqtrade_client=ft)
         result = await svc.evaluate(
+            account_id=account_id,
             selected_mode=body.get("mode", "live_small"),
             selected_strategy_id=body.get("strategy_id", ""),
             selected_capital_pool_id=body.get("capital_pool_id", ""),
             selected_exchange=body.get("exchange", "binance"),
             db=db,
+            tenant_id=tenant_id,
         )
-        return _build_live_readiness_response(result)
+        return _build_live_readiness_response(result, db=db, tenant_id=tenant_id)
     except Exception as e:
         logger.exception(f"[live-readiness-check] LiveReadinessService unavailable: {e}")
         return _empty_live_readiness(reason=type(e).__name__)
 
 
-def _build_live_readiness_response(result) -> dict:
+def _build_live_readiness_response(result, db: Session | None = None, tenant_id: int | None = None) -> dict:
     return {
         "state": result.state,
         "grand_status": result.grand_status,
@@ -186,57 +204,63 @@ def _build_live_readiness_response(result) -> dict:
         "selected_strategy_id": result.selected_strategy_id,
         "selected_capital_pool_id": result.selected_capital_pool_id,
         "selected_exchange": result.selected_exchange,
-        "available_strategies": _list_available_strategies(),
-        "available_capital_pools": _list_available_capital_pools(),
+        "available_strategies": _list_available_strategies(db=db, tenant_id=tenant_id),
+        "available_capital_pools": _list_available_capital_pools(db=db, tenant_id=tenant_id),
         "available_exchanges": _list_available_exchanges(),
     }
 
 
-def _list_available_strategies() -> list[dict]:
-    """Best-effort list of strategies (read from DB if available)."""
+def _list_available_strategies(db: Session | None = None, tenant_id: int | None = None) -> list[dict]:
+    """Best-effort list of StrategyV2 strategies scoped to the active tenant."""
+    own_session = db is None
+    session = db or next(get_db())
     try:
-        from app.database import get_db
-        from app.domain.strategy import Strategy
+        from app.domain.strategy import StrategyV2
         from sqlalchemy import select
-        db = next(get_db())
-        try:
-            rows = list(db.scalars(select(Strategy).limit(20)).all())
-            return [
-                {
-                    "id": str(s.id), "name": getattr(s, "name", ""),
-                    "version": getattr(s, "version", 1),
-                    "status": getattr(s, "status", "draft"),
-                }
-                for s in rows
-            ]
-        finally:
-            db.close()
+        stmt = select(StrategyV2).where(StrategyV2.status != "archived")
+        if tenant_id is not None:
+            stmt = stmt.where(StrategyV2.tenant_id == tenant_id)
+        rows = list(session.scalars(stmt.limit(20)).all())
+        return [
+            {
+                "id": str(s.id), "name": getattr(s, "name", ""),
+                "version": 1,
+                "status": getattr(s, "status", "draft"),
+            }
+            for s in rows
+        ]
     except Exception as e:
         logger.debug(f"[live-readiness] strategy list unavailable: {e}")
         return []
+    finally:
+        if own_session:
+            session.close()
 
 
-def _list_available_capital_pools() -> list[dict]:
+def _list_available_capital_pools(db: Session | None = None, tenant_id: int | None = None) -> list[dict]:
+    own_session = db is None
+    session = db or next(get_db())
     try:
-        from app.database import get_db
         from app.domain.risk import CapitalPool
         from sqlalchemy import select
-        db = next(get_db())
-        try:
-            rows = list(db.scalars(select(CapitalPool).limit(10)).all())
-            return [
-                {
-                    "id": str(p.id), "name": getattr(p, "name", "default"),
-                    "total_budget": float(getattr(p, "total_budget", 0) or 0),
-                    "max_daily_loss_pct": float(getattr(p, "max_daily_loss_pct", 0) or 0),
-                }
-                for p in rows
-            ]
-        finally:
-            db.close()
+        stmt = select(CapitalPool)
+        if tenant_id is not None:
+            stmt = stmt.where(CapitalPool.tenant_id == tenant_id)
+        rows = list(session.scalars(stmt.limit(10)).all())
+        return [
+            {
+                "id": str(p.id), "name": getattr(p, "name", "default"),
+                "total_budget": float(getattr(p, "total_budget", 0) or 0),
+                "max_daily_loss_pct": float(getattr(p, "max_daily_loss_pct", 0) or 0),
+            }
+            for p in rows
+        ]
     except Exception as e:
         logger.debug(f"[live-readiness] capital pool list unavailable: {e}")
         return []
+    finally:
+        if own_session:
+            session.close()
 
 
 def _list_available_exchanges() -> list[dict]:
@@ -248,11 +272,15 @@ def _list_available_exchanges() -> list[dict]:
 
 
 @router.get("/global-status", response_model=GlobalStatusResponse)
-async def get_global_status():
+async def get_global_status(
+    db: Session = Depends(get_db),
+    tenant_raw: str | None = Depends(get_current_tenant_id),
+):
+    tenant_id = parse_tenant_int(tenant_raw)
     try:
-        from app.services.bff.overview_aggregator import OverviewAggregator
-        agg = OverviewAggregator()
-        return await agg.global_status()
+        from app.services.overview_aggregator import OverviewAggregatorService
+        agg = OverviewAggregatorService()
+        return await agg.global_status(db=db, tenant_id=tenant_id)
     except Exception as e:
-        logger.exception(f"[global-status] OverviewAggregator unavailable: {e}")
+        logger.exception(f"[global-status] OverviewAggregatorService unavailable: {e}")
         return _empty_global_status(reason=type(e).__name__)

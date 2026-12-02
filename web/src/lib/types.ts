@@ -143,6 +143,64 @@ export interface SignalSummary {
   created_at: string;
 }
 
+export interface HotspotItem {
+  id: string;
+  source: string;
+  author: string;
+  title: string;
+  url: string;
+  published_at: string;
+  tickers: string[];
+  sentiment_score: number;
+  sentiment_label: string;
+  heat_score: number;
+}
+
+export interface HotspotsFeedResponse {
+  items: HotspotItem[];
+  total: number;
+  active_sources: string[];
+  state: string;
+  fetched_at: string;
+}
+
+export interface PaperSignalPosition {
+  id: string;
+  signal_id: string;
+  symbol: string;
+  source_type: string;
+  case_id: string | null;
+  side: string;
+  entry_price: number;
+  current_price: number;
+  stop_loss: number | null;
+  take_profit: number | null;
+  size_usdt: number;
+  status: string;
+  exit_price: number | null;
+  exit_reason: string | null;
+  pnl_pct: number;
+  pnl_usdt: number;
+  opened_at: string | null;
+  closed_at: string | null;
+}
+
+export interface SignalSourceStat {
+  source_type: string;
+  total: number;
+  open: number;
+  closed: number;
+  wins: number;
+  win_rate_pct: number;
+  avg_pnl_pct: number;
+  total_pnl_usdt: number;
+}
+
+export interface SignalSourceStatsResponse {
+  sources: SignalSourceStat[];
+  total_positions: number;
+}
+
 export interface SignalConflictCheckResponse {
   has_conflict: boolean;
   conflicting_signals: SignalSummary[];
@@ -388,6 +446,7 @@ export interface ManipulationScore {
   funding_squeeze_score: number;
   risk_level: string;
   reasoning: string | null;
+  data_quality?: Record<string, boolean> | null;
   created_at: string | null;
 }
 
@@ -399,6 +458,118 @@ export interface ManipulationCaseSummary {
   confidence: number;
   trading_signal_action: string;
   created_at: string;
+  updated_at?: string;
+}
+
+export interface ManipulationTradingSignal {
+  action: string;
+  direction: string;
+  sizing: string;
+  stop_loss: string;
+  rationale: string;
+  risk_level: string;
+}
+
+export interface ManipulationEvidenceLayer {
+  available: boolean;
+  data_quality: number;
+  score: number | null;
+  features?: Array<{ name: string; value: number }>;
+  reason?: string | null;
+}
+
+export interface ManipulationCaseDetail {
+  id: string;
+  symbol: string;
+  market: string;
+  manipulation_type: string;
+  lifecycle_stage: string;
+  confidence: number;
+  risk_level: string;
+  evidence: Record<string, unknown>;
+  evidence_layers?: Record<string, ManipulationEvidenceLayer> | null;
+  completeness: number;
+  max_confidence: number;
+  timeline?: Array<{ stage: string; timestamp?: string }>;
+  ml_prediction?: {
+    manipulation_type: string;
+    confidence: number;
+    stage_prediction: string;
+    stage_confidence: number;
+    model_version: string;
+    model_type: string;
+    is_trained: boolean;
+  } | null;
+  trading_signal: {
+    conservative: ManipulationTradingSignal;
+    aggressive: ManipulationTradingSignal;
+  };
+  outcome: Record<string, unknown>;
+  source: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ManipulationTrainingStats {
+  total_samples: number;
+  version: number;
+  by_type: Record<string, number>;
+  by_stage: Record<string, number>;
+  cases_since_last_train: number;
+  retrain_threshold: number;
+  ml_model_status?: {
+    is_trained: boolean;
+    model_version: string;
+    model_type: string;
+    feature_count: number;
+    min_samples: number;
+  };
+}
+
+export interface ShadowBacktestMetrics {
+  id: number;
+  status: string;
+  win_rate: number;
+  max_drawdown: number;
+  sharpe_ratio: number;
+  total_return: number;
+  profit_factor: number;
+  total_trades: number;
+}
+
+export interface ShadowBacktestComparison {
+  draft_id: string;
+  baseline: ShadowBacktestMetrics | null;
+  shadow: ShadowBacktestMetrics | null;
+  deltas: {
+    win_rate: number;
+    max_drawdown: number;
+    sharpe_ratio: number;
+    total_return: number;
+    profit_factor: number;
+  } | null;
+}
+
+export interface StrategyUpgradeRequest {
+  id: string;
+  strategy_id: string;
+  from_version_id: string;
+  shadow_strategy_draft_id: string | null;
+  proposed_version_name: string | null;
+  diff_summary: string | null;
+  approval_status: string;
+  approved_by: string | null;
+  approved_at: string | null;
+  created_at: string | null;
+}
+
+export interface ManipulationSimilarCase {
+  id: string;
+  symbol: string;
+  manipulation_type: string;
+  similarity: number;
+  outcome: Record<string, unknown>;
+  completed_at: string | null;
 }
 
 // ---------- /api/growth ----------
@@ -440,7 +611,24 @@ export interface StrategyCandidate {
   created_at: string | null;
 }
 
+export interface ShadowStrategyDraft {
+  id: string;
+  source_type: string;
+  source_failure_cluster_id: string | null;
+  target_strategy_id: string;
+  target_strategy_version_id: string;
+  title: string;
+  summary: string | null;
+  status: string;
+  failure_pattern?: Record<string, unknown> | null;
+  dsl_patch: unknown;
+  validation_state?: { valid?: boolean; error_count?: number; warning_count?: number } | null;
+  backtest_id: string | null;
+  created_at: string | null;
+}
+
 export interface FailureCluster {
+  cluster_id?: string | null;
   cluster_name: string;
   label: string;
   trade_count: number;

@@ -5,6 +5,7 @@ import json
 import logging
 import os
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -15,7 +16,7 @@ from typing import Any
 import aiohttp
 
 from app.config import settings
-from app.services.freqtrade_launch import rule_timeframe, timeframe_overlay
+from app.services.freqtrade_launch import build_protections, rule_timeframe, timeframe_overlay
 
 logger = logging.getLogger(__name__)
 
@@ -70,15 +71,17 @@ class DryRunProcessManager:
         rules_path = self._write_rules(dsl, run_id)
         timeframe = rule_timeframe(dsl)
         self._write_timeframe_overlay(timeframe)
+        chosen_port = self._pick_free_port(api_port)
         config_path = self._build_config(
             symbols=symbols,
             stake_amount=stake_amount,
             max_open_trades=max_open_trades,
             initial_wallet=initial_wallet,
             exchange=exchange,
-            api_port=api_port,
+            api_port=chosen_port,
             run_id=run_id,
             timeframe=timeframe,
+            protections=build_protections(dsl),
         )
 
         log_dir = self._user_data / "logs"
@@ -116,7 +119,7 @@ class DryRunProcessManager:
             cwd=str(self._ft_dir),
         )
 
-        api_url = f"http://127.0.0.1:{api_port}"
+        api_url = f"http://127.0.0.1:{chosen_port}"
 
         if not self._wait_for_ping(api_url, timeout=ping_timeout, proc=proc):
             self._kill_process(proc.pid)
@@ -131,11 +134,11 @@ class DryRunProcessManager:
                 f"Log tail: {stderr_tail}"
             )
 
-        logger.info("dry-run started: pid=%d port=%d", proc.pid, api_port)
+        logger.info("dry-run started: pid=%d port=%d", proc.pid, chosen_port)
 
         return DryRunStartResult(
             pid=proc.pid,
-            api_port=api_port,
+            api_port=chosen_port,
             api_url=api_url,
             config_path=str(config_path),
             rules_path=str(rules_path),
@@ -212,6 +215,20 @@ class DryRunProcessManager:
         path.write_text(json.dumps(timeframe_overlay(timeframe)), encoding="utf-8")
         return path
 
+    @staticmethod
+    def _pick_free_port(preferred: int) -> int:
+        """Use *preferred* if available, otherwise allocate an ephemeral TCP port."""
+        if preferred > 0:
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+                try:
+                    s.bind(("127.0.0.1", preferred))
+                    return preferred
+                except OSError:
+                    pass
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            s.bind(("127.0.0.1", 0))
+            return int(s.getsockname()[1])
+
     def _build_config(
         self,
         symbols: list[str],
@@ -222,6 +239,7 @@ class DryRunProcessManager:
         api_port: int,
         run_id: str,
         timeframe: str = "5m",
+        protections: list[dict[str, Any]] | None = None,
     ) -> Path:
         if self._base_config.exists():
             base = json.loads(self._base_config.read_text(encoding="utf-8"))
@@ -253,6 +271,8 @@ class DryRunProcessManager:
                 "password": settings.freqtrade_password,
             },
         }
+        if protections:
+            config["protections"] = protections
 
         fd, path = tempfile.mkstemp(prefix=f"dryrun_config_{run_id}_", suffix=".json")
         with os.fdopen(fd, "w") as f:

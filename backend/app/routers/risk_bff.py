@@ -19,7 +19,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models.user import User
-from app.security.deps import get_current_tenant_id, require_superuser
+from app.security.deps import (
+    get_current_tenant_id,
+    parse_tenant_int,
+    require_superuser,
+    require_trader_role,
+)
 
 from app.services.account_risk_firewall import AccountRiskFirewall
 from app.services.risk_rules_service import RiskRulesService
@@ -35,7 +40,9 @@ async def get_risk_overview(
         None, description="Strategy UUID — when provided, returns per-strategy risk state",
     ),
     db: Session = Depends(get_db),
+    tenant_raw: str | None = Depends(get_current_tenant_id),
 ):
+    tenant_id = parse_tenant_int(tenant_raw)
     if strategy_id is not None:
         try:
             from app.services.live_readiness_service import LiveReadinessService
@@ -72,7 +79,7 @@ async def get_risk_overview(
                 account_state=account_state,
                 emergency_locked=readiness.grand_status == "not_live",
                 guards=guards,
-                active_locks=AccountRiskFirewall.current_locks(),
+                active_locks=AccountRiskFirewall.current_locks(tenant_id=tenant_id),
             ).model_dump()
         except Exception as e:
             logger.exception("[risk-overview] per-strategy path failed: %s", e)
@@ -83,13 +90,16 @@ async def get_risk_overview(
                 account_state="unknown",
                 emergency_locked=False,
                 guards=[],
-                active_locks=AccountRiskFirewall.current_locks(),
+                active_locks=AccountRiskFirewall.current_locks(tenant_id=tenant_id),
             ).model_dump()
 
     try:
         from app.services.bff.risk_aggregator import RiskAggregator
         agg = RiskAggregator()
-        return await agg.overview()
+        data = await agg.overview()
+        if isinstance(data, dict):
+            data["active_locks"] = AccountRiskFirewall.current_locks(tenant_id=tenant_id)
+        return data
     except Exception as e:
         logger.exception("[risk-overview] RiskAggregator unavailable: %s", e)
         return RiskOverviewResponse(
@@ -99,7 +109,7 @@ async def get_risk_overview(
             account_state="unknown",
             emergency_locked=False,
             guards=[],
-            active_locks=AccountRiskFirewall.current_locks(),
+            active_locks=AccountRiskFirewall.current_locks(tenant_id=tenant_id),
         ).model_dump()
 
 
@@ -425,24 +435,34 @@ async def get_circuit_breakers(db: Session = Depends(get_db)):
         ).model_dump()
 
 
-async def _invalidate_readiness_cache() -> None:
+async def _invalidate_readiness_cache(tenant_id: int | None = None) -> None:
     from app.config import settings
     from app.services.runtime_redis_store import RuntimeRedisStore
 
     try:
-        await RuntimeRedisStore(redis_url=settings.redis_url).delete_live_readiness("default")
+        store = RuntimeRedisStore(redis_url=settings.redis_url)
+        await store.delete_live_readiness("default")
+        if tenant_id is not None:
+            await store.delete_live_readiness(f"tenant:{tenant_id}")
     except Exception:
         logger.warning("failed to invalidate live-readiness cache", exc_info=True)
 
 
 @router.post("/block-new-entries")
-async def block_new_entries(payload: dict | None = None, db: Session = Depends(get_db)):
+async def block_new_entries(
+    payload: dict | None = None,
+    db: Session = Depends(get_db),
+    _trader: User | None = Depends(require_trader_role),
+    tenant_raw: str | None = Depends(get_current_tenant_id),
+):
+    tenant_id = parse_tenant_int(tenant_raw)
     try:
         reason = (payload or {}).get("reason", "manual")
         locks = AccountRiskFirewall.activate_manual_block(
             reason=reason, db=db, updated_by="api:risk/block-new-entries",
+            tenant_id=tenant_id,
         )
-        await _invalidate_readiness_cache()
+        await _invalidate_readiness_cache(tenant_id)
         return {"status": "blocked", "active_locks": locks, "reason_codes": []}
     except Exception as e:
         logger.exception("[block-new-entries] failed: %s", e)
@@ -450,12 +470,18 @@ async def block_new_entries(payload: dict | None = None, db: Session = Depends(g
 
 
 @router.post("/unblock")
-async def unblock(db: Session = Depends(get_db)):
+async def unblock(
+    db: Session = Depends(get_db),
+    _trader: User | None = Depends(require_trader_role),
+    tenant_raw: str | None = Depends(get_current_tenant_id),
+):
+    tenant_id = parse_tenant_int(tenant_raw)
     try:
         locks = AccountRiskFirewall.deactivate_manual_block(
             db=db, updated_by="api:risk/unblock",
+            tenant_id=tenant_id,
         )
-        await _invalidate_readiness_cache()
+        await _invalidate_readiness_cache(tenant_id)
         return {"status": "unblocked", "active_locks": locks, "reason_codes": []}
     except Exception as e:
         logger.exception("[unblock] failed: %s", e)
@@ -463,9 +489,12 @@ async def unblock(db: Session = Depends(get_db)):
 
 
 @router.get("/rules", response_model=RiskRulesResponse)
-async def get_risk_rules(db: Session = Depends(get_db)):
+async def get_risk_rules(
+    db: Session = Depends(get_db),
+    tenant_raw: str | None = Depends(get_current_tenant_id),
+):
     svc = RiskRulesService()
-    r = svc.get_effective(db)
+    r = svc.get_effective(db, tenant_id=parse_tenant_int(tenant_raw))
     return RiskRulesResponse(
         daily_loss_limit=r.daily_loss_limit,
         weekly_loss_limit=r.weekly_loss_limit,

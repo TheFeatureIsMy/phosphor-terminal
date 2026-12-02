@@ -132,7 +132,7 @@ export interface ValidationReport {
 export interface DSLRule {
   type: string
   indicator?: string
-  params?: Record<string, number>
+  params?: Record<string, unknown>
   operator?: string
   value?: number
   min_value?: number
@@ -140,10 +140,12 @@ export interface DSLRule {
   cross_indicator?: string
   cross_params?: Record<string, number>
   direction?: string
+  min_score?: number
   max_score?: number
+  allowed_stages?: string[]
   candles?: number
   max_exposure_pct?: number
-  min_confidence?: string
+  min_confidence?: number | string
   missing_data_policy?: string
   required_direction?: string
 }

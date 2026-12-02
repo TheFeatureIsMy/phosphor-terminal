@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from app.services.providers.base import (
     HealthCheckResult, ProviderCategory, ProviderStatus, RateLimitInfo,
 )
+from app.services.providers.http_client import base_asset, fetch_json
 
 
 class WhaleAlertConfig(BaseModel):
@@ -55,3 +56,39 @@ class WhaleAlertProvider:
 
     def mask_config(self, config: dict) -> dict:
         return dict(config)
+
+    async def fetch_onchain_metrics(
+        self, credentials: dict, config: dict, symbol: str,
+    ) -> dict | None:
+        """Fetch recent large whale transactions from Whale Alert when api_key is configured."""
+        api_key = (credentials or {}).get("api_key", "")
+        if not api_key:
+            return None
+        cfg = self.config_schema.model_validate(config or {})
+        asset = base_asset(symbol).lower()
+        start_ts = int(time.time()) - 86400
+        url = f"{cfg.base_url.rstrip('/')}/v1/transactions"
+        status, data = await fetch_json(
+            url,
+            params={"api_key": api_key, "currency": asset, "min_value": 500000, "start": start_ts},
+            timeout_s=cfg.timeout_s,
+        )
+        if status != 200 or not isinstance(data, dict):
+            return None
+        txs = data.get("transactions") or []
+        inflow_usd = 0.0
+        outflow_usd = 0.0
+        for tx in txs:
+            amt = float(tx.get("amount_usd") or 0.0)
+            to_type = ((tx.get("to") or {}).get("owner_type") or "").lower()
+            from_type = ((tx.get("from") or {}).get("owner_type") or "").lower()
+            if to_type == "exchange":
+                inflow_usd += amt
+            elif from_type == "exchange":
+                outflow_usd += amt
+        return {
+            "provider": self.provider_name,
+            "whale_transfer_count": len(txs),
+            "exchange_inflow_24h": inflow_usd,
+            "exchange_outflow_24h": outflow_usd,
+        }

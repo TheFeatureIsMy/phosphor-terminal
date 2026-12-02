@@ -11,15 +11,15 @@ from app.database import init_db
 from app.logging import setup_logging
 from app.middleware import ErrorHandlerMiddleware, RateLimitMiddleware, RequestLoggerMiddleware
 from app.security import AuthMiddleware
-from app.security.deps import require_platform_admin, require_superuser
+from app.security.deps import require_platform_admin, require_superuser, require_tenant_admin
 from app.routers import (
     manipulation,
     growth,
     live_small,
     health, commands, ledger, strategies, strategies_v2, orders, dashboard, backtest, dryrun, risk, system, auth,
-    search, notifications, attribution, sentiment, rag, markets,
-    ai_research, agent_signals, ai_providers, factor_research, websocket,
-    signals_v2, strategy_runs, inference, mcp,
+    search, notifications, attribution, sentiment, markets,
+    ai_research, agent_signals, ai_providers, websocket,
+    signals_v2, strategy_runs, inference, hotspots,
     decision, emergency_v2,
 )
 from app.routers import shadow_strategy
@@ -76,6 +76,8 @@ async def lifespan(app: FastAPI):
     import app.domain.shadow_strategy  # noqa: F401
     import app.domain.archive  # noqa: F401
     import app.domain.feature  # noqa: F401  # feature_snapshots
+    import app.domain.manipulation  # noqa: F401
+    import app.domain.paper_signal  # noqa: F401
     init_db()
     # Restore the manual "block new entries" lock; a restart must not re-enable
     # trading silently.
@@ -137,7 +139,7 @@ app.include_router(ledger.router)
 # Legacy routers (will be replaced module-by-module in Phase 01+)
 app.include_router(strategies.router)
 app.include_router(strategies_v2.router)
-app.include_router(orders.router, dependencies=[Depends(require_platform_admin)])
+app.include_router(orders.router, dependencies=[Depends(require_tenant_admin)])
 app.include_router(dashboard.router)
 app.include_router(backtest.router)
 app.include_router(dryrun.router)
@@ -151,13 +153,11 @@ app.include_router(notifications.router)
 app.include_router(attribution.router)
 app.include_router(sentiment.router)
 app.include_router(sentiment.legacy_router)  # deprecated /sentiment alias
-app.include_router(rag.router)
 app.include_router(markets.router)
 app.include_router(ai_research.router)
 app.include_router(ai_research.cache_router)  # PRD §9.1 /api/ai-risk-cache
 app.include_router(agent_signals.router)
 app.include_router(ai_providers.router)
-app.include_router(factor_research.router)
 app.include_router(websocket.router)
 app.include_router(growth.router)
 app.include_router(live_small.router)
@@ -170,12 +170,12 @@ app.include_router(billing_router)
 
 # v2.5 new routers
 app.include_router(signals_v2.router)
+app.include_router(hotspots.router)
 app.include_router(strategy_runs.router)
 app.include_router(inference.router)
-app.include_router(mcp.router)
-app.include_router(admin_providers_router, dependencies=[Depends(require_superuser)])
+app.include_router(admin_providers_router, dependencies=[Depends(require_tenant_admin)])
 app.include_router(admin_system_settings_router, dependencies=[Depends(require_superuser)])
-app.include_router(admin_execution_profile_router, dependencies=[Depends(require_superuser)])
+app.include_router(admin_execution_profile_router, dependencies=[Depends(require_tenant_admin)])
 app.include_router(admin_sessions_router, dependencies=[Depends(require_superuser)])
 app.include_router(admin_tenant_plan_router, dependencies=[Depends(require_superuser)])
 app.include_router(admin_tenant_audit_router)

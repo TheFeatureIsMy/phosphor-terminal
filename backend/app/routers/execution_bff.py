@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.security.deps import require_platform_admin
+from app.security.deps import require_tenant_admin
 from app.security.execution_access import get_execution_client
 from app.services.freqtrade_client import FreqtradeClient
 from app.schemas.execution_bff import (
@@ -354,7 +354,7 @@ async def force_close_all_positions(
 async def get_trade_source_trace(
     trade_id: str,
     db: Session = Depends(get_db),
-    _admin=Depends(require_platform_admin),
+    _admin=Depends(require_tenant_admin),
 ):
     """Return the full source trace for a trade: Signal -> Strategy -> Snapshot -> RiskDecision -> Trade."""
     feature_snapshot_data = None
@@ -487,7 +487,7 @@ async def add_trade_review_label(
     trade_id: str,
     body: dict,
     db: Session = Depends(get_db),
-    _admin=Depends(require_platform_admin),
+    _admin=Depends(require_tenant_admin),
 ):
     """Add a review label to a trade for failure clustering."""
     label = body.get("label", "")
@@ -538,7 +538,7 @@ async def add_trade_review_label(
 async def get_trade_labels(
     trade_id: str,
     db: Session = Depends(get_db),
-    _admin=Depends(require_platform_admin),
+    _admin=Depends(require_tenant_admin),
 ):
     """List all review labels for a trade."""
     try:
@@ -568,7 +568,7 @@ async def get_trade_labels(
 async def get_trade_review(
     trade_id: str,
     db: Session = Depends(get_db),
-    _admin=Depends(require_platform_admin),
+    _admin=Depends(require_tenant_admin),
 ):
     """Get trade review info including FeatureSnapshot and labels."""
     feature_snapshot = None

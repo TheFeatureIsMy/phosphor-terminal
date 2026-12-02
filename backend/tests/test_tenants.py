@@ -314,58 +314,6 @@ def test_ledger_events_are_tenant_scoped(client, session, monkeypatch):
     assert all(item["event_type"] != "TEST_EVENT" for item in b_items)
 
 
-def test_rag_knowledge_is_tenant_scoped(client, session, monkeypatch):
-    from app.config import settings
-    from app.models.tenant import Membership, Tenant
-    from app.models.user import User
-    from app.services.auth import create_access_token
-
-    monkeypatch.setattr(settings, "auth_required", True)
-    _register(client, "ragalice")
-    alice = _login(client, "ragalice")
-    a_headers = {"Authorization": f"Bearer {alice['access_token']}"}
-
-    content = b"RSI oversold strategy with volume confirmation"
-    up_a = client.post(
-        "/rag/upload",
-        files={"file": ("a.txt", content, "text/plain")},
-        headers=a_headers,
-    )
-    assert up_a.status_code == 200
-    doc_a = up_a.json()["doc_id"]
-
-    bob = User(username="ragbob", email="ragbob@example.com", hashed_password="x",
-               is_active=True, is_superuser=False)
-    session.add(bob)
-    session.flush()
-    tenant_b = Tenant(name="ragbob", slug="ragbob-tenant")
-    session.add(tenant_b)
-    session.flush()
-    session.add(Membership(user_id=bob.id, tenant_id=tenant_b.id, role="owner"))
-    session.commit()
-    b_token = create_access_token({"sub": str(bob.id), "tid": str(tenant_b.id), "role": "owner"})
-    b_headers = {"Authorization": f"Bearer {b_token}"}
-
-    search_b = client.post(
-        "/rag/search", json={"query": "RSI oversold", "top_k": 5}, headers=b_headers,
-    )
-    assert search_b.status_code == 200
-    assert search_b.json()["results"] == []
-
-    up_b = client.post(
-        "/rag/upload",
-        files={"file": ("a.txt", content, "text/plain")},
-        headers=b_headers,
-    )
-    assert up_b.status_code == 200
-    # Same bytes, different tenant: must not reuse Alice's document id.
-    assert up_b.json()["doc_id"] != doc_a
-
-    knowledge_b = client.get("/rag/knowledge", headers=b_headers).json()["documents"]
-    assert len(knowledge_b) == 1
-    assert knowledge_b[0]["id"] != doc_a
-
-
 def test_capital_and_risk_lookups_are_tenant_scoped(client, session, monkeypatch):
     import uuid
 

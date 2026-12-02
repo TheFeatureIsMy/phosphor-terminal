@@ -4,8 +4,11 @@ import {
   ColorType,
   HistogramSeries,
   createChart,
+  createSeriesMarkers,
   type IChartApi,
   type ISeriesApi,
+  type ISeriesMarkersPluginApi,
+  type SeriesMarker,
   type Time,
 } from "lightweight-charts";
 
@@ -18,8 +21,24 @@ export interface DeskCandle {
   volume?: number;
 }
 
+export interface DeskPriceLine {
+  price: number;
+  title: string;
+  color: string;
+}
+
+export interface DeskMarker {
+  time: number;
+  position: "aboveBar" | "belowBar" | "inBar";
+  color: string;
+  shape: "circle" | "square" | "arrowUp" | "arrowDown";
+  text?: string;
+}
+
 export function DeskChart({
   candles,
+  priceLines = [],
+  markers = [],
   volume = false,
   background = "#121216",
   text = "#9ba0ae",
@@ -28,6 +47,8 @@ export function DeskChart({
   down = "#ff4d6d",
 }: {
   candles: DeskCandle[];
+  priceLines?: DeskPriceLine[];
+  markers?: DeskMarker[];
   volume?: boolean;
   background?: string;
   text?: string;
@@ -38,7 +59,9 @@ export function DeskChart({
   const node = useRef<HTMLDivElement>(null);
   const chart = useRef<IChartApi | null>(null);
   const series = useRef<ISeriesApi<"Candlestick"> | null>(null);
+  const markersPlugin = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
   const volumeSeries = useRef<ISeriesApi<"Histogram"> | null>(null);
+  const activeLines = useRef<ReturnType<ISeriesApi<"Candlestick">["createPriceLine"]>[]>([]);
 
   useEffect(() => {
     const el = node.current;
@@ -82,11 +105,14 @@ export function DeskChart({
     if (bars) next.priceScale("volume").applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } });
     chart.current = next;
     series.current = price;
+    markersPlugin.current = createSeriesMarkers(price, []);
     volumeSeries.current = bars;
     const observer = new ResizeObserver(() => next.timeScale().fitContent());
     observer.observe(el);
     return () => {
       observer.disconnect();
+      markersPlugin.current?.detach();
+      markersPlugin.current = null;
       next.remove();
       chart.current = null;
       series.current = null;
@@ -113,6 +139,48 @@ export function DeskChart({
     );
     chart.current?.timeScale().fitContent();
   }, [candles]);
+
+  useEffect(() => {
+    const s = series.current;
+    if (!s) return;
+    for (const line of activeLines.current) {
+      try {
+        s.removePriceLine(line);
+      } catch {
+        // ignore detached line cleanup
+      }
+    }
+    activeLines.current = [];
+    for (const item of priceLines) {
+      if (!Number.isFinite(item.price) || item.price <= 0) continue;
+      activeLines.current.push(
+        s.createPriceLine({
+          price: item.price,
+          color: item.color,
+          lineWidth: 1,
+          lineStyle: 2,
+          axisLabelVisible: true,
+          title: item.title,
+        }),
+      );
+    }
+  }, [priceLines, candles]);
+
+  useEffect(() => {
+    if (!markersPlugin.current) return;
+    const mapped: SeriesMarker<Time>[] = markers
+      .filter((m) => Number.isFinite(m.time))
+      .slice()
+      .sort((a, b) => a.time - b.time)
+      .map((m) => ({
+        time: m.time as Time,
+        position: m.position,
+        color: m.color,
+        shape: m.shape,
+        text: m.text,
+      }));
+    markersPlugin.current.setMarkers(mapped);
+  }, [markers, candles]);
 
   return <div ref={node} className="h-full min-h-0 w-full" />;
 }

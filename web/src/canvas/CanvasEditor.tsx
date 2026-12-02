@@ -58,11 +58,12 @@ const edgeTypes: EdgeTypes = {
   mtfGuard: MTFGuardEdge,
 };
 
-/* 节点调色板：点击添加到画布 */
-const PALETTE: { type: string; label: string; make: () => Node }[] = [
+/* 节点调色板：按三大类自由积木分组，全部接入 DSL 校验与求值器 */
+const PALETTE: { type: string; label: string; group: "core" | "alphaloop" | "hotspots"; make: () => Node }[] = [
   {
     type: "signalInput",
     label: "信号输入",
+    group: "core",
     make: () => ({
       id: `n_${Date.now()}_sig`,
       type: "signalInput",
@@ -73,6 +74,7 @@ const PALETTE: { type: string; label: string; make: () => Node }[] = [
   {
     type: "indicatorCondition",
     label: "指标条件",
+    group: "core",
     make: () => ({
       id: `n_${Date.now()}_ind`,
       type: "indicatorCondition",
@@ -81,18 +83,9 @@ const PALETTE: { type: string; label: string; make: () => Node }[] = [
     }),
   },
   {
-    type: "filter",
-    label: "过滤器",
-    make: () => ({
-      id: `n_${Date.now()}_flt`,
-      type: "filter",
-      position: { x: 300, y: 300 },
-      data: { ruleType: "manipulation_score", maxScore: 0.5 },
-    }),
-  },
-  {
     type: "positionSizing",
-    label: "仓位",
+    label: "仓位管理",
+    group: "core",
     make: () => ({
       id: `n_${Date.now()}_pos`,
       type: "positionSizing",
@@ -102,7 +95,8 @@ const PALETTE: { type: string; label: string; make: () => Node }[] = [
   },
   {
     type: "riskPolicy",
-    label: "风控",
+    label: "止损风控",
+    group: "core",
     make: () => ({
       id: `n_${Date.now()}_risk`,
       type: "riskPolicy",
@@ -113,6 +107,7 @@ const PALETTE: { type: string; label: string; make: () => Node }[] = [
   {
     type: "executionOutput",
     label: "执行输出",
+    group: "core",
     make: () => ({
       id: `n_${Date.now()}_out`,
       type: "executionOutput",
@@ -121,8 +116,20 @@ const PALETTE: { type: string; label: string; make: () => Node }[] = [
     }),
   },
   {
+    type: "filter",
+    label: "庄家评分过滤",
+    group: "alphaloop",
+    make: () => ({
+      id: `n_${Date.now()}_flt`,
+      type: "filter",
+      position: { x: 300, y: 300 },
+      data: { ruleType: "manipulation_score", maxScore: 0.5 },
+    }),
+  },
+  {
     type: "structureDefense",
     label: "结构防御",
+    group: "alphaloop",
     make: () => ({
       id: `n_${Date.now()}_struct`,
       type: "structureDefense",
@@ -131,68 +138,9 @@ const PALETTE: { type: string; label: string; make: () => Node }[] = [
     }),
   },
   {
-    type: "accountRisk",
-    label: "账户风控",
-    make: () => ({
-      id: `n_${Date.now()}_acct`,
-      type: "accountRisk",
-      position: { x: 560, y: 480 },
-      data: { maxDailyLoss: 0.03, maxWeeklyLoss: 0.08, maxConsecutiveLosses: 4 },
-    }),
-  },
-  {
-    type: "sentimentNews",
-    label: "情绪/新闻",
-    make: () => ({
-      id: `n_${Date.now()}_sent`,
-      type: "sentimentNews",
-      position: { x: 60, y: 480 },
-      data: { ruleType: "sentiment_filter", source: "combined", minSentiment: 0, requirePositive: false },
-    }),
-  },
-  {
-    type: "trending",
-    label: "热点/趋势",
-    make: () => ({
-      id: `n_${Date.now()}_trend`,
-      type: "trending",
-      position: { x: 60, y: 640 },
-      data: { ruleType: "news_heat_filter", minHeatScore: 50, keywords: [] },
-    }),
-  },
-  {
-    type: "funding",
-    label: "资金费率",
-    make: () => ({
-      id: `n_${Date.now()}_fund`,
-      type: "funding",
-      position: { x: 1080, y: 480 },
-      data: { ruleType: "funding_filter", maxFundingRate: 0.0001, avoidCrowded: true },
-    }),
-  },
-  {
-    type: "onchain",
-    label: "链上/巨鲸",
-    make: () => ({
-      id: `n_${Date.now()}_onch`,
-      type: "onchain",
-      position: { x: 1080, y: 640 },
-      data: { ruleType: "onchain_filter", whaleThreshold: 1000000, requireInflow: false },
-    }),
-  },
-  {
-    type: "circuitBreaker",
-    label: "熔断保护",
-    make: () => ({
-      id: `n_${Date.now()}_cb`,
-      type: "circuitBreaker",
-      position: { x: 1080, y: 800 },
-      data: { ruleType: "circuit_breaker_filter", blockWhenTripped: true, respectKillSwitch: true },
-    }),
-  },
-  {
     type: "structureSignal",
     label: "结构信号",
+    group: "alphaloop",
     make: () => ({
       id: `n_${Date.now()}_ssig`,
       type: "structureSignal",
@@ -201,18 +149,9 @@ const PALETTE: { type: string; label: string; make: () => Node }[] = [
     }),
   },
   {
-    type: "aiGrowth",
-    label: "AI 成长",
-    make: () => ({
-      id: `n_${Date.now()}_grow`,
-      type: "aiGrowth",
-      position: { x: 560, y: 800 },
-      data: { ruleType: "ai_growth_filter", mode: "winning_pattern", minConfidence: 0.6 },
-    }),
-  },
-  {
     type: "mtfGuard",
     label: "多周期守卫",
+    group: "alphaloop",
     make: () => ({
       id: `n_${Date.now()}_mtf`,
       type: "mtfGuard",
@@ -228,6 +167,83 @@ const PALETTE: { type: string; label: string; make: () => Node }[] = [
         shadowWindow: { mode: "shadow", maxFastCandles: 3, allowLowTfTouch: true, allowLowTfUpdateFilledRatio: false },
         violationPolicy: { temporaryViolation: "hold", reclaimPending: "hold", confirmedReclaim: "allow", confirmedBreak: "block" },
       },
+    }),
+  },
+  {
+    type: "funding",
+    label: "资金费率",
+    group: "alphaloop",
+    make: () => ({
+      id: `n_${Date.now()}_fund`,
+      type: "funding",
+      position: { x: 1080, y: 480 },
+      data: { ruleType: "funding_filter", maxFundingRate: 0.0001, avoidCrowded: true },
+    }),
+  },
+  {
+    type: "onchain",
+    label: "链上 / 巨鲸",
+    group: "alphaloop",
+    make: () => ({
+      id: `n_${Date.now()}_onch`,
+      type: "onchain",
+      position: { x: 1080, y: 640 },
+      data: { ruleType: "onchain_filter", whaleThreshold: 1000000, requireInflow: false },
+    }),
+  },
+  {
+    type: "accountRisk",
+    label: "账户风控",
+    group: "alphaloop",
+    make: () => ({
+      id: `n_${Date.now()}_acct`,
+      type: "accountRisk",
+      position: { x: 560, y: 480 },
+      data: { maxDailyLoss: 0.03, maxWeeklyLoss: 0.08, maxConsecutiveLosses: 4 },
+    }),
+  },
+  {
+    type: "circuitBreaker",
+    label: "熔断保护",
+    group: "alphaloop",
+    make: () => ({
+      id: `n_${Date.now()}_cb`,
+      type: "circuitBreaker",
+      position: { x: 1080, y: 800 },
+      data: { ruleType: "circuit_breaker_filter", blockWhenTripped: true, respectKillSwitch: true },
+    }),
+  },
+  {
+    type: "aiGrowth",
+    label: "AI 共振",
+    group: "alphaloop",
+    make: () => ({
+      id: `n_${Date.now()}_grow`,
+      type: "aiGrowth",
+      position: { x: 560, y: 800 },
+      data: { ruleType: "ai_growth_filter", mode: "winning_pattern", minConfidence: 0.6 },
+    }),
+  },
+  {
+    type: "trending",
+    label: "突发热点 / 趋势",
+    group: "hotspots",
+    make: () => ({
+      id: `n_${Date.now()}_trend`,
+      type: "trending",
+      position: { x: 60, y: 640 },
+      data: { ruleType: "news_heat_filter", minHeatScore: 50, keywords: ["ETF", "SOL"] },
+    }),
+  },
+  {
+    type: "sentimentNews",
+    label: "X / 新闻情绪",
+    group: "hotspots",
+    make: () => ({
+      id: `n_${Date.now()}_sent`,
+      type: "sentimentNews",
+      position: { x: 60, y: 480 },
+      data: { ruleType: "sentiment_filter", source: "combined", minSentiment: 0.1, requirePositive: false },
     }),
   },
 ];
@@ -367,18 +383,28 @@ export function CanvasEditor({
           <Sparkles className="size-4" />
           AI 助手
         </button>
-        <div className="mb-1 mt-1 font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-text-3">
-          节点
-        </div>
-        {PALETTE.map((p) => (
-          <button
-            key={p.type}
-            onClick={() => addNode(p.make)}
-            className="flex items-center gap-2 rounded-lg border border-border bg-surface px-2.5 py-2 text-left text-[12px] font-medium text-text-2 transition-colors hover:border-accent-text/40 hover:text-text"
-          >
-            <Plus className="size-3 shrink-0 text-accent-text" />
-            {p.label}
-          </button>
+        {(
+          [
+            { key: "core", label: "基础技术" },
+            { key: "alphaloop", label: "自产情报" },
+            { key: "hotspots", label: "突发热点 & X" },
+          ] as const
+        ).map((grp) => (
+          <div key={grp.key} className="space-y-1">
+            <div className="mb-1 mt-2 font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-text-3">
+              {grp.label}
+            </div>
+            {PALETTE.filter((p) => p.group === grp.key).map((p) => (
+              <button
+                key={p.type}
+                onClick={() => addNode(p.make)}
+                className="flex w-full items-center gap-2 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-left text-[11.5px] font-medium text-text-2 transition-colors hover:border-accent-text/40 hover:text-text"
+              >
+                <Plus className="size-3 shrink-0 text-accent-text" />
+                {p.label}
+              </button>
+            ))}
+          </div>
         ))}
         <div className="mt-2 border-t border-border/40 pt-2">
           <button

@@ -26,6 +26,7 @@ import app.domain.feature  # noqa: F401, E402
 import app.domain.growth  # noqa: F401, E402
 import app.domain.ledger  # noqa: F401, E402
 import app.domain.manipulation  # noqa: F401, E402
+import app.domain.paper_signal  # noqa: F401, E402
 import app.domain.order  # noqa: F401, E402
 import app.domain.outbox  # noqa: F401, E402
 import app.domain.provider  # noqa: F401, E402

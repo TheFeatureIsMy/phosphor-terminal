@@ -28,6 +28,16 @@ function hasV3Nodes(nodes: Node[]): boolean {
   return nodes.some(n => n.type === 'mtfGuard')
 }
 
+const ALT_DATA_NODE_TYPES = new Set([
+  'sentimentNews',
+  'trending',
+  'funding',
+  'onchain',
+  'circuitBreaker',
+  'structureSignal',
+  'aiGrowth',
+])
+
 export function graphToDsl(nodes: Node[], edges: Edge[]): ConvertResult {
   if (hasV3Nodes(nodes)) {
     return graphToDslV3(nodes, edges)
@@ -67,13 +77,23 @@ function graphToDslV25(nodes: Node[], edges: Edge[]): ConvertResult {
 
   const entryRules: DSLRule[] = []
   for (const edge of entryEdges) {
-    const node = conditionNodes.find(n => n.id === edge.source)
-    if (node) entryRules.push(conditionToRule(asData<IndicatorConditionData>(node)))
+    const cond = conditionNodes.find(n => n.id === edge.source)
+    if (cond) {
+      entryRules.push(conditionToRule(asData<IndicatorConditionData>(cond)))
+    } else {
+      const altNode = filterNodes.find(n => n.id === edge.source)
+      if (altNode) entryRules.push(nodeToFilterRule(altNode))
+    }
   }
   const exitRules: DSLRule[] = []
   for (const edge of exitEdges) {
-    const node = conditionNodes.find(n => n.id === edge.source)
-    if (node) exitRules.push(conditionToRule(asData<IndicatorConditionData>(node)))
+    const cond = conditionNodes.find(n => n.id === edge.source)
+    if (cond) {
+      exitRules.push(conditionToRule(asData<IndicatorConditionData>(cond)))
+    } else {
+      const altNode = filterNodes.find(n => n.id === edge.source)
+      if (altNode) exitRules.push(nodeToFilterRule(altNode))
+    }
   }
 
   if (entryRules.length === 0) errors.push({ message: '至少需要一条入场条件' })
@@ -82,7 +102,9 @@ function graphToDslV25(nodes: Node[], edges: Edge[]): ConvertResult {
   const filters: DSLRule[] = []
   for (const edge of filterEdges) {
     const node = filterNodes.find(n => n.id === edge.source)
-    if (node) filters.push(nodeToFilterRule(node))
+    if (node && (node.type === 'filter' || ALT_DATA_NODE_TYPES.has(node.type as string))) {
+      filters.push(nodeToFilterRule(node))
+    }
   }
 
   let positionSizing = { type: 'fixed_pct' as const, position_pct: 0.02 }
@@ -174,13 +196,23 @@ function graphToDslV3(nodes: Node[], edges: Edge[]): ConvertResult {
 
   const entryRules: DSLRule[] = []
   for (const edge of entryEdges) {
-    const node = conditionNodes.find(n => n.id === edge.source)
-    if (node) entryRules.push(conditionToRule(asData<IndicatorConditionData>(node)))
+    const cond = conditionNodes.find(n => n.id === edge.source)
+    if (cond) {
+      entryRules.push(conditionToRule(asData<IndicatorConditionData>(cond)))
+    } else {
+      const altNode = filterNodes.find(n => n.id === edge.source)
+      if (altNode) entryRules.push(nodeToFilterRule(altNode))
+    }
   }
   const exitRules: DSLRule[] = []
   for (const edge of exitEdges) {
-    const node = conditionNodes.find(n => n.id === edge.source)
-    if (node) exitRules.push(conditionToRule(asData<IndicatorConditionData>(node)))
+    const cond = conditionNodes.find(n => n.id === edge.source)
+    if (cond) {
+      exitRules.push(conditionToRule(asData<IndicatorConditionData>(cond)))
+    } else {
+      const altNode = filterNodes.find(n => n.id === edge.source)
+      if (altNode) exitRules.push(nodeToFilterRule(altNode))
+    }
   }
 
   if (entryRules.length === 0) errors.push({ message: '至少需要一条入场条件' })
@@ -189,7 +221,9 @@ function graphToDslV3(nodes: Node[], edges: Edge[]): ConvertResult {
   const filters: DSLRule[] = []
   for (const edge of filterEdges) {
     const node = filterNodes.find(n => n.id === edge.source)
-    if (node) filters.push(nodeToFilterRule(node))
+    if (node && (node.type === 'filter' || ALT_DATA_NODE_TYPES.has(node.type as string))) {
+      filters.push(nodeToFilterRule(node))
+    }
   }
 
   // Position policy
@@ -292,7 +326,7 @@ function graphToDslV3(nodes: Node[], edges: Edge[]): ConvertResult {
           fallback_stop_pct: fallbackStopPct,
         }
       : {
-          mode: 'fixed',
+          mode: 'fixed_pct',
           fallback_stop_pct: fallbackStopPct,
         },
     position_policy: {
@@ -305,7 +339,7 @@ function graphToDslV3(nodes: Node[], edges: Edge[]): ConvertResult {
       max_snapshot_miss_ticks: 3,
       hard_disconnect_timeout_ms: 30000,
       fallback_stop_pct: fallbackStopPct,
-      emergency_action: 'flatten',
+      emergency_action: 'market_close',
     },
     mtf_guards: mtfGuards.length > 0 ? mtfGuards : undefined,
     metadata: {},
@@ -351,6 +385,10 @@ function nodeToFilterRule(node: Node): DSLRule {
       return {
         type: 'sentiment_filter',
         indicator: 'sentiment_score',
+        params: {
+          source: (d.source as string) ?? 'combined',
+          requirePositive: Boolean(d.requirePositive),
+        },
         operator: '>=',
         value: (d.minSentiment as number) ?? 0,
         missing_data_policy: 'degrade_to_paper_only',
@@ -359,6 +397,9 @@ function nodeToFilterRule(node: Node): DSLRule {
       return {
         type: 'news_heat_filter',
         indicator: 'news_heat',
+        params: {
+          keywords: Array.isArray(d.keywords) ? d.keywords : [],
+        },
         operator: '>=',
         value: (d.minHeatScore as number) ?? 50,
         missing_data_policy: 'degrade_to_paper_only',
@@ -367,6 +408,9 @@ function nodeToFilterRule(node: Node): DSLRule {
       return {
         type: 'funding_filter',
         indicator: 'funding_rate',
+        params: {
+          avoidCrowded: d.avoidCrowded !== false,
+        },
         operator: '<=',
         value: (d.maxFundingRate as number) ?? 0.0001,
         missing_data_policy: 'degrade_to_paper_only',
@@ -375,6 +419,9 @@ function nodeToFilterRule(node: Node): DSLRule {
       return {
         type: 'onchain_filter',
         indicator: 'whale_netflow',
+        params: {
+          requireInflow: Boolean(d.requireInflow),
+        },
         operator: '>=',
         value: (d.whaleThreshold as number) ?? 0,
         missing_data_policy: 'degrade_to_paper_only',
@@ -417,7 +464,7 @@ function filterToRule(data: FilterData): DSLRule {
   if (data.maxScore != null) rule.max_score = data.maxScore
   if (data.candles != null) rule.candles = data.candles
   if (data.maxExposurePct != null) rule.max_exposure_pct = data.maxExposurePct
-  if (data.minConfidence != null) rule.min_confidence = String(data.minConfidence)
+  if (data.minConfidence != null) rule.min_confidence = Number(data.minConfidence)
   if (data.missingDataPolicy) rule.missing_data_policy = data.missingDataPolicy
   return rule
 }

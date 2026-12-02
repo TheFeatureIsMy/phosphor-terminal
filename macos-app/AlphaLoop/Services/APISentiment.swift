@@ -45,16 +45,16 @@ struct APISentiment {
     let client: any NetworkClientProtocol
 
     func getSummary() async throws -> SentimentSummaryResponse {
-        try await client.get("/sentiment/summary")
+        try await client.get("/api/sentiment/summary")
     }
 
     func getMarketSentiment(symbol: String, days: Int = 7) async throws -> [SentimentTrendPoint] {
-        try await client.get("/sentiment/market/\(symbol)?days=\(days)")
+        try await client.get("/api/sentiment/market/\(symbol)?days=\(days)")
     }
 
     func analyzeText(_ text: String) async throws -> TextSentimentResponse {
         struct Body: Encodable { let text: String }
-        return try await client.post("/sentiment/analyze", body: Body(text: text))
+        return try await client.post("/api/sentiment/analyze", body: Body(text: text))
     }
 }
 

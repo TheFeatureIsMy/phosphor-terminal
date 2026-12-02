@@ -4,9 +4,10 @@ strategy drafts from failure clusters.
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -46,6 +47,13 @@ class ShadowStrategyDraftResponse(BaseModel):
 
     model_config = {"from_attributes": True}
 
+    @field_validator("created_at", "updated_at", mode="before")
+    @classmethod
+    def _coerce_dt(cls, v):
+        if isinstance(v, datetime):
+            return v.isoformat()
+        return v
+
 
 class ValidationResponse(BaseModel):
     valid: bool
@@ -81,6 +89,13 @@ class UpgradeRequestResponse(BaseModel):
     created_at: str | None = None
 
     model_config = {"from_attributes": True}
+
+    @field_validator("approved_at", "created_at", mode="before")
+    @classmethod
+    def _coerce_upgrade_dt(cls, v):
+        if isinstance(v, datetime):
+            return v.isoformat()
+        return v
 
 
 class ApproveRequest(BaseModel):
@@ -197,6 +212,21 @@ def backtest_shadow_strategy(
         return BacktestResponse(**result)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.get(
+    "/api/shadow-strategies/{shadow_strategy_id}/comparison",
+    tags=["shadow-strategy"],
+)
+def compare_shadow_strategy(
+    shadow_strategy_id: uuid.UUID,
+    db: Session = Depends(get_db),
+):
+    """Return baseline vs shadow backtest comparison metrics and deltas."""
+    try:
+        return _validation.get_comparison(db, shadow_strategy_id)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
 
 
 @router.post(

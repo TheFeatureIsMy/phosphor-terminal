@@ -1,11 +1,14 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Waves, Layers } from "lucide-react";
+import { DeskChart, type DeskCandle, type DeskMarker, type DeskPriceLine } from "@/components/desk/DeskChart";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { EmptyState } from "@/components/shell/EmptyState";
 import { VoltCard } from "@/components/shell/VoltCard";
 import { MetricTileGrid } from "@/components/shell/MetricTile";
 import { FadeIn } from "@/components/effects/FadeIn";
-import { useMarketStructure } from "@/lib/hooks";
+import { api } from "@/lib/api";
+import { useManipulationCases, useMarketStructure } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
 
 const TIMEFRAMES = ["5m", "15m", "1h", "4h"];
@@ -30,9 +33,71 @@ function zoneTone(direction: string, status: string): string {
   return direction === "bullish" ? "var(--bull)" : "var(--bear)";
 }
 
+const STAGE_MARKERS: Record<string, { label: string; color: string; position: DeskMarker["position"]; shape: DeskMarker["shape"] }> = {
+  accumulate: { label: "吸筹", color: "#38bdf8", position: "belowBar", shape: "circle" },
+  markup: { label: "拉盘", color: "#3df584", position: "belowBar", shape: "arrowUp" },
+  distribute: { label: "派发", color: "#fbbf24", position: "aboveBar", shape: "circle" },
+  markdown: { label: "出货", color: "#ff4d6d", position: "aboveBar", shape: "arrowDown" },
+  suspected: { label: "疑似", color: "#a78bfa", position: "aboveBar", shape: "square" },
+};
+
 export default function MarketStructurePage() {
   const [tf, setTf] = useState("5m");
   const { data } = useMarketStructure("BTC/USDT", tf);
+  const { data: manipCases } = useManipulationCases(false);
+  const candlesQ = useQuery({
+    queryKey: ["structure", "candles", tf],
+    queryFn: () => api.get<{ candles: DeskCandle[] }>(`/api/v2/trace/candles?timeframe=${encodeURIComponent(tf)}`),
+    refetchInterval: 30_000,
+  });
+
+  const priceLines = useMemo<DeskPriceLine[]>(() => {
+    const out: DeskPriceLine[] = [];
+    for (const z of (data?.zones ?? []).filter((z) => z.status === "active").slice(0, 6)) {
+      const color = z.direction === "bullish" ? "#3df584" : "#ff4d6d";
+      out.push({ price: z.price_top, title: `${z.zone_type} H`, color });
+      out.push({ price: z.price_bottom, title: `${z.zone_type} L`, color });
+    }
+    for (const p of (data?.liquidity_pools ?? []).slice(0, 4)) {
+      out.push({ price: p.price_level, title: `${p.side} Liq`, color: "#a78bfa" });
+    }
+    return out;
+  }, [data]);
+
+  const candles = candlesQ.data?.candles ?? [];
+
+  const markers = useMemo<DeskMarker[]>(() => {
+    if (candles.length === 0 || !manipCases?.length) return [];
+    const minT = candles[0].time;
+    const maxT = candles[candles.length - 1].time;
+    const snapTime = (tsSec: number) => {
+      let best = candles[0].time;
+      let diff = Math.abs(best - tsSec);
+      for (const bar of candles) {
+        const d = Math.abs(bar.time - tsSec);
+        if (d < diff) {
+          diff = d;
+          best = bar.time;
+        }
+      }
+      return best;
+    };
+    const out: DeskMarker[] = [];
+    for (const c of manipCases.filter((item) => item.symbol === "BTC/USDT").slice(0, 8)) {
+      const tsSec = Math.floor(Date.parse(c.updated_at || c.created_at) / 1000);
+      if (!Number.isFinite(tsSec)) continue;
+      if (tsSec < minT - 86400 || tsSec > maxT + 86400) continue;
+      const style = STAGE_MARKERS[c.lifecycle_stage.toLowerCase()] ?? STAGE_MARKERS.suspected;
+      out.push({
+        time: snapTime(tsSec),
+        position: style.position,
+        color: style.color,
+        shape: style.shape,
+        text: `${c.manipulation_type}·${style.label}`,
+      });
+    }
+    return out;
+  }, [candles, manipCases]);
 
   return (
     <div className="mx-auto w-full max-w-[1340px] space-y-4 px-7 py-6">
@@ -70,6 +135,26 @@ export default function MarketStructurePage() {
             { label: "结构事件", value: `${data?.events.length ?? 0}`, color: "var(--warn)" },
           ]}
         />
+      </FadeIn>
+
+      <FadeIn index={1}>
+        <VoltCard className="overflow-hidden">
+          <div className="flex items-center justify-between border-b border-border px-5 py-3 font-mono text-[11px] uppercase tracking-[0.08em] text-text-2">
+            <span>结构标尺 K 线图 (FVG / OB / 流动性池 + 操纵阶段叠加)</span>
+            <span className="text-text-3">
+              {candles.length > 0
+                ? `${candles.length} 根 K 线 · ${priceLines.length} 条结构线 · ${markers.length} 个操纵标注`
+                : "等待行情"}
+            </span>
+          </div>
+          <div className="h-[320px] w-full p-2">
+            {candles.length > 0 ? (
+              <DeskChart candles={candles} priceLines={priceLines} markers={markers} volume />
+            ) : (
+              <EmptyState compact icon={<Waves />} title="暂无 K 线行情" description="后端连接公开行情后会自动在此叠加显示结构支撑/压力与流动性池。" />
+            )}
+          </div>
+        </VoltCard>
       </FadeIn>
 
       <div className="grid grid-cols-2 gap-3.5">

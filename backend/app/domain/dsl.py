@@ -150,8 +150,29 @@ class SignalConfirmationRule(BaseModel):
 
 class ManipulationScoreFilterRule(BaseModel):
     type: Literal["manipulation_score_filter"]
-    max_score: float = Field(ge=0.0, le=1.0)
+    min_score: Optional[float] = Field(default=None, ge=0.0, le=1.0)
+    max_score: Optional[float] = Field(default=None, ge=0.0, le=1.0)
+    allowed_stages: Optional[list[str]] = None
     missing_data_policy: str = Field(default="reject")
+
+
+class AltDataFilterRule(BaseModel):
+    type: Literal[
+        "sentiment_filter",
+        "news_heat_filter",
+        "funding_filter",
+        "onchain_filter",
+        "circuit_breaker_filter",
+        "structure_signal_filter",
+        "ai_growth_filter",
+    ]
+    indicator: DSLIndicator
+    params: dict[str, Any] = Field(default_factory=dict)
+    operator: DSLOperator
+    value: Optional[float | int] = None
+    min_value: Optional[float | int] = None
+    max_value: Optional[float | int] = None
+    missing_data_policy: str = Field(default="degrade_to_paper_only")
 
 
 class VolumeFilterRule(BaseModel):
@@ -186,6 +207,7 @@ DSLRule = Annotated[
         IndicatorCrossRule,
         SignalConfirmationRule,
         ManipulationScoreFilterRule,
+        AltDataFilterRule,
         VolumeFilterRule,
         VolatilityFilterRule,
         CooldownFilterRule,
@@ -354,29 +376,6 @@ class TimeframeIntegrityPolicy(BaseModel):
     allow_low_timeframe_to_update_filled_ratio: bool = True
 
 
-class RulePackageV3(BaseModel):
-    schema_version: Literal["3.0"]
-    strategy: StrategyMeta
-    runtime_mode: RuntimeMode = Field(default_factory=RuntimeMode)
-    data_requirements: DataRequirements = Field(default_factory=DataRequirements)
-    entry_logic: RuleGroup
-    exit_logic: RuleGroup
-    filters: list[DSLRule] = Field(default_factory=list)
-    stop_policy: StopPolicy = Field(default_factory=StopPolicy)
-    position_policy: PositionPolicy = Field(default_factory=PositionPolicy)
-    add_position_policy: AddPositionPolicy = Field(default_factory=AddPositionPolicy)
-    account_risk_policy: AccountRiskPolicy = Field(default_factory=AccountRiskPolicy)
-    disconnect_protection: DisconnectProtection = Field(default_factory=DisconnectProtection)
-    execution_policy: ExecutionPolicy = Field(default_factory=ExecutionPolicy)
-    degradation_policy: DegradationPolicy = Field(default_factory=DegradationPolicy)
-    liquidity_execution_safety: LiquidityExecutionSafety = Field(default_factory=LiquidityExecutionSafety)
-    timeframe_integrity_policy: TimeframeIntegrityPolicy = Field(default_factory=TimeframeIntegrityPolicy)
-    metadata: DSLMetadata = Field(default_factory=DSLMetadata)
-
-
-# ── DSL v3.0 MTF Guard Models ──────────────────────────────────────
-
-
 class ShadowWindowConfig(BaseModel):
     """Configuration for the shadow observation window."""
     mode: str = "until_slow_candle_close"
@@ -406,3 +405,24 @@ class MTFGuardRule(BaseModel):
     shadow_window: ShadowWindowConfig = Field(default_factory=ShadowWindowConfig)
     violation_policy: ViolationPolicy = Field(default_factory=ViolationPolicy)
     reason_codes: dict[str, str] = Field(default_factory=dict)
+
+
+class RulePackageV3(BaseModel):
+    schema_version: Literal["3.0"]
+    strategy: StrategyMeta
+    runtime_mode: RuntimeMode = Field(default_factory=RuntimeMode)
+    data_requirements: DataRequirements = Field(default_factory=DataRequirements)
+    entry_logic: RuleGroup
+    exit_logic: RuleGroup
+    filters: list[DSLRule] = Field(default_factory=list)
+    stop_policy: StopPolicy = Field(default_factory=StopPolicy)
+    position_policy: PositionPolicy = Field(default_factory=PositionPolicy)
+    add_position_policy: AddPositionPolicy = Field(default_factory=AddPositionPolicy)
+    account_risk_policy: AccountRiskPolicy = Field(default_factory=AccountRiskPolicy)
+    disconnect_protection: DisconnectProtection = Field(default_factory=DisconnectProtection)
+    execution_policy: ExecutionPolicy = Field(default_factory=ExecutionPolicy)
+    degradation_policy: DegradationPolicy = Field(default_factory=DegradationPolicy)
+    liquidity_execution_safety: LiquidityExecutionSafety = Field(default_factory=LiquidityExecutionSafety)
+    timeframe_integrity_policy: TimeframeIntegrityPolicy = Field(default_factory=TimeframeIntegrityPolicy)
+    mtf_guards: list[MTFGuardRule] = Field(default_factory=list)
+    metadata: DSLMetadata = Field(default_factory=DSLMetadata)

@@ -1,9 +1,12 @@
-import { Grid3x3 } from "lucide-react";
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { ArrowRight, Grid3x3, Wand2 } from "lucide-react";
 import { PageHeader } from "@/components/shell/PageHeader";
+import { VoltButton } from "@/components/shell/VoltButton";
 import { VoltCard } from "@/components/shell/VoltCard";
 import { MetricTileGrid } from "@/components/shell/MetricTile";
 import { FadeIn } from "@/components/effects/FadeIn";
-import { useFailureClustering } from "@/lib/hooks";
+import { useFailureClustering, useGenerateShadowFromCluster } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
 
 const fmt2 = (v: number) =>
@@ -18,6 +21,10 @@ function severityTone(s: string): string {
 
 export default function FailureClusteringPage() {
   const { data } = useFailureClustering();
+  const generateShadow = useGenerateShadowFromCluster();
+  const navigate = useNavigate();
+  const [draftMsg, setDraftMsg] = useState("");
+  const [errMsg, setErrMsg] = useState("");
 
   return (
     <div className="mx-auto w-full max-w-[1340px] space-y-4 px-7 py-6">
@@ -73,8 +80,60 @@ export default function FailureClusteringPage() {
                     建议:{c.suggested_fix}
                   </div>
                 )}
+                <div className="mt-3 flex items-center justify-between gap-2 border-t border-border-subtle pt-3">
+                  {c.cluster_id ? (
+                    <VoltButton
+                      size="sm"
+                      variant="primary"
+                      disabled={generateShadow.isPending}
+                      onClick={() => {
+                        setErrMsg("");
+                        setDraftMsg("");
+                        generateShadow.mutate(c.cluster_id!, {
+                          onSuccess: (draft) => {
+                            setDraftMsg(
+                              `已由聚类「${c.label || c.cluster_name}」生成影子补丁草案 (${draft.id.slice(0, 8)}…)`,
+                            );
+                          },
+                          onError: (e) => setErrMsg((e as Error).message),
+                        });
+                      }}
+                    >
+                      <Wand2 className="h-3 w-3" />
+                      生成影子补丁草案
+                    </VoltButton>
+                  ) : (
+                    <span className="text-[11px] text-text-3">仅持久化聚类可生成补丁</span>
+                  )}
+                  <VoltButton
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => navigate("/optimization")}
+                  >
+                    策略优化
+                    <ArrowRight className="h-3 w-3" />
+                  </VoltButton>
+                </div>
               </VoltCard>
             ))}
+          </div>
+        )}
+        {(draftMsg || errMsg) && (
+          <div
+            className={cn(
+              "mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-[12px]",
+              errMsg
+                ? "border-[var(--bear)]/40 bg-[var(--bear)]/10 text-[var(--bear)]"
+                : "border-[var(--bull)]/40 bg-[var(--bull)]/10 text-[var(--bull)]",
+            )}
+          >
+            <span>{errMsg || draftMsg}</span>
+            {draftMsg && (
+              <VoltButton size="sm" variant="ghost" onClick={() => navigate("/optimization")}>
+                去校验并回测
+                <ArrowRight className="h-3 w-3" />
+              </VoltButton>
+            )}
           </div>
         )}
       </FadeIn>

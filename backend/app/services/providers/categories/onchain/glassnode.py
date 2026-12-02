@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from app.services.providers.base import (
     HealthCheckResult, ProviderCategory, ProviderStatus, RateLimitInfo,
 )
+from app.services.providers.http_client import base_asset, fetch_json
 
 
 class GlassnodeConfig(BaseModel):
@@ -69,3 +70,34 @@ class GlassnodeProvider:
 
     def mask_config(self, config: dict) -> dict:
         return dict(config)
+
+    async def fetch_onchain_metrics(
+        self, credentials: dict, config: dict, symbol: str,
+    ) -> dict | None:
+        """Fetch 24h exchange inflow and new-address velocity from Glassnode."""
+        api_key = (credentials or {}).get("api_key", "")
+        if not api_key:
+            return None
+        cfg = self.config_schema.model_validate(config or {})
+        asset = base_asset(symbol)
+        base = cfg.base_url.rstrip("/")
+        since = int(time.time()) - 86400 * 7
+        _, inflow_rows = await fetch_json(
+            f"{base}/v1/metrics/transactions/transfers_volume_to_exchanges_sum",
+            params={"a": asset, "i": "24h", "s": since, "api_key": api_key},
+            timeout_s=cfg.timeout_s,
+        )
+        _, new_addr_rows = await fetch_json(
+            f"{base}/v1/metrics/addresses/new_non_zero_count",
+            params={"a": asset, "i": "24h", "s": since, "api_key": api_key},
+            timeout_s=cfg.timeout_s,
+        )
+        inflow_val = float(inflow_rows[-1].get("v") or 0.0) if isinstance(inflow_rows, list) and inflow_rows else None
+        new_holders = int(new_addr_rows[-1].get("v") or 0) if isinstance(new_addr_rows, list) and new_addr_rows else None
+        if inflow_val is None and new_holders is None:
+            return None
+        return {
+            "provider": self.provider_name,
+            "exchange_inflow_24h": inflow_val or 0.0,
+            "new_holders_24h": new_holders or 0,
+        }

@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.database import get_db
-from app.security.deps import get_current_tenant_id
+from app.security.deps import get_current_tenant_id, parse_tenant_int, require_trader_role
 from app.domain.enums import CommandType, StrategyVersionStatus
 from app.domain.execution import StrategyRun
 from app.domain.order import ExecutionTrade
@@ -87,14 +87,22 @@ def _utcnow_naive() -> datetime:
 
 
 @router.post("/start-paper", response_model=TradingCommandResponse, status_code=202)
-def start_paper(req: StartPaperRequest, db: Session = Depends(get_db)):
+def start_paper(
+    req: StartPaperRequest,
+    db: Session = Depends(get_db),
+    _trader=Depends(require_trader_role),
+    tenant_raw: str | None = Depends(get_current_tenant_id),
+):
     """Start paper trading — wraps the v2 dry-run command chain.
 
     Paper mode is a Freqtrade dry-run marked with mode=paper in the command
     payload; no real funds are ever touched.
     """
+    tenant_id = parse_tenant_int(tenant_raw)
     version = db.get(StrategyVersion, req.strategy_version_id)
-    if version is None:
+    if version is None or (
+        tenant_id is not None and version.tenant_id not in (None, tenant_id)
+    ):
         raise HTTPException(status_code=404, detail="StrategyVersion not found")
 
     dsl = version.rule_dsl
@@ -121,6 +129,7 @@ def start_paper(req: StartPaperRequest, db: Session = Depends(get_db)):
         command_type=CommandType.START_DRYRUN.value,
         aggregate_type="strategy_version",
         aggregate_id=req.strategy_version_id,
+        tenant_id=tenant_id,
         payload={
             "dsl": dsl,
             "dsl_hash": dsl_hash,
@@ -132,6 +141,7 @@ def start_paper(req: StartPaperRequest, db: Session = Depends(get_db)):
             "api_port": req.api_port,
             "strategy_id": None,
             "strategy_version_id": str(req.strategy_version_id),
+            "tenant_id": tenant_id,
             "mode": "paper",
         },
         idempotency_key=idempotency_key,
@@ -156,6 +166,7 @@ def start_paper(req: StartPaperRequest, db: Session = Depends(get_db)):
 def start_live_small(
     req: StartLiveSmallRequest,
     db: Session = Depends(get_db),
+    _trader=Depends(require_trader_role),
     tenant_raw: str | None = Depends(get_current_tenant_id),
 ):
     """Start live_small trading — only after the full safety gate chain passes.
@@ -368,13 +379,29 @@ def _check_circuit_breaker_for_version(db: Session, strategy_version_id: uuid.UU
 
 
 @router.post("/disable-auto", response_model=DisableAutoResponse)
-def disable_auto(req: DisableAutoRequest, db: Session = Depends(get_db)):
-    """Disable automated trading: stop all active dry-runs and block new entries."""
+def disable_auto(
+    req: DisableAutoRequest,
+    db: Session = Depends(get_db),
+    _trader=Depends(require_trader_role),
+    tenant_raw: str | None = Depends(get_current_tenant_id),
+):
+    """Disable automated trading: stop active dry-runs and block new entries for this tenant."""
     from app.services.account_risk_firewall import AccountRiskFirewall
 
-    active_runs = list(db.scalars(
-        select(DryRunRun).where(DryRunRun.status.in_(["starting", "running"]))
-    ).all())
+    tenant_id = parse_tenant_int(tenant_raw)
+    stmt = select(DryRunRun).where(DryRunRun.status.in_(["starting", "running"]))
+    if tenant_id is not None:
+        tenant_version_ids = [
+            str(vid)
+            for vid in db.scalars(
+                select(StrategyVersion.id).where(StrategyVersion.tenant_id == tenant_id)
+            ).all()
+        ]
+        if tenant_version_ids:
+            stmt = stmt.where(DryRunRun.strategy_version_id.in_(tenant_version_ids))
+        else:
+            stmt = stmt.where(False)
+    active_runs = list(db.scalars(stmt).all())
 
     bus = CommandBusService(db)
     command_ids: list[uuid.UUID] = []
@@ -383,6 +410,7 @@ def disable_auto(req: DisableAutoRequest, db: Session = Depends(get_db)):
         cmd, _created = bus.enqueue(
             command_type=CommandType.STOP_DRYRUN.value,
             aggregate_type="dryrun_run",
+            tenant_id=tenant_id,
             payload={"dryrun_run_id": run.id, "reason": req.reason},
             idempotency_key=f"disable_auto:{run.id}:{hour_bucket}",
             requested_by=f"api:trading/disable-auto:{req.reason}",
@@ -393,6 +421,7 @@ def disable_auto(req: DisableAutoRequest, db: Session = Depends(get_db)):
     try:
         AccountRiskFirewall.activate_manual_block(
             reason=req.reason, db=db, updated_by="api:trading/disable-auto",
+            tenant_id=tenant_id,
         )
         firewall_active = True
     except Exception as e:  # pragma: no cover — firewall is in-memory
