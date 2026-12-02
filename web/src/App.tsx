@@ -9,6 +9,7 @@ import { CommandDock } from "@/components/shell/CommandDock";
 import { CommandPalette } from "@/components/shell/CommandPalette";
 import { ErrorBoundary } from "@/components/shell/ErrorBoundary";
 import { GlobalStatusBar } from "@/components/shell/GlobalStatusBar";
+import { LiveIgnitionDrawer } from "@/components/shell/LiveIgnitionDrawer";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { InviteAcceptPage, LoginPage } from "@/features/auth";
 import { getAuthToken } from "@/lib/api";
@@ -93,6 +94,7 @@ function PlaceholderPage({ title }: { title: string }) {
 
 function Shell() {
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [ignitionOpen, setIgnitionOpen] = useState(false);
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [entered, setEntered] = useState(
@@ -147,7 +149,10 @@ function Shell() {
             <Noise opacity={0.018} fps={10} blendMode="overlay" />
           </div>
 
-          <GlobalStatusBar onOpenPalette={() => setPaletteOpen(true)} />
+          <GlobalStatusBar
+            onOpenPalette={() => setPaletteOpen(true)}
+            onOpenIgnition={() => setIgnitionOpen(true)}
+          />
 
           <main className="relative z-10 flex min-h-0 flex-1 flex-col overflow-y-auto pb-28">
             <ErrorBoundary resetKey={pathname}>
@@ -186,7 +191,12 @@ function Shell() {
 
           <CommandDock />
         </div>
-        <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
+        <CommandPalette
+          open={paletteOpen}
+          onClose={() => setPaletteOpen(false)}
+          onOpenIgnition={() => setIgnitionOpen(true)}
+        />
+        <LiveIgnitionDrawer open={ignitionOpen} onClose={() => setIgnitionOpen(false)} />
       </ZenProvider>
     </ToastProvider>
   );

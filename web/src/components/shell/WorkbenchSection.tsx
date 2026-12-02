@@ -1,0 +1,82 @@
+import { createContext, useContext, type ReactNode } from "react";
+import { cn } from "@/lib/utils";
+
+const WorkbenchEmbedContext = createContext(false);
+
+export function WorkbenchEmbedProvider({
+  embedded = true,
+  children,
+}: {
+  embedded?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <WorkbenchEmbedContext.Provider value={embedded}>
+      {children}
+    </WorkbenchEmbedContext.Provider>
+  );
+}
+
+export function useEmbeddedWorkbench(): boolean {
+  return useContext(WorkbenchEmbedContext);
+}
+
+export function WorkbenchFrame({
+  children,
+  className,
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
+  const embedded = useEmbeddedWorkbench();
+  return (
+    <div
+      className={cn(
+        "mx-auto w-full max-w-[1520px]",
+        embedded ? "space-y-3 px-5 py-3" : "space-y-4 px-6 py-5",
+        className
+      )}
+    >
+      {children}
+    </div>
+  );
+}
+
+export function SectionBar({
+  eyebrow,
+  title,
+  badge,
+  trailing,
+  className,
+}: {
+  eyebrow?: string;
+  title: string;
+  badge?: ReactNode;
+  trailing?: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div
+      className={cn(
+        "flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] pb-2.5",
+        className
+      )}
+    >
+      <div className="flex items-center gap-2.5">
+        <span className="h-4 w-[2px] rounded-full bg-[#e5a93c] shadow-[0_0_8px_rgba(229,169,60,0.45)]" />
+        <div className="flex flex-wrap items-baseline gap-2">
+          {eyebrow && (
+            <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-[#e5a93c]/85">
+              {eyebrow}
+            </span>
+          )}
+          <h2 className="font-display text-[15px] font-bold tracking-tight text-[#eef0f3]">
+            {title}
+          </h2>
+          {badge}
+        </div>
+      </div>
+      {trailing && <div className="flex flex-wrap items-center gap-2">{trailing}</div>}
+    </div>
+  );
+}

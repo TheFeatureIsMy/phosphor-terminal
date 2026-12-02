@@ -1,17 +1,22 @@
-import { lazy, Suspense, useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useState, type CSSProperties } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
+import { AnimatePresence, motion } from "motion/react";
 import {
+  Activity,
   ArrowRight,
+  Brain,
   Flame,
   Layers,
   Play,
   Plus,
   Radar,
+  Search,
   ShieldAlert,
   Sparkles,
   TrendingUp,
 } from "lucide-react";
+import AnimatedList from "@/components/AnimatedList";
 import BorderGlow from "@/components/BorderGlow";
 import CountUp from "@/components/CountUp";
 import FuseButton from "@/components/FuseButton";
@@ -19,15 +24,20 @@ import GlareHover from "@/components/GlareHover";
 import LatticeLoader from "@/components/LatticeLoader";
 import RubberSegment from "@/components/RubberSegment";
 import SpecularButton from "@/components/SpecularButton";
+import SplitFlapText from "@/components/SplitFlapText";
+import SpotlightCard from "@/components/SpotlightCard";
 import StatusMark from "@/components/StatusMark";
+import Topography from "@/components/Topography";
 import WarmTooltip from "@/components/WarmTooltip";
 import { DeskChart, type DeskCandle, type DeskMarker, type DeskPriceLine } from "@/components/desk/DeskChart";
-import { PageHeader } from "@/components/shell/PageHeader";
 import { VoltButton } from "@/components/shell/VoltButton";
 import { VoltCard } from "@/components/shell/VoltCard";
+import { WorkbenchEmbedProvider } from "@/components/shell/WorkbenchSection";
 import { api } from "@/lib/api";
 import {
   useClosePaperSignal,
+  useDashboard,
+  useDashboardKPIs,
   useHotspotsFeed,
   useLiveReadiness,
   useManipulationCases,
@@ -38,10 +48,12 @@ import {
   usePaperSignalPositions,
   useScanManipulation,
   useSignals,
+  useSignalSourceStats,
   useSignalTransition,
 } from "@/lib/hooks";
 import { useToast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
+import { useZenMode } from "@/lib/zen";
 import { useUrlTab, WorkbenchTabBar } from "./WorkbenchTabs";
 
 const ManipulationRadarPage = lazy(() =>
@@ -87,18 +99,30 @@ function EmbeddedLoader() {
 export default function CombatTerminalPage() {
   const navigate = useNavigate();
   const { notify } = useToast();
+  const { zenMode } = useZenMode();
   const [tab, setTab] = useUrlTab("combat", TABS);
   const [leftFeed, setLeftFeed] = useState<"radar" | "hotspots">("radar");
+  const [hotspotSource, setHotspotSource] = useState<"all" | "x_" | "news">("all");
+  const [rightTab, setRightTab] = useState<"signals" | "book">("signals");
   const [symbol, setSymbol] = useState("BTC/USDT");
+  const [customPair, setCustomPair] = useState("");
   const [timeframe, setTimeframe] = useState("15m");
   const [showStructure, setShowStructure] = useState(true);
   const [showManipMarkers, setShowManipMarkers] = useState(true);
-  const [guideDismissed, setGuideDismissed] = useState(false);
+  const [guideDismissed, setGuideDismissed] = useState(
+    () => window.localStorage.getItem("alphaloop_guide_dismissed") === "1"
+  );
 
   const readiness = useLiveReadiness();
+  const { data: dash } = useDashboard();
+  const { data: kpis } = useDashboardKPIs();
+  const { data: sourceStats } = useSignalSourceStats();
   const { data: scores } = useManipulationScores();
   const { data: manipCases } = useManipulationCases(false);
-  const { data: hotspots } = useHotspotsFeed(undefined, undefined);
+  const { data: hotspots } = useHotspotsFeed(
+    undefined,
+    hotspotSource === "all" ? undefined : hotspotSource
+  );
   const { data: structure } = useMarketStructure(symbol, timeframe);
   const { data: signals } = useSignals();
   const { data: paperResp } = usePaperSignalPositions("open", false);
@@ -119,6 +143,12 @@ export default function CombatTerminalPage() {
   });
 
   const candles = candlesQ.data?.candles ?? [];
+  const lastBar = candles.length > 0 ? candles[candles.length - 1] : null;
+  const firstBar = candles.length > 0 ? candles[0] : null;
+  const rangePct =
+    lastBar && firstBar && firstBar.open > 0
+      ? ((lastBar.close - firstBar.open) / firstBar.open) * 100
+      : null;
 
   const priceLines = useMemo<DeskPriceLine[]>(() => {
     const out: DeskPriceLine[] = [];
@@ -169,12 +199,30 @@ export default function CombatTerminalPage() {
   }, [showManipMarkers, candles, manipCases, symbol]);
 
   const actionableSignals = useMemo(
-    () => (signals ?? []).filter((s) => s.status === "pending" || s.status === "active").slice(0, 8),
+    () => (signals ?? []).filter((s) => s.status === "pending" || s.status === "active").slice(0, 10),
     [signals]
   );
   const openPapers = paperResp?.positions ?? [];
   const blocking = (readiness.data?.checks ?? []).filter((c) => c.status === "failed" || c.status === "warning");
   const isReady = readiness.data?.state === "READY";
+
+  const equity = dash?.account?.equity ?? 0;
+  const totalPnl = kpis?.total_pnl ?? 0;
+  const sharpe = kpis?.sharpe_ratio ?? 0;
+  const maxDd = kpis?.max_drawdown ?? 0;
+  const activeSymbolScore = (scores ?? []).find((s) => s.symbol === symbol) ?? scores?.[0];
+  const manipValue = activeSymbolScore ? normalizeScore(activeSymbolScore.manipulation_score) : 0;
+  const manipLabel = activeSymbolScore ? activeSymbolScore.risk_level.toUpperCase() : "STANDBY";
+  const activeZonesCount = (structure?.zones ?? []).filter((z) => z.status === "active").length;
+
+  const avgPaperWin = useMemo(() => {
+    const list = sourceStats?.sources ?? [];
+    if (list.length === 0) return 0;
+    const totalClosed = list.reduce((acc, s) => acc + s.closed, 0);
+    if (totalClosed === 0) return 0;
+    const totalWins = list.reduce((acc, s) => acc + s.wins, 0);
+    return (totalWins / totalClosed) * 100;
+  }, [sourceStats]);
 
   const handleQuickPaper = async (sigId: string, status: string) => {
     try {
@@ -188,10 +236,25 @@ export default function CombatTerminalPage() {
     }
   };
 
+  const applyCustomPair = () => {
+    const clean = customPair.trim().toUpperCase();
+    if (!clean) return;
+    setSymbol(clean.includes("/") ? clean : `${clean}/USDT`);
+    setCustomPair("");
+  };
+
+  const filteredHotspots = useMemo(() => {
+    const list = hotspots?.items ?? [];
+    if (hotspotSource === "all") return list;
+    if (hotspotSource === "x_") return list.filter((h) => h.source.toLowerCase().startsWith("x"));
+    return list.filter((h) => !h.source.toLowerCase().startsWith("x"));
+  }, [hotspots, hotspotSource]);
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <WorkbenchTabBar
         eyebrow="COMBAT"
+        title="作战终端"
         active={tab}
         onChange={setTab}
         tabs={[
@@ -199,114 +262,267 @@ export default function CombatTerminalPage() {
           { id: "radar", label: "操纵雷达全屏工作台", badge: manipCases?.length ?? 0, icon: Radar },
           { id: "structure", label: "SMC 结构 & 多周期矩阵", icon: TrendingUp },
         ]}
+        trailing={
+          <div className="flex flex-wrap items-center gap-2">
+            <SpecularButton
+              size="sm"
+              tint="#e5a93c"
+              tintOpacity={0.28}
+              disabled={scanMut.isPending}
+              onClick={() =>
+                scanMut.mutate(
+                  { symbol, timeframe: "1h" },
+                  {
+                    onSuccess: (res) =>
+                      notify(
+                        "5 层扫描完成",
+                        `${res.symbol} 综合风险 ${normalizeScore(res.manipulation_score).toFixed(0)}`,
+                        "bull"
+                      ),
+                    onError: (e) => notify("扫描失败", e instanceof Error ? e.message : "数据源不可用", "bear"),
+                  }
+                )
+              }
+            >
+              <Radar className="size-3.5" />
+              {scanMut.isPending ? "扫描中…" : `5 层扫描 ${symbol}`}
+            </SpecularButton>
+            <VoltButton size="sm" variant="secondary" onClick={() => setTab("radar")}>
+              <Plus className="size-3.5" /> 雷达建案
+            </VoltButton>
+            <VoltButton size="sm" onClick={() => navigate("/factory")}>
+              去量化工厂 <ArrowRight className="size-3.5" />
+            </VoltButton>
+          </div>
+        }
       />
 
       {tab === "radar" && (
-        <Suspense fallback={<EmbeddedLoader />}>
-          <ManipulationRadarPage />
-        </Suspense>
+        <WorkbenchEmbedProvider>
+          <Suspense fallback={<EmbeddedLoader />}>
+            <ManipulationRadarPage />
+          </Suspense>
+        </WorkbenchEmbedProvider>
       )}
 
       {tab === "structure" && (
-        <Suspense fallback={<EmbeddedLoader />}>
-          <div className="space-y-2 pb-6">
-            <MarketStructurePage />
-            <StructureMatrixPage />
-          </div>
-        </Suspense>
+        <WorkbenchEmbedProvider>
+          <Suspense fallback={<EmbeddedLoader />}>
+            <div className="space-y-2 pb-6">
+              <MarketStructurePage />
+              <StructureMatrixPage />
+            </div>
+          </Suspense>
+        </WorkbenchEmbedProvider>
       )}
 
       {tab === "combat" && (
-        <div className="mx-auto flex w-full max-w-[1480px] flex-col gap-4 px-6 py-5">
-          <PageHeader
-            eyebrow="COMBAT TERMINAL · 0 跳转全链路盯盘"
-            title="作战终端"
-            subtitle="左看庄家异动与突发热点/X → 中图叠加 SMC 结构与阶段标注 → 右轨一键 Paper 模拟跟单或转量化工厂"
-            trailing={
-              <div className="flex flex-wrap items-center gap-2">
-                <SpecularButton
-                  size="sm"
-                  tint="#e5a93c"
-                  tintOpacity={0.28}
-                  disabled={scanMut.isPending}
-                  onClick={() =>
-                    scanMut.mutate(
-                      { symbol, timeframe: "1h" },
-                      {
-                        onSuccess: (res) =>
-                          notify("5 层扫描完成", `${res.symbol} 综合风险 ${normalizeScore(res.manipulation_score).toFixed(0)}`, "bull"),
-                        onError: (e) => notify("扫描失败", e instanceof Error ? e.message : "数据源不可用", "bear"),
-                      }
-                    )
-                  }
-                >
-                  <Radar className="size-3.5" />
-                  {scanMut.isPending ? "扫描中…" : `立即 5 层扫描 ${symbol}`}
-                </SpecularButton>
-                <VoltButton size="sm" variant="secondary" onClick={() => setTab("radar")}>
-                  <Plus className="size-3.5" /> 雷达建案
-                </VoltButton>
-                <VoltButton size="sm" onClick={() => navigate("/factory")}>
-                  去量化工厂 <ArrowRight className="size-3.5" />
-                </VoltButton>
-              </div>
-            }
-          />
+        <div className="mx-auto flex w-full max-w-[1520px] flex-col gap-3 px-5 py-3.5">
+          {/* 顶部紧凑 4 维遥测带（Zen 专注模式流畅收起） */}
+          <AnimatePresence initial={false}>
+            {!zenMode && (
+              <motion.div
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: "auto" }}
+                exit={{ opacity: 0, height: 0 }}
+                transition={{ duration: 0.22 }}
+                className="overflow-hidden"
+              >
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                  {/* KPI 1: Equity & Sparkline */}
+                  <BorderGlow glowColor="40 76 57" backgroundColor="#0f1218" borderRadius={12}>
+                    <div className="flex items-center justify-between gap-2 p-3.5">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 font-mono text-[10.5px] uppercase tracking-[0.08em] text-[#949ba6]">
+                          <span>账户净值 &amp; 收益率</span>
+                          <span className={cn("font-semibold", totalPnl >= 0 ? "text-[#14c878]" : "text-[#ef455a]")}>
+                            {totalPnl >= 0 ? "+" : ""}
+                            {totalPnl.toFixed(2)}
+                          </span>
+                        </div>
+                        <div className="tnum mt-1 font-display text-2xl font-bold text-white">
+                          <CountUp to={equity} from={0} prefix="$" decimals={2} />
+                        </div>
+                        <div className="mt-1 font-mono text-[10.5px] text-[#949ba6]">
+                          Sharpe {sharpe.toFixed(2)} · MaxDD {maxDd.toFixed(1)}%
+                        </div>
+                      </div>
+                      <svg viewBox="0 0 88 34" className="h-9 w-22 shrink-0 overflow-visible">
+                        <defs>
+                          <linearGradient id="combatEqGrad" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stopColor="#14c878" stopOpacity="0.32" />
+                            <stop offset="100%" stopColor="#14c878" stopOpacity="0" />
+                          </linearGradient>
+                        </defs>
+                        <path d="M2,28 L18,24 L34,18 L52,20 L68,10 L86,4 L86,34 L2,34 Z" fill="url(#combatEqGrad)" />
+                        <path d="M2,28 L18,24 L34,18 L52,20 L68,10 L86,4" fill="none" stroke="#14c878" strokeWidth="1.8" />
+                        <circle cx="86" cy="4" r="2.8" fill="#14c878" />
+                      </svg>
+                    </div>
+                  </BorderGlow>
 
-          {/* 首次 / 未上线状态引导横幅 */}
-          {!guideDismissed && !isReady && (
+                  {/* KPI 2: Paper Signal Attribution */}
+                  <SpotlightCard
+                    className="obsidian-hairline rounded-xl border border-white/[0.08] bg-[#0f1218] p-3.5"
+                    spotlightColor="rgba(229, 169, 60, 0.14)"
+                  >
+                    <div className="flex items-center justify-between font-mono text-[10.5px] uppercase tracking-[0.08em] text-[#949ba6]">
+                      <span>Paper 信号实战追踪</span>
+                      <Link to="/research?tab=signals" className="text-[#e5a93c] hover:underline">
+                        战绩榜 →
+                      </Link>
+                    </div>
+                    <div className="tnum mt-1 flex items-baseline gap-2.5 font-display text-2xl font-bold text-[#e5a93c]">
+                      <span>
+                        <CountUp to={openPapers.length} from={0} /> 笔在跑
+                      </span>
+                      <span className="font-mono text-xs font-semibold text-[#14c878]">
+                        胜率 {avgPaperWin.toFixed(1)}%
+                      </span>
+                    </div>
+                    <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[#181d28]">
+                      <div
+                        className="h-full rounded-full bg-[#e5a93c] transition-[width] duration-500"
+                        style={{ width: `${Math.min(100, Math.max(8, avgPaperWin))}%` }}
+                      />
+                    </div>
+                  </SpotlightCard>
+
+                  {/* KPI 3: Manipulation Temperature + SplitFlapText */}
+                  <GlareHover
+                    width="100%"
+                    height="auto"
+                    borderRadius="12px"
+                    background="#0f1218"
+                    borderColor="rgba(255,255,255,0.08)"
+                    glareColor={manipValue >= 60 ? "#ef455a" : "#e5a93c"}
+                    glareOpacity={0.14}
+                  >
+                    <div className="obsidian-hairline flex w-full items-center justify-between gap-2 p-3.5">
+                      <div>
+                        <div className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-[#949ba6]">
+                          操纵威胁 · {symbol}
+                        </div>
+                        <div className="tnum mt-1 font-display text-2xl font-bold text-white">
+                          <CountUp to={manipValue} from={0} suffix="/100" />
+                        </div>
+                        <div className="mt-1 font-mono text-[10.5px] text-[#949ba6]">
+                          {(casesCountText => `${casesCountText} · 5 维识庄`)(
+                            `${manipCases?.length ?? 0} 持久化案例`
+                          )}
+                        </div>
+                      </div>
+                      <SplitFlapText
+                        words={[manipLabel.slice(0, 7)]}
+                        fontSize={14}
+                        tileColor="#141821"
+                        textColor={manipValue >= 60 ? "#ef455a" : manipValue >= 35 ? "#f59e0b" : "#14c878"}
+                        gap={3}
+                        padTo={7}
+                        loop={false}
+                      />
+                    </div>
+                  </GlareHover>
+
+                  {/* KPI 4: Structure & Active Book */}
+                  <SpotlightCard
+                    className="obsidian-hairline rounded-xl border border-white/[0.08] bg-[#0f1218] p-3.5"
+                    spotlightColor="rgba(20, 200, 120, 0.14)"
+                  >
+                    <div className="flex items-center justify-between font-mono text-[10.5px] uppercase tracking-[0.08em] text-[#949ba6]">
+                      <span>结构域 &amp; 实盘持仓</span>
+                      <StatusMark status={activeZonesCount > 0 ? "running" : "done"} size={12} color="#14c878" />
+                    </div>
+                    <div className="tnum mt-1 flex items-baseline gap-2.5 font-display text-2xl font-bold text-[#14c878]">
+                      <span>
+                        <CountUp to={activeZonesCount} from={0} /> OB/FVG
+                      </span>
+                      <span className="font-mono text-xs text-white">
+                        {book?.positions.length ?? 0} 实盘 / {book?.orders.length ?? 0} 挂单
+                      </span>
+                    </div>
+                    <div className="mt-1 font-mono text-[10.5px] text-[#949ba6]">
+                      市场体制: {structure?.market_regime ?? "识别中"} · {timeframe} 周期
+                    </div>
+                  </SpotlightCard>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {/* 首次 / 未上线状态引导横幅（非 Zen 下可永久折叠） */}
+          {!zenMode && !guideDismissed && !isReady && (
             <BorderGlow
-              borderRadius={14}
+              borderRadius={12}
               glowColor="40 85 58"
               colors={["#e5a93c", "#f5c96e", "#14c878"]}
-              glowIntensity={0.45}
+              glowIntensity={0.38}
               edgeSensitivity={28}
               backgroundColor="#0f1218"
             >
-              <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-                <div className="flex flex-wrap items-center gap-3 text-[12px]">
-                  <Sparkles className="size-4 text-[#e5a93c]" />
+              <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2">
+                <div className="flex flex-wrap items-center gap-2.5 text-[11.5px]">
+                  <Sparkles className="size-3.5 text-[#e5a93c]" />
                   <span className="font-semibold text-white">量化起步导航</span>
-                  <span className="font-mono text-[#949ba6]">
-                    当前有 <CountUp to={blocking.length} from={0} /> 项准入待完成：
-                  </span>
-                  <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
-                    <Link to="/settings?tab=connections" className="rounded-md border border-white/[0.08] bg-[#141821] px-2.5 py-0.5 text-[#e5a93c] hover:border-[#e5a93c]/40">
+                  <span className="font-mono text-[#949ba6]">{blocking.length} 项准入待完成：</span>
+                  <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10.5px]">
+                    <Link to="/settings?tab=connections" className="rounded border border-white/[0.08] bg-[#141821] px-2 py-0.5 text-[#e5a93c] hover:border-[#e5a93c]/40">
                       1.配连接/X/交易所
                     </Link>
                     <span className="text-[#6b7280]">→</span>
-                    <Link to="/factory?tab=compose" className="rounded-md border border-white/[0.08] bg-[#141821] px-2.5 py-0.5 text-[#e5a93c] hover:border-[#e5a93c]/40">
-                      2.画布自由搭策略
+                    <Link to="/factory?tab=compose" className="rounded border border-white/[0.08] bg-[#141821] px-2 py-0.5 text-[#e5a93c] hover:border-[#e5a93c]/40">
+                      2.画布搭策略
                     </Link>
                     <span className="text-[#6b7280]">→</span>
-                    <Link to="/factory?tab=backtest" className="rounded-md border border-white/[0.08] bg-[#141821] px-2.5 py-0.5 text-[#e5a93c] hover:border-[#e5a93c]/40">
-                      3.回测与 72h 模拟
+                    <Link to="/factory?tab=backtest" className="rounded border border-white/[0.08] bg-[#141821] px-2 py-0.5 text-[#e5a93c] hover:border-[#e5a93c]/40">
+                      3.回测与模拟
                     </Link>
                     <span className="text-[#6b7280]">→</span>
-                    <Link to="/factory?tab=readiness" className="rounded-md border border-white/[0.08] bg-[#141821] px-2.5 py-0.5 text-[#e5a93c] hover:border-[#e5a93c]/40">
+                    <Link to="/factory?tab=readiness" className="rounded border border-white/[0.08] bg-[#141821] px-2 py-0.5 text-[#e5a93c] hover:border-[#e5a93c]/40">
                       4.实盘准入
                     </Link>
                   </div>
                 </div>
                 <button
                   type="button"
-                  onClick={() => setGuideDismissed(true)}
-                  className="font-mono text-[11px] text-[#949ba6] hover:text-white"
+                  onClick={() => {
+                    window.localStorage.setItem("alphaloop_guide_dismissed", "1");
+                    setGuideDismissed(true);
+                  }}
+                  className="font-mono text-[10.5px] text-[#949ba6] hover:text-white"
                 >
-                  收起
+                  不再提示
                 </button>
               </div>
             </BorderGlow>
           )}
 
           {/* 三栏主战工作区 */}
-          <div className="grid grid-cols-1 gap-4 xl:grid-cols-[296px_minmax(0,1fr)_328px]">
-            {/* 左栏：币种切换 + 庄家异动 / 突发热点&X 双列表 */}
+          <div className="grid grid-cols-1 gap-3.5 xl:grid-cols-[296px_minmax(0,1fr)_336px]">
+            {/* 左栏：自由选币 + 庄家异动 / 突发热点&X 双列表 */}
             <VoltCard spotlight className="flex flex-col overflow-hidden">
-              <div className="space-y-2.5 border-b border-white/[0.06] p-3">
+              <div className="space-y-2 border-b border-white/[0.06] p-3">
+                <div className="flex items-center gap-1.5">
+                  <div className="relative flex-1">
+                    <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3 -translate-y-1/2 text-[#6b7280]" />
+                    <input
+                      value={customPair}
+                      onChange={(e) => setCustomPair(e.target.value)}
+                      onKeyDown={(e) => e.key === "Enter" && applyCustomPair()}
+                      placeholder={`切换任意币对 (当前 ${symbol})`}
+                      className="w-full rounded-lg border border-white/[0.08] bg-[#141821] py-1 pl-7 pr-2 font-mono text-[11px] text-[#eef0f3] outline-none focus:border-[#e5a93c]/60"
+                    />
+                  </div>
+                  {customPair.trim() && (
+                    <VoltButton size="sm" variant="secondary" onClick={applyCustomPair}>
+                      切换
+                    </VoltButton>
+                  )}
+                </div>
+
                 <RubberSegment
                   items={WATCH_SYMBOLS.map((sym) => ({ value: sym, label: sym.replace("/USDT", "") }))}
-                  value={symbol}
+                  value={WATCH_SYMBOLS.includes(symbol) ? symbol : ""}
                   onChange={setSymbol}
                   size="sm"
                   trackColor="#141821"
@@ -314,6 +530,7 @@ export default function CombatTerminalPage() {
                   textColor="#949ba6"
                   activeTextColor="#08090c"
                 />
+
                 <RubberSegment
                   items={[
                     { value: "radar", label: "庄家异动" },
@@ -327,100 +544,195 @@ export default function CombatTerminalPage() {
                   textColor="#949ba6"
                   activeTextColor="#08090c"
                 />
+
+                {leftFeed === "hotspots" && (
+                  <div className="flex gap-1 pt-0.5 font-mono text-[10px]">
+                    {(
+                      [
+                        { id: "all", label: "全部来源" },
+                        { id: "x_", label: "X / 推特" },
+                        { id: "news", label: "快讯新闻" },
+                      ] as const
+                    ).map((s) => (
+                      <button
+                        key={s.id}
+                        type="button"
+                        onClick={() => setHotspotSource(s.id)}
+                        className={cn(
+                          "rounded px-2 py-0.5 transition",
+                          hotspotSource === s.id
+                            ? "bg-[#e5a93c]/20 font-semibold text-[#e5a93c]"
+                            : "bg-[#141821] text-[#949ba6] hover:text-white"
+                        )}
+                      >
+                        {s.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
 
-              <div className="max-h-[540px] divide-y divide-white/[0.05] overflow-y-auto">
+              <div className="max-h-[520px] flex-1 overflow-y-auto p-2">
                 {leftFeed === "radar" ? (
                   (scores ?? []).length === 0 ? (
-                    <div className="flex flex-col items-center gap-2 p-6 text-center text-[12px] text-text-3">
+                    <div className="flex flex-col items-center gap-2.5 p-6 text-center text-[12px] text-text-3">
                       <ShieldAlert className="size-6 text-[#e5a93c]" />
-                      <span>暂无扫描得分，点击顶部「立即 5 层扫描 {symbol}」探测 5 层指标。</span>
+                      <span>暂无实时操纵评分</span>
+                      <SpecularButton
+                        size="sm"
+                        tint="#e5a93c"
+                        tintOpacity={0.25}
+                        onClick={() => setTab("radar")}
+                      >
+                        打开雷达建案台
+                      </SpecularButton>
                     </div>
                   ) : (
-                    scores!.slice(0, 10).map((s) => {
-                      const val = normalizeScore(s.manipulation_score);
-                      const active = symbol === s.symbol;
-                      return (
-                        <button
-                          key={s.symbol}
-                          type="button"
-                          onClick={() => setSymbol(s.symbol)}
-                          className={cn(
-                            "flex w-full items-center justify-between px-3.5 py-2.5 text-left transition-colors hover:bg-white/[0.03]",
-                            active && "bg-[#e5a93c]/10"
-                          )}
-                        >
-                          <div>
-                            <div className="font-mono text-[12.5px] font-semibold text-text">{s.symbol}</div>
-                            <div className="font-mono text-[10px] text-text-3">
-                              {s.risk_level} · {s.timeframe}
-                            </div>
-                          </div>
-                          <span
-                            className="tnum font-mono text-[13px] font-bold"
-                            style={{ color: val >= 60 ? "var(--bear)" : val >= 35 ? "var(--warn)" : "var(--bull)" }}
+                    <AnimatedList
+                      frame={false}
+                      width="100%"
+                      maxHeight={490}
+                      animation="slide"
+                      gap={6}
+                      items={(scores ?? []).slice(0, 12).map((s) => ({ id: s.id || s.symbol, title: s.symbol }))}
+                      style={{
+                        "--al-frame": "transparent",
+                        "--al-tile": "#121620",
+                        "--al-tile-edge": "rgba(255,255,255,0.07)",
+                      } as CSSProperties}
+                      renderItem={(_, idx) => {
+                        const s = scores![idx];
+                        const val = normalizeScore(s.manipulation_score);
+                        const active = symbol === s.symbol;
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => setSymbol(s.symbol)}
+                            className={cn(
+                              "flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left transition-colors",
+                              active
+                                ? "border-[#e5a93c]/50 bg-[#e5a93c]/10"
+                                : "border-white/[0.06] bg-[#121620] hover:border-white/[0.14]"
+                            )}
                           >
-                            {val.toFixed(0)}
-                          </span>
-                        </button>
-                      );
-                    })
+                            <div>
+                              <div className="font-mono text-[12.5px] font-semibold text-text">{s.symbol}</div>
+                              <div className="font-mono text-[10px] text-text-3">
+                                {s.risk_level} · {s.timeframe}
+                              </div>
+                            </div>
+                            <span
+                              className="tnum font-mono text-[13px] font-bold"
+                              style={{ color: val >= 60 ? "var(--bear)" : val >= 35 ? "var(--warn)" : "var(--bull)" }}
+                            >
+                              {val.toFixed(0)}
+                            </span>
+                          </button>
+                        );
+                      }}
+                    />
                   )
-                ) : (hotspots?.items ?? []).length === 0 ? (
-                  <div className="flex flex-col items-center gap-2 p-6 text-center text-[12px] text-text-3">
+                ) : filteredHotspots.length === 0 ? (
+                  <div className="flex flex-col items-center gap-2.5 p-6 text-center text-[12px] text-text-3">
                     <Flame className="size-6 text-[#e5a93c]" />
-                    <span>暂无突发热点或 X 推送。请在连接设置配置 CryptoPanic / X / RSSHub。</span>
+                    <span>暂无突发热点或 X 推送</span>
                     <Link to="/settings?tab=connections" className="font-mono text-[11px] text-[#e5a93c] hover:underline">
-                      去配置热点源 →
+                      去配 CryptoPanic / X / RSSHub →
                     </Link>
                   </div>
                 ) : (
-                  hotspots!.items.slice(0, 12).map((h) => {
-                    const firstTicker = h.tickers?.[0];
-                    return (
-                      <div key={h.id} className="space-y-1.5 px-3.5 py-2.5 hover:bg-white/[0.025]">
-                        <div className="flex items-center justify-between font-mono text-[10px]">
-                          <span className="rounded bg-[#141821] px-1.5 py-0.5 text-[#e5a93c]">{h.source}</span>
-                          <span className={h.sentiment_score >= 0.15 ? "text-bull" : h.sentiment_score <= -0.15 ? "text-bear" : "text-text-3"}>
-                            热度 {h.heat_score.toFixed(0)} · {h.sentiment_label}
-                          </span>
-                        </div>
-                        <p className="line-clamp-2 text-[12px] leading-snug text-text">{h.title}</p>
-                        <div className="flex items-center justify-between pt-0.5 font-mono text-[10px]">
-                          <div className="flex flex-wrap gap-1">
-                            {(h.tickers ?? []).slice(0, 3).map((tk) => (
-                              <button
-                                key={tk}
-                                type="button"
-                                onClick={() => setSymbol(`${tk}/USDT`)}
-                                className="rounded bg-[#e5a93c]/12 px-1.5 py-0.5 text-[#e5a93c] hover:bg-[#e5a93c]/25"
-                              >
-                                ${tk}
-                              </button>
-                            ))}
-                          </div>
-                          {firstTicker && (
-                            <button
-                              type="button"
-                              onClick={() => navigate(`/factory?tab=compose&keyword=${encodeURIComponent(firstTicker)}`)}
-                              className="text-[#949ba6] hover:text-[#e5a93c]"
+                  <AnimatedList
+                    frame={false}
+                    width="100%"
+                    maxHeight={490}
+                    animation="slide"
+                    gap={8}
+                    items={filteredHotspots.slice(0, 14).map((h) => ({ id: h.id, title: h.title }))}
+                    style={{
+                      "--al-frame": "transparent",
+                      "--al-tile": "#121620",
+                      "--al-tile-edge": "rgba(255,255,255,0.07)",
+                    } as CSSProperties}
+                    renderItem={(_, idx) => {
+                      const h = filteredHotspots[idx];
+                      const firstTicker = h.tickers?.[0];
+                      return (
+                        <div className="space-y-1.5 rounded-lg border border-white/[0.07] bg-[#121620] p-2.5 hover:border-white/[0.16]">
+                          <div className="flex items-center justify-between font-mono text-[10px]">
+                            <span className="rounded bg-[#0a0c11] px-1.5 py-0.5 text-[#e5a93c]">{h.source}</span>
+                            <span
+                              className={
+                                h.sentiment_score >= 0.15
+                                  ? "text-bull"
+                                  : h.sentiment_score <= -0.15
+                                  ? "text-bear"
+                                  : "text-text-3"
+                              }
                             >
-                              用此搭策略 →
-                            </button>
-                          )}
+                              热度 {h.heat_score.toFixed(0)} · {h.sentiment_label}
+                            </span>
+                          </div>
+                          <p className="line-clamp-2 text-[12px] leading-snug text-text">{h.title}</p>
+                          <div className="flex flex-wrap items-center justify-between gap-1 pt-0.5 font-mono text-[10px]">
+                            <div className="flex flex-wrap gap-1">
+                              {(h.tickers ?? []).slice(0, 3).map((tk) => (
+                                <button
+                                  key={tk}
+                                  type="button"
+                                  onClick={() => setSymbol(`${tk}/USDT`)}
+                                  className="rounded bg-[#e5a93c]/12 px-1.5 py-0.5 text-[#e5a93c] hover:bg-[#e5a93c]/25"
+                                >
+                                  ${tk}
+                                </button>
+                              ))}
+                            </div>
+                            {firstTicker && (
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    navigate(`/research?tab=ai&symbol=${encodeURIComponent(`${firstTicker}/USDT`)}`)
+                                  }
+                                  className="inline-flex items-center gap-0.5 text-[#949ba6] hover:text-[#14c878]"
+                                >
+                                  <Brain className="size-2.5" /> AI评估
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    navigate(`/factory?tab=compose&keyword=${encodeURIComponent(firstTicker)}`)
+                                  }
+                                  className="text-[#e5a93c] hover:underline"
+                                >
+                                  搭策略→
+                                </button>
+                              </div>
+                            )}
+                          </div>
                         </div>
-                      </div>
-                    );
-                  })
+                      );
+                    }}
+                  />
                 )}
               </div>
             </VoltCard>
 
-            {/* 中区：一图统合 K线 + 结构 + 庄家阶段 + 模拟持仓线 */}
+            {/* 中区：一图统合 K线 + OHLC HUD + Topography 断连引导 */}
             <VoltCard voltBorder className="flex flex-col overflow-hidden">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] px-4 py-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] px-4 py-2.5">
                 <div className="flex flex-wrap items-center gap-2.5">
                   <span className="font-mono text-[14px] font-bold text-text">{symbol}</span>
+                  {lastBar && (
+                    <span className="tnum font-mono text-[12px] text-[#eef0f3]">
+                      ${lastBar.close.toLocaleString("en-US", { maximumFractionDigits: 4 })}
+                      {rangePct != null && (
+                        <span className={cn("ml-1.5 text-[11px]", rangePct >= 0 ? "text-bull" : "text-bear")}>
+                          {rangePct >= 0 ? "+" : ""}
+                          {rangePct.toFixed(2)}%
+                        </span>
+                      )}
+                    </span>
+                  )}
                   <RubberSegment
                     items={TIMEFRAMES}
                     value={timeframe}
@@ -454,152 +766,263 @@ export default function CombatTerminalPage() {
                         showManipMarkers ? "border-[#e5a93c]/50 bg-[#e5a93c]/12 text-[#e5a93c]" : "border-white/[0.08] text-text-3"
                       )}
                     >
-                      庄家阶段标注 ({markers.length})
+                      庄家标注 ({markers.length})
                     </button>
                   </WarmTooltip>
                 </div>
               </div>
-              <div className="h-[410px] p-2">
+
+              <div className={cn("relative transition-[height] duration-300", zenMode ? "h-[540px]" : "h-[430px]")}>
                 {candles.length > 0 ? (
-                  <DeskChart candles={candles} priceLines={priceLines} markers={markers} volume />
+                  <>
+                    <DeskChart candles={candles} priceLines={priceLines} markers={markers} volume />
+                    {lastBar && (
+                      <div className="pointer-events-none absolute left-3 top-2.5 z-10 flex flex-wrap items-center gap-2.5 rounded-lg border border-white/[0.08] bg-[#0b0d10]/80 px-2.5 py-1 font-mono text-[10.5px] text-[#949ba6] backdrop-blur-md">
+                        <span>O <strong className="text-white">{lastBar.open}</strong></span>
+                        <span>H <strong className="text-[#14c878]">{lastBar.high}</strong></span>
+                        <span>L <strong className="text-[#ef455a]">{lastBar.low}</strong></span>
+                        <span>C <strong className="text-[#e5a93c]">{lastBar.close}</strong></span>
+                        <span>· {structure?.market_regime ?? "SMC"} · {priceLines.length} 标尺线</span>
+                      </div>
+                    )}
+                  </>
                 ) : candlesQ.isLoading ? (
                   <div className="flex h-full flex-col items-center justify-center gap-2 font-mono text-[12px] text-text-3">
                     <LatticeLoader pattern="dots" color="#e5a93c" label={`SYNCING ${symbol}`} />
                   </div>
                 ) : (
-                  <div className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center font-mono text-[12px] text-text-3">
-                    <Radar className="size-6 text-[#e5a93c]/75" />
-                    <span className="text-text-2">暂无 {symbol} 实时 K 线数据</span>
-                    <span className="text-[11px]">可在「连接设置」配置公开行情/交易所源，或点击右上「立即 5 层扫描」触发快照。</span>
+                  <div className="relative flex h-full flex-col items-center justify-center overflow-hidden bg-[#0a0c11] px-6 text-center">
+                    <div className="pointer-events-none absolute inset-0">
+                      <Topography
+                        color="#e5a93c"
+                        lineCount={14}
+                        lineWidth={1}
+                        opacity={0.22}
+                        speed={0.35}
+                        elevation={1.1}
+                        mouseInteraction={false}
+                      />
+                    </div>
+                    <div className="relative z-10 max-w-md space-y-3 rounded-2xl border border-white/[0.1] bg-[#0f1218]/90 p-5 backdrop-blur-md">
+                      <div className="mx-auto flex size-10 items-center justify-center rounded-xl bg-[#e5a93c]/15 text-[#e5a93c]">
+                        <Radar className="size-5" />
+                      </div>
+                      <div className="font-display text-[15px] font-bold text-white">
+                        {symbol} · 等待接入实时行情 K 线
+                      </div>
+                      <p className="text-xs leading-relaxed text-[#949ba6]">
+                        当前工作站尚未联通 {symbol} 公开或交易所行情流；配置数据源后将自动叠加 FVG/OB 结构线与庄家吸筹/拉盘标注。
+                      </p>
+                      <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                        <Link to="/settings?tab=connections">
+                          <SpecularButton size="sm" tint="#e5a93c" tintOpacity={0.28}>
+                            去配置行情 / 交易所
+                          </SpecularButton>
+                        </Link>
+                        <VoltButton size="sm" variant="secondary" onClick={() => setTab("radar")}>
+                          历史 K 线 5 层建案
+                        </VoltButton>
+                      </div>
+                    </div>
                   </div>
                 )}
               </div>
-              <div className="grid grid-cols-1 divide-y divide-white/[0.06] border-t border-white/[0.06] bg-[#0a0c11]/70 px-4 py-2.5 font-mono text-[11px] sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-                <div className="flex items-center gap-2 py-1 sm:py-0">
-                  <StatusMark status={(structure?.zones ?? []).length > 0 ? "running" : "done"} size={12} color="#14c878" />
+
+              <div className="grid grid-cols-1 divide-y divide-white/[0.06] border-t border-white/[0.06] bg-[#0a0c11]/75 px-4 py-2 font-mono text-[11px] sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+                <div className="flex items-center gap-2 py-0.5 sm:py-0">
+                  <StatusMark status={activeZonesCount > 0 ? "running" : "done"} size={11} color="#14c878" />
                   <span className="text-text-3">结构状态:</span>
                   <span className="text-text">
-                    {structure?.market_regime ?? "识别中"} · {(structure?.zones ?? []).filter((z) => z.status === "active").length} 活跃区
+                    {structure?.market_regime ?? "识别中"} · {activeZonesCount} 活跃区
                   </span>
                 </div>
-                <div className="flex items-center gap-2 py-1 sm:py-0 sm:pl-3">
+                <div className="flex items-center gap-2 py-0.5 sm:py-0 sm:pl-3">
                   <span className="text-text-3">活跃实盘持仓:</span>
                   <span className="text-text"><CountUp to={book?.positions.length ?? 0} from={0} /> 笔</span>
                 </div>
-                <div className="flex items-center gap-2 py-1 sm:py-0 sm:pl-3">
+                <div className="flex items-center gap-2 py-0.5 sm:py-0 sm:pl-3">
                   <span className="text-text-3">进行中 Paper:</span>
                   <span className="text-[#e5a93c]"><CountUp to={openPapers.length} from={0} /> 笔</span>
                 </div>
               </div>
             </VoltCard>
 
-            {/* 右栏：常驻信号与 Paper 行动轨 */}
+            {/* 右栏：常驻信号 / Paper 与实盘持仓双态行动轨 */}
             <VoltCard spotlight className="flex flex-col overflow-hidden">
-              <div className="flex items-center justify-between border-b border-white/[0.06] px-4 py-3">
-                <div className="flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-text-2">
-                  <TrendingUp className="size-3.5 text-[#e5a93c]" />
-                  信号与模拟行动轨
+              <div className="space-y-2 border-b border-white/[0.06] p-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-text-2">
+                    <Activity className="size-3.5 text-[#e5a93c]" />
+                    决策与执行行动轨
+                  </div>
+                  <Link to="/research?tab=signals" className="font-mono text-[10.5px] text-[#e5a93c] hover:underline">
+                    信号榜 →
+                  </Link>
                 </div>
-                <Link to="/research?tab=signals" className="font-mono text-[10.5px] text-[#e5a93c] hover:underline">
-                  战绩榜 →
-                </Link>
+                <RubberSegment
+                  items={[
+                    { value: "signals", label: `信号/Paper (${openPapers.length + actionableSignals.length})` },
+                    { value: "book", label: `实盘/挂单 (${(book?.positions.length ?? 0) + (book?.orders.length ?? 0)})` },
+                  ]}
+                  value={rightTab}
+                  onChange={(v) => setRightTab(v as "signals" | "book")}
+                  size="sm"
+                  trackColor="#141821"
+                  thumbColor="#e5a93c"
+                  textColor="#949ba6"
+                  activeTextColor="#08090c"
+                />
               </div>
 
-              <div className="max-h-[540px] space-y-2.5 overflow-y-auto p-3">
-                {openPapers.length > 0 && (
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-wider text-[#e5a93c]">
-                      <span>运行中 Paper 模拟跟踪 ({openPapers.length})</span>
-                      <StatusMark status="running" size={12} color="#e5a93c" />
+              <div className="max-h-[520px] flex-1 space-y-2.5 overflow-y-auto p-3">
+                {rightTab === "book" ? (
+                  <>
+                    {(book?.positions ?? []).length === 0 && (book?.orders ?? []).length === 0 ? (
+                      <div className="rounded-lg border border-dashed border-white/[0.1] p-5 text-center text-[12px] text-text-3">
+                        当前无活跃实盘持仓或委托挂单。可在左上方打开「实盘准入抽屉」或前往「实盘与风控」管理执行。
+                      </div>
+                    ) : (
+                      <div className="space-y-2">
+                        {(book?.positions ?? []).map((pos) => (
+                          <div key={pos.id} className="rounded-lg border border-white/[0.08] bg-[#121620] p-2.5 font-mono text-[11px]">
+                            <div className="flex items-center justify-between">
+                              <span className="font-semibold text-white">{pos.symbol} · {pos.side.toUpperCase()}</span>
+                              <span className={pos.unrealized_pnl >= 0 ? "text-bull" : "text-bear"}>
+                                {pos.unrealized_pnl >= 0 ? "+" : ""}${pos.unrealized_pnl.toFixed(2)}
+                              </span>
+                            </div>
+                            <div className="mt-1 text-[10px] text-[#949ba6]">
+                              数量 {pos.quantity} · 开仓 {pos.avg_entry_price} · 现价 {pos.current_price}
+                            </div>
+                          </div>
+                        ))}
+                        {(book?.orders ?? []).map((ord) => (
+                          <div key={ord.id} className="rounded-lg border border-white/[0.06] bg-[#0a0c11] p-2.5 font-mono text-[11px]">
+                            <div className="flex items-center justify-between">
+                              <span className="text-white">{ord.symbol} · {ord.side}</span>
+                              <span className="text-[#e5a93c]">{ord.status}</span>
+                            </div>
+                            <div className="mt-1 text-[10px] text-[#6b7280]">
+                              {ord.type} · 价 {ord.price ?? "Market"} · 量 {ord.quantity}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    <div className="pt-1 text-right">
+                      <Link to="/trade?tab=execution" className="font-mono text-[11px] text-[#e5a93c] hover:underline">
+                        打开完整交易管理台 →
+                      </Link>
                     </div>
-                    {openPapers.map((p) => (
-                      <GlareHover
-                        key={p.id}
-                        width="100%"
-                        height="auto"
-                        borderRadius="10px"
-                        background="rgba(229,169,60,0.06)"
-                        borderColor="rgba(229,169,60,0.28)"
-                        glareColor="#e5a93c"
-                        glareOpacity={0.14}
-                      >
-                        <div className="w-full p-2.5 font-mono text-[11px]">
-                          <div className="flex items-center justify-between">
-                            <span className="font-semibold text-text">
-                              {p.symbol} · {p.side.toUpperCase()}
-                            </span>
-                            <span className={p.pnl_pct >= 0 ? "text-bull" : "text-bear"}>
-                              {p.pnl_pct >= 0 ? "+" : ""}
-                              {p.pnl_pct.toFixed(2)}%
-                            </span>
-                          </div>
-                          <div className="mt-1 text-[10px] text-text-3">
-                            入场 {p.entry_price} · SL {p.stop_loss ?? "—"} · TP {p.take_profit ?? "—"}
-                          </div>
-                          <div className="mt-2 flex justify-end">
-                            <FuseButton
-                              size="sm"
-                              label="按市价平仓结算"
-                              undoLabel="撤回"
-                              doneLabel="已结算"
-                              color="#e5a93c"
-                              fuseColor="#e5a93c"
-                              undoWindow={1800}
-                              commitOn="fuseEnd"
-                              disabled={closePaperMut.isPending}
-                              onCommit={() =>
-                                closePaperMut.mutate(
-                                  { signalId: p.signal_id },
-                                  {
-                                    onSuccess: () => notify("Paper 仓位已平仓结算", `${p.symbol} 结果已计入信号源胜率榜`, "bull"),
-                                    onError: (e) => notify("平仓失败", e instanceof Error ? e.message : "请重试", "bear"),
+                  </>
+                ) : (
+                  <>
+                    {openPapers.length > 0 && (
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-wider text-[#e5a93c]">
+                          <span>运行中 Paper 模拟跟踪 ({openPapers.length})</span>
+                          <StatusMark status="running" size={11} color="#e5a93c" />
+                        </div>
+                        {openPapers.map((p) => (
+                          <GlareHover
+                            key={p.id}
+                            width="100%"
+                            height="auto"
+                            borderRadius="10px"
+                            background="rgba(229,169,60,0.06)"
+                            borderColor="rgba(229,169,60,0.28)"
+                            glareColor="#e5a93c"
+                            glareOpacity={0.14}
+                          >
+                            <div className="w-full p-2.5 font-mono text-[11px]">
+                              <div className="flex items-center justify-between">
+                                <span className="font-semibold text-text">
+                                  {p.symbol} · {p.side.toUpperCase()}
+                                </span>
+                                <span className={p.pnl_pct >= 0 ? "text-bull" : "text-bear"}>
+                                  {p.pnl_pct >= 0 ? "+" : ""}
+                                  {p.pnl_pct.toFixed(2)}%
+                                </span>
+                              </div>
+                              <div className="mt-1 text-[10px] text-text-3">
+                                入场 {p.entry_price} · SL {p.stop_loss ?? "—"} · TP {p.take_profit ?? "—"}
+                              </div>
+                              <div className="mt-2 flex justify-end">
+                                <FuseButton
+                                  size="sm"
+                                  label="按市价平仓结算"
+                                  undoLabel="撤回"
+                                  doneLabel="已结算"
+                                  color="#e5a93c"
+                                  fuseColor="#e5a93c"
+                                  undoWindow={1800}
+                                  commitOn="fuseEnd"
+                                  disabled={closePaperMut.isPending}
+                                  onCommit={() =>
+                                    closePaperMut.mutate(
+                                      { signalId: p.signal_id },
+                                      {
+                                        onSuccess: () =>
+                                          notify("Paper 仓位已平仓结算", `${p.symbol} 结果已计入信号源胜率榜`, "bull"),
+                                        onError: (e) =>
+                                          notify("平仓失败", e instanceof Error ? e.message : "请重试", "bear"),
+                                      }
+                                    )
                                   }
-                                )
-                              }
-                            />
+                                />
+                              </div>
+                            </div>
+                          </GlareHover>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="font-mono text-[10px] uppercase tracking-wider text-text-3">
+                      待决策信号队列 ({actionableSignals.length})
+                    </div>
+                    {actionableSignals.length === 0 ? (
+                      <div className="space-y-2.5 rounded-lg border border-dashed border-white/[0.1] p-4 text-[12px] text-text-3">
+                        <p>暂无待决策信号。可在操纵雷达或 AI 投研辩论后一键推送信号到此行动轨。</p>
+                        <div className="flex flex-wrap gap-2">
+                          <VoltButton size="sm" variant="secondary" onClick={() => setTab("radar")}>
+                            去操纵雷达
+                          </VoltButton>
+                          <VoltButton size="sm" variant="ghost" onClick={() => navigate("/research?tab=ai")}>
+                            去 AI 投研
+                          </VoltButton>
+                        </div>
+                      </div>
+                    ) : (
+                      actionableSignals.map((sig) => (
+                        <div key={sig.id} className="space-y-2 rounded-lg border border-white/[0.08] bg-[#0a0c11]/85 p-3">
+                          <div className="flex items-center justify-between font-mono text-[11px]">
+                            <span className="font-semibold text-text">
+                              {sig.symbol} · {sig.direction.toUpperCase()}
+                            </span>
+                            <span className="rounded bg-[#141821] px-1.5 py-0.5 text-[10px] text-[#e5a93c]">
+                              {sig.source_type}
+                            </span>
+                          </div>
+                          <div className="font-mono text-[10px] text-text-3">
+                            置信度 {(Number(sig.confidence ?? 0) * 100).toFixed(0)}% · 风险 {sig.risk_level} · {sig.status}
+                          </div>
+                          <div className="flex gap-1.5">
+                            <VoltButton
+                              size="sm"
+                              disabled={observeMut.isPending || transitionMut.isPending}
+                              onClick={() => handleQuickPaper(sig.id, sig.status)}
+                            >
+                              <Play className="size-3" />
+                              Paper 跟踪 1 笔
+                            </VoltButton>
+                            <VoltButton size="sm" variant="ghost" onClick={() => navigate("/factory?tab=compose")}>
+                              建策略
+                            </VoltButton>
                           </div>
                         </div>
-                      </GlareHover>
-                    ))}
-                  </div>
-                )}
-
-                <div className="font-mono text-[10px] uppercase tracking-wider text-text-3">
-                  待决策信号队列 ({actionableSignals.length})
-                </div>
-                {actionableSignals.length === 0 ? (
-                  <div className="rounded-lg border border-dashed border-white/[0.1] p-4 text-[12px] text-text-3">
-                    暂无待决策信号。切换到「操纵雷达全屏工作台」或 AI 投研室即可一键推送信号到这里。
-                  </div>
-                ) : (
-                  actionableSignals.map((sig) => (
-                    <div key={sig.id} className="space-y-2 rounded-lg border border-white/[0.08] bg-[#0a0c11]/80 p-3">
-                      <div className="flex items-center justify-between font-mono text-[11px]">
-                        <span className="font-semibold text-text">
-                          {sig.symbol} · {sig.direction.toUpperCase()}
-                        </span>
-                        <span className="rounded bg-[#141821] px-1.5 py-0.5 text-[10px] text-[#e5a93c]">
-                          {sig.source_type}
-                        </span>
-                      </div>
-                      <div className="font-mono text-[10px] text-text-3">
-                        置信度 {(Number(sig.confidence ?? 0) * 100).toFixed(0)}% · 风险 {sig.risk_level} · {sig.status}
-                      </div>
-                      <div className="flex gap-1.5">
-                        <VoltButton
-                          size="sm"
-                          disabled={observeMut.isPending || transitionMut.isPending}
-                          onClick={() => handleQuickPaper(sig.id, sig.status)}
-                        >
-                          <Play className="size-3" />
-                          Paper 跟踪 1 笔
-                        </VoltButton>
-                        <VoltButton size="sm" variant="ghost" onClick={() => navigate("/factory?tab=compose")}>
-                          建策略
-                        </VoltButton>
-                      </div>
-                    </div>
-                  ))
+                      ))
+                    )}
+                  </>
                 )}
               </div>
             </VoltCard>

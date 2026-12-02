@@ -1,12 +1,15 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Bell, OctagonAlert, Search, Settings, ShieldCheck } from "lucide-react";
+import { Bell, EyeOff, OctagonAlert, Search, Settings, ShieldCheck } from "lucide-react";
+import CallChip from "@/components/CallChip";
 import CountUp from "@/components/CountUp";
 import DecryptedText from "@/components/DecryptedText";
 import GlareHover from "@/components/GlareHover";
 import StarBorder from "@/components/StarBorder";
+import WarmTooltip from "@/components/WarmTooltip";
 import { useDashboard, useGlobalStatus, useLiveReadiness } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
+import { useZenMode } from "@/lib/zen";
 import { EmergencyStopDialog } from "./EmergencyStopDialog";
 import { NotificationPopover } from "./NotificationPopover";
 
@@ -43,12 +46,15 @@ function StatusItem({
 
 export function GlobalStatusBar({
   onOpenPalette,
+  onOpenIgnition,
 }: {
   onOpenPalette: () => void;
+  onOpenIgnition: () => void;
 }) {
   const { data: status } = useGlobalStatus();
   const { data: readiness } = useLiveReadiness();
   const { data: dashboard } = useDashboard();
+  const { zenMode, toggleZen } = useZenMode();
   const [showEmergency, setShowEmergency] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
 
@@ -57,18 +63,19 @@ export function GlobalStatusBar({
   const riskNormal = status?.risk_state?.toLowerCase() === "normal";
 
   const checks = readiness?.checks ?? [];
-  const passedCount = checks.filter((c) => c.status === "healthy").length;
+  const passedCount = checks.filter((c) => c.status === "healthy" || c.status === "passed").length;
   const liveReady = Boolean(readiness?.can_start_live_small);
   const modeLabel = liveReady ? "LIVE READY" : "PAPER";
 
   const equity = dashboard?.account?.equity;
+  const unreadAlerts = dashboard?.alerts?.length ?? 0;
 
   return (
-    <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-[#0b0e14]/86 px-5 py-2 backdrop-blur-2xl">
+    <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-[#0b0e14]/88 px-5 py-2 backdrop-blur-2xl">
       <div className="mx-auto flex max-w-[1520px] flex-wrap items-center justify-between gap-3">
-        {/* Left: Obsidian Brand + StarBorder Ignition Link + Single-Line Live Telemetry */}
-        <div className="flex flex-wrap items-center gap-3">
-          <Link to="/" className="flex items-center gap-2.5 no-underline">
+        {/* Left: Obsidian Brand + Ignition Drawer Trigger + Live Telemetry */}
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Link to="/" className="flex items-center gap-2 no-underline">
             <GlareHover
               width="28px"
               height="28px"
@@ -91,32 +98,39 @@ export function GlobalStatusBar({
             />
           </Link>
 
-          <Link to="/live-readiness" className="no-underline">
-            <StarBorder
-              as="span"
-              color={liveReady ? "#14c878" : "#e5a93c"}
-              trailColor="#14c878"
-              duration={5.2}
-              radius={8}
-              thickness={1.2}
-              backgroundColor={
-                liveReady
-                  ? "rgba(20, 200, 120, 0.12)"
-                  : "rgba(229, 169, 60, 0.1)"
-              }
-              textColor={liveReady ? "#14c878" : "#e5a93c"}
-              className="!px-2.5 !py-1 font-mono text-[11px] !font-bold transition hover:brightness-110"
+          <WarmTooltip content="点击打开实盘准入检查与点火抽屉">
+            <button
+              type="button"
+              onClick={onOpenIgnition}
+              className="cursor-pointer bg-transparent p-0"
+              aria-label="打开实盘准入抽屉"
             >
-              <ShieldCheck className="size-3.5" />
-              <span>
-                {checks.length > 0
-                  ? `${modeLabel} · 准入 ${passedCount}/${checks.length}`
-                  : `${modeLabel} · 实盘准入`}
-              </span>
-            </StarBorder>
-          </Link>
+              <StarBorder
+                as="span"
+                color={liveReady ? "#14c878" : "#e5a93c"}
+                trailColor="#14c878"
+                duration={5.2}
+                radius={8}
+                thickness={1.2}
+                backgroundColor={
+                  liveReady
+                    ? "rgba(20, 200, 120, 0.12)"
+                    : "rgba(229, 169, 60, 0.1)"
+                }
+                textColor={liveReady ? "#14c878" : "#e5a93c"}
+                className="!px-2.5 !py-1 font-mono text-[11px] !font-bold transition hover:brightness-110"
+              >
+                <ShieldCheck className="size-3.5" />
+                <span>
+                  {checks.length > 0
+                    ? `${modeLabel} · 准入 ${passedCount}/${checks.length}`
+                    : `${modeLabel} · 实盘准入`}
+                </span>
+              </StarBorder>
+            </button>
+          </WarmTooltip>
 
-          <div className="hidden items-center gap-4 rounded-md border border-white/[0.08] bg-[#12151c] px-3 py-1 font-mono text-[11px] xl:flex">
+          <div className="hidden items-center gap-3.5 rounded-lg border border-white/[0.08] bg-[#12151c] px-3 py-1 font-mono text-[11px] xl:flex">
             <StatusItem
               label="交易所"
               value={status ? (exchangeOk ? "OK" : "ERR") : "—"}
@@ -146,12 +160,36 @@ export function GlobalStatusBar({
               持仓 <strong className="text-white">{status?.open_positions ?? 0}</strong>
             </span>
           </div>
+
+          <div className="hidden 2xl:block">
+            <CallChip
+              icon="terminal"
+              name="PULSE"
+              argument={exchangeOk ? "STREAM OK" : "STANDBY"}
+              status={exchangeOk ? "done" : "idle"}
+              size={11}
+              color="#949ba6"
+              doneColor="#14c878"
+              surfaceColor="#12151c"
+            />
+          </div>
         </div>
 
-        {/* Right: Equity Pill + Settings Link + CommandPalette + Notifications + E-STOP */}
+        {/* Right: Zen badge + Equity Pill + CommandPalette + Settings + Notifications + E-STOP */}
         <div className="flex items-center gap-2">
+          {zenMode && (
+            <button
+              type="button"
+              onClick={toggleZen}
+              className="inline-flex items-center gap-1 rounded-md border border-[#e5a93c]/40 bg-[#e5a93c]/12 px-2 py-1 font-mono text-[10.5px] font-semibold text-[#e5a93c] hover:bg-[#e5a93c]/20"
+            >
+              <EyeOff className="size-3" />
+              ZEN · Z
+            </button>
+          )}
+
           {typeof equity === "number" && (
-            <div className="hidden items-center gap-2 rounded-md border border-white/[0.08] bg-[#12151c] px-2.5 py-1 text-xs md:flex">
+            <div className="hidden items-center gap-2 rounded-lg border border-white/[0.08] bg-[#12151c] px-2.5 py-1 text-xs md:flex">
               <span className="text-[#949ba6]">权益</span>
               <CountUp
                 to={equity}
@@ -166,8 +204,8 @@ export function GlobalStatusBar({
           <button
             type="button"
             onClick={onOpenPalette}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#12151c] px-2.5 py-1.5 font-mono text-[11px] text-[#949ba6] transition hover:border-white/20 hover:text-white"
-            title="全局命令面板 (⌘K)"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#12151c] px-2.5 py-1.5 font-mono text-[11px] text-[#949ba6] transition hover:border-[#e5a93c]/40 hover:text-white"
+            title="全局命令与快速跳转 (⌘K)"
           >
             <Search className="size-3.5" />
             <span className="hidden sm:inline">⌘K</span>
@@ -175,8 +213,8 @@ export function GlobalStatusBar({
 
           <Link
             to="/settings"
-            aria-label="系统设置"
-            title="系统设置 · 租户与成员"
+            aria-label="打开工作站设置"
+            title="连接、工作站与成员设置"
             className="rounded-lg border border-white/[0.08] bg-[#12151c] p-1.5 text-[#949ba6] transition hover:border-white/20 hover:text-white"
           >
             <Settings className="size-4" />
@@ -185,10 +223,13 @@ export function GlobalStatusBar({
           <button
             type="button"
             onClick={() => setShowNotifications((v) => !v)}
-            className="rounded-lg border border-white/[0.08] bg-[#12151c] p-1.5 text-[#949ba6] transition hover:border-white/20 hover:text-white"
+            className="relative rounded-lg border border-white/[0.08] bg-[#12151c] p-1.5 text-[#949ba6] transition hover:border-white/20 hover:text-white"
             title="通知中心"
           >
             <Bell className="size-4" />
+            {unreadAlerts > 0 && (
+              <span className="absolute -right-0.5 -top-0.5 size-2 rounded-full bg-[#e5a93c] shadow-[0_0_6px_#e5a93c]" />
+            )}
           </button>
 
           <button

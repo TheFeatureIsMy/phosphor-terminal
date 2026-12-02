@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { backtestRequestBody } from "@/lib/backtest-request";
@@ -40,28 +41,75 @@ interface StrategyBrief {
   status: string;
 }
 
-/** 新建策略附带的初始 DSL 模板(RSI 超卖反弹):让画布创建即有可编辑骨架,校验/回测可用 */
-const STARTER_DSL = {
-  schema_version: "2.5",
-  timeframe: "1h",
-  symbols: ["BTC/USDT"],
-  entry: {
-    logic: "AND",
-    rules: [
-      { type: "indicator_threshold", indicator: "rsi", params: { period: 14 }, operator: "<", value: 30 },
-    ],
+/** 三套可直接在画布编辑的 Composable DSL v2.5 初始骨架 */
+const STARTER_TEMPLATES: { id: "rsi" | "smc_radar" | "hotspot_x"; name: string; desc: string; dsl: Record<string, unknown> }[] = [
+  {
+    id: "rsi",
+    name: "RSI 超卖反转",
+    desc: "RSI < 30 抄底 · > 70 止盈（默认经典）",
+    dsl: {
+      schema_version: "2.5",
+      timeframe: "1h",
+      symbols: ["BTC/USDT"],
+      entry: {
+        logic: "AND",
+        rules: [{ type: "indicator_threshold", indicator: "rsi", params: { period: 14 }, operator: "<", value: 30 }],
+      },
+      exit: {
+        logic: "OR",
+        rules: [{ type: "indicator_threshold", indicator: "rsi", params: { period: 14 }, operator: ">", value: 70 }],
+      },
+      filters: [],
+      position_sizing: { type: "fixed_pct", position_pct: 0.02 },
+      risk: { stoploss: -0.05, max_open_trades: 3 },
+      metadata: { name: "RSI 超卖反弹模板", description: "RSI < 30 超卖买入,RSI > 70 超买卖出" },
+    },
   },
-  exit: {
-    logic: "OR",
-    rules: [
-      { type: "indicator_threshold", indicator: "rsi", params: { period: 14 }, operator: ">", value: 70 },
-    ],
+  {
+    id: "smc_radar",
+    name: "操纵雷达护盾 + EMA",
+    desc: "结合反庄分过滤(<0.5)防被砸盘收割",
+    dsl: {
+      schema_version: "2.5",
+      timeframe: "1h",
+      symbols: ["BTC/USDT", "SOL/USDT"],
+      entry: {
+        logic: "AND",
+        rules: [{ type: "indicator_threshold", indicator: "rsi", params: { period: 14 }, operator: "<", value: 42 }],
+      },
+      exit: {
+        logic: "OR",
+        rules: [{ type: "indicator_threshold", indicator: "rsi", params: { period: 14 }, operator: ">", value: 68 }],
+      },
+      filters: [{ type: "manipulation_score", max_score: 0.5, missing_data_policy: "degrade_to_paper_only" }],
+      position_sizing: { type: "fixed_pct", position_pct: 0.03 },
+      risk: { stoploss: -0.04, max_open_trades: 2 },
+      metadata: { name: "操纵雷达防割趋势", description: "叠加 5 层操纵雷达风险门槛" },
+    },
   },
-  filters: [],
-  position_sizing: { type: "fixed_pct", position_pct: 0.02 },
-  risk: { stoploss: -0.05, max_open_trades: 3 },
-  metadata: { name: "RSI 超卖反弹模板", description: "RSI < 30 超卖买入,RSI > 70 超买卖出,可在画布继续编辑" },
-};
+  {
+    id: "hotspot_x",
+    name: "突发热点 & X 共振",
+    desc: "热点热度 ≥ 55 + 情绪正偏驱动介入",
+    dsl: {
+      schema_version: "2.5",
+      timeframe: "15m",
+      symbols: ["SOL/USDT"],
+      entry: {
+        logic: "AND",
+        rules: [{ type: "news_heat_filter", indicator: "news_heat", params: { keywords: ["ETF", "SOL"] }, operator: ">=", value: 55, missing_data_policy: "degrade_to_paper_only" }],
+      },
+      exit: {
+        logic: "OR",
+        rules: [{ type: "indicator_threshold", indicator: "rsi", params: { period: 14 }, operator: ">", value: 75 }],
+      },
+      filters: [{ type: "sentiment_filter", indicator: "sentiment_score", params: { source: "combined", requirePositive: false }, operator: ">=", value: 0.1, missing_data_policy: "degrade_to_paper_only" }],
+      position_sizing: { type: "fixed_pct", position_pct: 0.02 },
+      risk: { stoploss: -0.04, max_open_trades: 2 },
+      metadata: { name: "突发热点 & X 催化策略", description: "热点热度 + X 舆情过滤入场" },
+    },
+  },
+];
 
 type TabId = WorkspaceTab;
 
@@ -75,6 +123,8 @@ const TABS: { id: TabId; label: string; icon: typeof Cpu }[] = [
 ];
 
 export default function StrategyWorkspacePage() {
+  const [searchParams] = useSearchParams();
+  const keywordHint = searchParams.get("keyword");
   const { data: strategiesRaw } = useQuery({
     queryKey: ["strategies", "list"],
     queryFn: () => api.get<StrategyBrief[]>("/api/v2/strategies"),
@@ -94,11 +144,18 @@ export default function StrategyWorkspacePage() {
   const qc = useQueryClient();
   const [showNew, setShowNew] = useState(false);
   const [newName, setNewName] = useState("");
+  const [templateId, setTemplateId] = useState<"rsi" | "smc_radar" | "hotspot_x">(
+    keywordHint ? "hotspot_x" : "rsi"
+  );
   const createStrategy = useMutation({
     mutationFn: async (name: string) => {
+      const tpl = STARTER_TEMPLATES.find((t) => t.id === templateId) ?? STARTER_TEMPLATES[0];
+      const dsl = structuredClone(tpl.dsl);
+      if (keywordHint && templateId === "hotspot_x") {
+        (dsl as { symbols?: string[] }).symbols = [`${keywordHint}/USDT`];
+      }
       const created = await api.post<{ id: string }>("/api/v2/strategies", { name, strategy_type: "rule_dsl", source_type: "manual" });
-      // 创建后自动带上初始 DSL 模板版本,画布不再是空的
-      await api.post(`/api/v2/strategies/${created.id}/versions`, { rule_dsl: STARTER_DSL, created_by: "web" });
+      await api.post(`/api/v2/strategies/${created.id}/versions`, { rule_dsl: dsl, created_by: "web" });
       return created;
     },
     onSuccess: (created) => {
@@ -106,7 +163,11 @@ export default function StrategyWorkspacePage() {
       setShowNew(false);
       setNewName("");
       const id = (created as { id?: string } | undefined)?.id;
-      if (id) setSelectedId(id);
+      if (id) {
+        setSelectedId(id);
+        setView("detail");
+        setTab("canvas");
+      }
     },
   });
 
@@ -139,7 +200,7 @@ export default function StrategyWorkspacePage() {
     <div className="flex h-full flex-col">
       {view === "grid" ? (
         /* 卡片网格视图(整页) */
-        <div className="min-h-0 flex-1 overflow-y-auto px-7 py-6">
+        <div className="mx-auto min-h-0 w-full max-w-[1520px] flex-1 overflow-y-auto px-5 py-4">
           <PageHeader
             eyebrow="STRATEGY WORKBENCH"
             title="策略工作台"
@@ -149,8 +210,30 @@ export default function StrategyWorkspacePage() {
             }
           />
           {(strategies ?? []).length === 0 ? (
-            <div className="mt-4">
-              <EmptyState icon={<Cpu />} title="暂无策略" description="点击右上「新建策略」开始,会自动带一个可编辑的 RSI 模板。" />
+            <div className="mt-4 space-y-4">
+              <EmptyState
+                icon={<Cpu />}
+                title="尚无策略，可从下方任一架构模板起步"
+                description="所有积木均接入真实 DSL 校验与回测引擎，创建后可在可视化画布自由增删修改。"
+              />
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                {STARTER_TEMPLATES.map((tpl) => (
+                  <button
+                    key={tpl.id}
+                    type="button"
+                    onClick={() => {
+                      setTemplateId(tpl.id);
+                      setNewName(tpl.name);
+                      setShowNew(true);
+                    }}
+                    className="obsidian-hairline rounded-xl border border-white/[0.08] bg-[#0f1218] p-4 text-left transition hover:border-[#e5a93c]/50 hover:bg-[#131822]"
+                  >
+                    <div className="font-mono text-[10px] uppercase tracking-wider text-[#e5a93c]">STARTER TEMPLATE</div>
+                    <div className="mt-1 font-display text-[14px] font-bold text-white">{tpl.name}</div>
+                    <div className="mt-1 text-xs text-[#949ba6]">{tpl.desc}</div>
+                  </button>
+                ))}
+              </div>
             </div>
           ) : (
             <div className="mt-4">
@@ -231,6 +314,7 @@ export default function StrategyWorkspacePage() {
                   )}
                   <CanvasEditor
                     initialDsl={(latest?.rule_dsl as Record<string, unknown>) ?? null}
+                    keywordHint={keywordHint}
                     onSave={(dsl) => {
                       setSaveMsg("");
                       createVersion.mutate(
@@ -317,10 +401,10 @@ export default function StrategyWorkspacePage() {
           open
           onClose={() => setShowNew(false)}
           tone="amber"
-          maxWidth="max-w-[400px]"
+          maxWidth="max-w-[480px]"
           eyebrow="STRATEGY WORKBENCH"
           title="新建策略"
-          subtitle="自动预置一份可直接在画布编辑的 Rule DSL v2.5 初始模板。"
+          subtitle="挑选一套可自由修改的 Rule DSL v2.5 初始骨架："
           footer={
             <>
               <VoltButton variant="secondary" onClick={() => setShowNew(false)}>取消</VoltButton>
@@ -331,18 +415,41 @@ export default function StrategyWorkspacePage() {
                 disabled={!newName.trim() || createStrategy.isPending}
                 onClick={() => createStrategy.mutate(newName.trim())}
               >
-                {createStrategy.isPending ? "创建中…" : "确认创建"}
+                {createStrategy.isPending ? "创建中…" : "创建"}
               </SpecularButton>
             </>
           }
         >
-          <input
-            value={newName}
-            onChange={(e) => setNewName(e.target.value)}
-            placeholder="策略名称"
-            autoFocus
-            className="w-full rounded-lg border border-white/10 bg-[#141821] px-3 py-2.5 text-[13px] text-text outline-none focus:border-[#e5a93c]/60"
-          />
+          <div className="space-y-3">
+            <input
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              placeholder="策略名称"
+              autoFocus
+              className="w-full rounded-lg border border-white/10 bg-[#141821] px-3 py-2.5 text-[13px] text-text outline-none focus:border-[#e5a93c]/60"
+            />
+            <div className="grid grid-cols-1 gap-2">
+              {STARTER_TEMPLATES.map((tpl) => {
+                const active = templateId === tpl.id;
+                return (
+                  <button
+                    key={tpl.id}
+                    type="button"
+                    onClick={() => setTemplateId(tpl.id)}
+                    className={cn(
+                      "rounded-lg border px-3 py-2 text-left transition",
+                      active
+                        ? "border-[#e5a93c]/60 bg-[#e5a93c]/12"
+                        : "border-white/[0.07] bg-[#121620] hover:border-white/20"
+                    )}
+                  >
+                    <div className="text-xs font-semibold text-white">{tpl.name}</div>
+                    <div className="mt-0.5 text-[11px] text-[#949ba6]">{tpl.desc}</div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
           {createStrategy.isError && (
             <div className="mt-2 rounded-lg bg-bear/10 px-3 py-2 text-[12px] text-bear">创建失败,请重试</div>
           )}

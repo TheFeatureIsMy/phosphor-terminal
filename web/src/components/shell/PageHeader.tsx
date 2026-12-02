@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import ShinyText from "@/components/reactbits/ShinyText/ShinyText";
 import DecryptedText from "@/components/reactbits/DecryptedText/DecryptedText";
+import { useEmbeddedWorkbench } from "./WorkbenchSection";
 import { cn } from "@/lib/utils";
 
 /** 每页面只播放一次解码动画(session 级) */
@@ -16,7 +17,7 @@ function useFirstVisit(key: string): boolean {
 
 /**
  * 全站统一页头(Swift QuantPageHeader + ReactBits 增强):
- * 电光竖条 + ShinyText 微光 eyebrow + DecryptedText 终端解码标题 + trailing + 发丝线。
+ * 当置于 WorkbenchEmbedProvider 内时自动折叠为紧凑 Section Header，避免重复大标题。
  */
 export function PageHeader({
   eyebrow,
@@ -31,14 +32,45 @@ export function PageHeader({
   trailing?: ReactNode;
   className?: string;
 }) {
+  const embedded = useEmbeddedWorkbench();
   const firstVisit = useFirstVisit(eyebrow);
+
+  if (embedded) {
+    return (
+      <div className={cn("space-y-2", className)}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <span
+              className="h-4 w-[2px] rounded-full bg-gradient-to-b from-[#e5a93c] to-[#e5a93c]/30"
+              style={{ boxShadow: "0 0 8px rgba(229, 169, 60, 0.35)" }}
+            />
+            <div className="flex flex-wrap items-baseline gap-2.5">
+              <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#e5a93c]/85">
+                {eyebrow}
+              </span>
+              <h2 className="font-display text-[15px] font-bold tracking-[-0.01em] text-[#eef0f3]">
+                {title}
+              </h2>
+              {subtitle && (
+                <span className="hidden text-[12px] text-[#949ba6] md:inline">
+                  · {subtitle}
+                </span>
+              )}
+            </div>
+          </div>
+          {trailing && <div className="flex flex-wrap items-center gap-2">{trailing}</div>}
+        </div>
+        <div className="h-px bg-white/[0.06]" />
+      </div>
+    );
+  }
+
   return (
-    <div className={cn("space-y-3", className)}>
-      <div className="flex items-baseline gap-4">
+    <div className={cn("space-y-2.5", className)}>
+      <div className="flex flex-wrap items-baseline gap-4">
         <div className="flex items-center gap-3">
-          {/* 钨金微光竖条 */}
           <span
-            className="h-7 w-[2.5px] rounded-full bg-gradient-to-b from-[#e5a93c] to-[#e5a93c]/20"
+            className="h-6 w-[2.5px] rounded-full bg-gradient-to-b from-[#e5a93c] to-[#e5a93c]/20"
             style={{ boxShadow: "0 0 10px rgba(229, 169, 60, 0.35)" }}
           />
           <div className="space-y-0.5">
@@ -51,7 +83,7 @@ export function PageHeader({
                 className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em]"
               />
             </div>
-            <h1 className="font-display text-[22px] font-bold leading-tight tracking-[-0.02em] text-text">
+            <h1 className="font-display text-[20px] font-bold leading-tight tracking-[-0.02em] text-text">
               {firstVisit ? (
                 <DecryptedText
                   text={title}
@@ -65,7 +97,7 @@ export function PageHeader({
                 title
               )}
             </h1>
-            {subtitle && <p className="text-[13px] text-text-2">{subtitle}</p>}
+            {subtitle && <p className="text-[12.5px] text-text-2">{subtitle}</p>}
           </div>
         </div>
         <div className="flex-1" />

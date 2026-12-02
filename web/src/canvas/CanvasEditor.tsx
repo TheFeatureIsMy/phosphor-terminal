@@ -285,9 +285,11 @@ function computeFlowPath(nodeId: string, edges: Edge[]): { nodeIds: Set<string>;
 export function CanvasEditor({
   initialDsl,
   onSave,
+  keywordHint,
 }: {
   initialDsl: Record<string, unknown> | null;
   onSave?: (dsl: Record<string, unknown>) => void;
+  keywordHint?: string | null;
 }) {
   const initial = initialDsl ? dslToGraph(initialDsl as never) : { nodes: [], edges: [] };
   const [nodes, setNodes, onNodesChange] = useNodesState(initial.nodes);
@@ -383,6 +385,27 @@ export function CanvasEditor({
           <Sparkles className="size-4" />
           AI 助手
         </button>
+        {keywordHint && (
+          <button
+            type="button"
+            onClick={() =>
+              addNode(() => ({
+                id: `n_${Date.now()}_hot_${keywordHint}`,
+                type: "trending",
+                position: { x: 180, y: 420 },
+                data: {
+                  ruleType: "news_heat_filter",
+                  minHeatScore: 55,
+                  keywords: [keywordHint],
+                },
+              }))
+            }
+            className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#e5a93c]/45 bg-[#e5a93c]/15 px-2 py-1.5 font-mono text-[11px] font-semibold text-[#e5a93c] transition hover:bg-[#e5a93c]/25"
+          >
+            <Plus className="size-3 shrink-0" />
+            注入热点 ${keywordHint}
+          </button>
+        )}
         {(
           [
             { key: "core", label: "基础技术" },

@@ -1,11 +1,14 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { motion } from "motion/react";
 import { Cpu, Flame, GitBranch, History, ShieldCheck } from "lucide-react";
 import BorderGlow from "@/components/BorderGlow";
 import GlareHover from "@/components/GlareHover";
 import LatticeLoader from "@/components/LatticeLoader";
+import RubberSegment from "@/components/RubberSegment";
+import { WorkbenchEmbedProvider } from "@/components/shell/WorkbenchSection";
 import { cn } from "@/lib/utils";
+import { useZenMode } from "@/lib/zen";
 import { useUrlTab } from "./WorkbenchTabs";
 
 const StrategyWorkspacePage = lazy(() =>
@@ -33,29 +36,29 @@ const STEPS = [
   {
     id: "compose" as const,
     step: "STEP 1",
-    title: "自由搭建策略与体检",
-    desc: "组合指标 + 操纵雷达/SMC/AI信号 + 突发热点/X",
+    title: "策略与画布搭建",
+    desc: "指标 + 操纵雷达/SMC + 热点/X",
     icon: Cpu,
   },
   {
     id: "backtest" as const,
     step: "STEP 2",
-    title: "历史回测验证",
-    desc: "验证收益曲线、回撤与 MTFGuard 回放",
+    title: "历史回测 & Dry-run",
+    desc: "净值曲线、回撤与 MTFGuard 回放",
     icon: History,
   },
   {
     id: "readiness" as const,
     step: "STEP 3",
-    title: "72h 模拟 & 实盘准入",
-    desc: "完成模拟观察门禁并解锁小资金试跑",
+    title: "实盘准入门禁",
+    desc: "72h 观察门禁与小资金试跑解锁",
     icon: ShieldCheck,
   },
   {
     id: "evolve" as const,
     step: "STEP 4",
-    title: "失败归因 & 补丁进化",
-    desc: "聚类亏损单生成影子补丁并对比回测升级",
+    title: "归因 & 影子进化",
+    desc: "聚类补丁对比回测与版本升级",
     icon: GitBranch,
   },
 ];
@@ -69,7 +72,9 @@ function FactoryLoader() {
 }
 
 export default function QuantFactoryPage() {
+  const { zenMode } = useZenMode();
   const [tab, setTab] = useUrlTab("compose", TABS);
+  const [evolveSub, setEvolveSub] = useState<"clusters" | "shadow" | "review">("clusters");
   const [params, setParams] = useSearchParams();
   const hotspotKeyword = params.get("keyword");
 
@@ -81,9 +86,9 @@ export default function QuantFactoryPage() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {/* 线性 4 步向导导航栏 */}
-      <div className="border-b border-white/[0.06] bg-[#0a0d13]/85 px-6 py-3 backdrop-blur-md">
-        <div className="mx-auto grid max-w-[1480px] grid-cols-1 gap-2.5 sm:grid-cols-4">
+      {/* 紧凑 Horizon 4 步向导导航栏 */}
+      <div className="sticky top-0 z-20 border-b border-white/[0.06] bg-[#0a0d13]/88 px-5 py-2 backdrop-blur-xl">
+        <div className="mx-auto grid max-w-[1520px] grid-cols-2 gap-2 lg:grid-cols-4">
           {STEPS.map((s) => {
             const Icon = s.icon;
             const active = tab === s.id;
@@ -92,9 +97,9 @@ export default function QuantFactoryPage() {
                 key={s.id}
                 width="100%"
                 height="auto"
-                borderRadius="12px"
+                borderRadius="10px"
                 background={active ? "rgba(229,169,60,0.12)" : "#0f1218"}
-                borderColor={active ? "rgba(229,169,60,0.5)" : "rgba(255,255,255,0.08)"}
+                borderColor={active ? "rgba(229,169,60,0.5)" : "rgba(255,255,255,0.07)"}
                 glareColor="#e5a93c"
                 glareOpacity={active ? 0.16 : 0.08}
               >
@@ -102,7 +107,7 @@ export default function QuantFactoryPage() {
                   type="button"
                   onClick={() => setTab(s.id)}
                   className={cn(
-                    "relative flex w-full items-start gap-2.5 px-3.5 py-2.5 text-left transition-colors",
+                    "relative flex w-full items-center gap-2.5 px-3 py-2 text-left transition-colors",
                     active ? "text-[#e5a93c]" : "text-text-2 hover:text-text"
                   )}
                 >
@@ -113,12 +118,16 @@ export default function QuantFactoryPage() {
                       className="absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-[#e5a93c]"
                     />
                   )}
-                  <Icon className="mt-0.5 size-4 shrink-0" />
+                  <Icon className="size-4 shrink-0" />
                   <div className="min-w-0">
-                    <div className="font-mono text-[10px] font-bold uppercase tracking-wider opacity-90">
+                    <div className="truncate font-mono text-[10.5px] font-bold uppercase tracking-wider">
                       {s.step} · {s.title}
                     </div>
-                    <div className="mt-0.5 truncate text-[11px] opacity-75">{s.desc}</div>
+                    {!zenMode && (
+                      <div className="mt-0.5 hidden truncate text-[10.5px] opacity-70 sm:block">
+                        {s.desc}
+                      </div>
+                    )}
                   </div>
                 </button>
               </GlareHover>
@@ -128,7 +137,7 @@ export default function QuantFactoryPage() {
       </div>
 
       {hotspotKeyword && (
-        <div className="mx-auto mt-3 w-full max-w-[1340px] px-7">
+        <div className="mx-auto mt-3 w-full max-w-[1520px] px-5">
           <BorderGlow
             borderRadius={12}
             glowColor="40 85 58"
@@ -136,14 +145,14 @@ export default function QuantFactoryPage() {
             glowIntensity={0.35}
             backgroundColor="#0f1218"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 font-mono text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 font-mono text-xs">
               <div className="flex items-center gap-2 text-[#eef0f3]">
                 <Flame className="size-4 text-[#e5a93c]" />
                 <span>已携带突发热点标的线索：</span>
                 <span className="rounded bg-[#e5a93c]/15 px-2 py-0.5 font-bold text-[#e5a93c]">
                   ${hotspotKeyword}
                 </span>
-                <span className="text-[#949ba6]">可在下方画布「突发热点 &amp; X」分组拖入“突发热点/趋势”或“X/新闻情绪”积木并过滤该关键词。</span>
+                <span className="text-[#949ba6]">新建策略或打开画布后可直接 1 键注入“突发热点/趋势”筛选节点。</span>
               </div>
               <button type="button" onClick={clearKeyword} className="text-[#949ba6] hover:text-white">
                 清除线索
@@ -153,18 +162,39 @@ export default function QuantFactoryPage() {
         </div>
       )}
 
-      <Suspense fallback={<FactoryLoader />}>
-        {tab === "compose" && <StrategyWorkspacePage />}
-        {tab === "backtest" && <BacktestSimulationPage />}
-        {tab === "readiness" && <LiveReadinessPage />}
-        {tab === "evolve" && (
-          <div className="space-y-2 pb-10">
-            <FailureClusteringPage />
-            <StrategyOptimizationPage />
-            <GrowthReviewPage />
-          </div>
-        )}
-      </Suspense>
+      <WorkbenchEmbedProvider>
+        <Suspense fallback={<FactoryLoader />}>
+          {tab === "compose" && <StrategyWorkspacePage />}
+          {tab === "backtest" && <BacktestSimulationPage />}
+          {tab === "readiness" && <LiveReadinessPage />}
+          {tab === "evolve" && (
+            <div className="mx-auto w-full max-w-[1520px] space-y-3 px-5 py-3">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-[#0f1218] px-4 py-2.5">
+                <div className="font-mono text-[11px] font-semibold uppercase tracking-[0.1em] text-[#949ba6]">
+                  EVOLUTION PIPELINE · 策略自适应进化流
+                </div>
+                <RubberSegment
+                  items={[
+                    { value: "clusters", label: "1. 失败聚类 & 生成补丁" },
+                    { value: "shadow", label: "2. 影子补丁对比 & 升级" },
+                    { value: "review", label: "3. 成长复盘报告" },
+                  ]}
+                  value={evolveSub}
+                  onChange={(v) => setEvolveSub(v as "clusters" | "shadow" | "review")}
+                  size="sm"
+                  trackColor="#141821"
+                  thumbColor="#e5a93c"
+                  textColor="#949ba6"
+                  activeTextColor="#08090c"
+                />
+              </div>
+              {evolveSub === "clusters" && <FailureClusteringPage />}
+              {evolveSub === "shadow" && <StrategyOptimizationPage />}
+              {evolveSub === "review" && <GrowthReviewPage />}
+            </div>
+          )}
+        </Suspense>
+      </WorkbenchEmbedProvider>
     </div>
   );
 }

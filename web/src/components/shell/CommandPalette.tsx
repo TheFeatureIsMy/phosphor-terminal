@@ -1,19 +1,55 @@
 import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { Command } from "cmdk";
+import {
+  Activity,
+  Brain,
+  Cpu,
+  Flame,
+  History,
+  Maximize2,
+  Plug,
+  Radar,
+  ShieldAlert,
+  ShieldCheck,
+  Sparkles,
+  TrendingUp,
+} from "lucide-react";
 import AnimatedContent from "@/components/AnimatedContent";
 import BorderGlow from "@/components/BorderGlow";
 import { ALL_ROUTES } from "@/lib/nav";
+import { useZenMode } from "@/lib/zen";
 
-/** ⌘K 命令面板(cmdk + BorderGlow) — 全局快速跳转 */
+const DEEP_LINKS = [
+  { id: "sub-combat", label: "单屏联动作战台", path: "/?tab=combat", group: "作战", icon: TrendingUp },
+  { id: "sub-radar", label: "操纵雷达全屏工作台", path: "/?tab=radar", group: "作战", icon: Radar },
+  { id: "sub-structure", label: "SMC 市场结构 & 多周期矩阵", path: "/?tab=structure", group: "作战", icon: Activity },
+  { id: "sub-compose", label: "策略画布工坊 (DSL / Canvas)", path: "/factory?tab=compose", group: "量化", icon: Cpu },
+  { id: "sub-backtest", label: "历史回测 & Dry-run 仿真", path: "/factory?tab=backtest", group: "量化", icon: History },
+  { id: "sub-readiness", label: "72h 模拟 & 实盘准入检查", path: "/factory?tab=readiness", group: "量化", icon: ShieldCheck },
+  { id: "sub-evolve", label: "失败归因聚类 & 影子补丁进化", path: "/factory?tab=evolve", group: "量化", icon: Sparkles },
+  { id: "sub-exec", label: "执行调度 & 订单持仓溯源", path: "/trade?tab=execution", group: "交易", icon: Activity },
+  { id: "sub-risk", label: "风控红线 / L1-L4 止损 / 熔断", path: "/trade?tab=risk", group: "交易", icon: ShieldAlert },
+  { id: "sub-reconcile", label: "对账总线 (StateLease)", path: "/trade?tab=reconcile", group: "交易", icon: Activity },
+  { id: "sub-signals", label: "信号中心 & Paper 真实胜率榜", path: "/research?tab=signals", group: "投研", icon: Flame },
+  { id: "sub-ai", label: "AI 多 Agent 投研 / 因子 / RAG", path: "/research?tab=ai", group: "投研", icon: Brain },
+  { id: "sub-sentiment", label: "市场情绪 & ML 模型训练", path: "/research?tab=sentiment", group: "投研", icon: Brain },
+  { id: "sub-conn", label: "数据源 / X / 交易所连接配置", path: "/settings?tab=connections", group: "设置", icon: Plug },
+  { id: "sub-workstation", label: "工作站偏好 & 告警规则 / 成员", path: "/settings?tab=workstation", group: "设置", icon: Plug },
+];
+
+/** ⌘K 全局命令与动作面板 (cmdk + BorderGlow) */
 export function CommandPalette({
   open,
   onClose,
+  onOpenIgnition,
 }: {
   open: boolean;
   onClose: () => void;
+  onOpenIgnition?: () => void;
 }) {
   const navigate = useNavigate();
+  const { zenMode, toggleZen } = useZenMode();
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
@@ -33,10 +69,10 @@ export function CommandPalette({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 px-4 pt-[16vh] backdrop-blur-md"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 px-4 pt-[12vh] backdrop-blur-md"
       onClick={onClose}
     >
-      <div className="w-full max-w-[560px]" onClick={(e) => e.stopPropagation()}>
+      <div className="w-full max-w-[600px]" onClick={(e) => e.stopPropagation()}>
         <AnimatedContent trigger="mount" distance={8} duration={0.18} blur={0}>
           <BorderGlow glowColor="40 76 57" backgroundColor="#0d1017" borderRadius={16}>
             <div className="obsidian-hairline overflow-hidden rounded-[16px] bg-[#0d1017]/95 shadow-modal">
@@ -45,20 +81,53 @@ export function CommandPalette({
                   <span className="font-mono text-[15px] font-bold text-[#e5a93c]">❯</span>
                   <Command.Input
                     autoFocus
-                    placeholder="跳转页面 / 搜索功能模块…"
-                    className="h-12 w-full bg-transparent font-mono text-[14px] tracking-wide text-text outline-none placeholder:text-text-3"
+                    placeholder="搜索工作台、子功能、或终端动作 (如 雷达 / 风控 / 回测 / 专注)…"
+                    className="h-12 w-full bg-transparent font-mono text-[13.5px] tracking-wide text-text outline-none placeholder:text-text-3"
                   />
                   <kbd className="rounded-md border border-white/10 bg-[#141821] px-1.5 py-0.5 font-mono text-[10px] text-[#949ba6]">
-                    ⌘K
+                    ESC
                   </kbd>
                   <span className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-[#e5a93c] to-transparent opacity-70" />
                 </div>
-                <Command.List className="max-h-[340px] overflow-y-auto p-2">
+                <Command.List className="max-h-[420px] overflow-y-auto p-2">
                   <Command.Empty className="py-8 text-center text-[13px] text-text-3">
-                    无匹配结果
+                    未找到匹配的命令或页面
                   </Command.Empty>
+
                   <Command.Group
-                    heading="导航路由"
+                    heading="即时终端动作"
+                    className="px-2 py-1.5 font-mono text-[10px] uppercase tracking-[0.1em] text-[#6b7280]"
+                  >
+                    {onOpenIgnition && (
+                      <Command.Item
+                        value="打开实盘准入与点火抽屉 live readiness ignition"
+                        onSelect={() => {
+                          onClose();
+                          onOpenIgnition();
+                        }}
+                        className="flex cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] text-[#cbd5e1] aria-selected:bg-[#e5a93c] aria-selected:font-semibold aria-selected:text-[#08090c]"
+                      >
+                        <ShieldCheck className="size-4 shrink-0" />
+                        <span>打开实盘准入与点火抽屉</span>
+                        <span className="ml-auto font-mono text-[10px] opacity-65">DRAWER</span>
+                      </Command.Item>
+                    )}
+                    <Command.Item
+                      value="切换专注盯盘模式 zen focus mode"
+                      onSelect={() => {
+                        toggleZen();
+                        onClose();
+                      }}
+                      className="flex cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] text-[#cbd5e1] aria-selected:bg-[#e5a93c] aria-selected:font-semibold aria-selected:text-[#08090c]"
+                    >
+                      <Maximize2 className="size-4 shrink-0" />
+                      <span>{zenMode ? "退出专注盯盘模式 (恢复完整视图)" : "开启专注盯盘模式 (折叠次要指标)"}</span>
+                      <span className="ml-auto font-mono text-[10px] opacity-65">Z</span>
+                    </Command.Item>
+                  </Command.Group>
+
+                  <Command.Group
+                    heading="4+1 核心工作台"
                     className="px-2 py-1.5 font-mono text-[10px] uppercase tracking-[0.1em] text-[#6b7280]"
                   >
                     {ALL_ROUTES.map((route) => (
@@ -69,7 +138,7 @@ export function CommandPalette({
                           navigate(route.path);
                           onClose();
                         }}
-                        className="flex cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2.5 text-[13.5px] text-[#cbd5e1] aria-selected:bg-[#e5a93c] aria-selected:font-semibold aria-selected:text-[#08090c]"
+                        className="flex cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] text-[#cbd5e1] aria-selected:bg-[#e5a93c] aria-selected:font-semibold aria-selected:text-[#08090c]"
                       >
                         <route.icon className="size-4 shrink-0" />
                         <span>{route.label}</span>
@@ -79,6 +148,29 @@ export function CommandPalette({
                             ⌘{route.shortcut}
                           </span>
                         )}
+                      </Command.Item>
+                    ))}
+                  </Command.Group>
+
+                  <Command.Group
+                    heading="直达子功能模块"
+                    className="px-2 py-1.5 font-mono text-[10px] uppercase tracking-[0.1em] text-[#6b7280]"
+                  >
+                    {DEEP_LINKS.map((d) => (
+                      <Command.Item
+                        key={d.id}
+                        value={`${d.label} ${d.group} ${d.path}`}
+                        onSelect={() => {
+                          navigate(d.path);
+                          onClose();
+                        }}
+                        className="flex cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-[12.5px] text-[#cbd5e1] aria-selected:bg-[#e5a93c] aria-selected:font-semibold aria-selected:text-[#08090c]"
+                      >
+                        <d.icon className="size-3.5 shrink-0" />
+                        <span>{d.label}</span>
+                        <span className="ml-auto rounded bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px] opacity-75">
+                          {d.group}
+                        </span>
                       </Command.Item>
                     ))}
                   </Command.Group>

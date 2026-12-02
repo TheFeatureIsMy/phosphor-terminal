@@ -9,6 +9,7 @@ import { ObsidianDrawer } from "@/components/shell/ObsidianDrawer";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { VoltButton } from "@/components/shell/VoltButton";
 import { VoltCard } from "@/components/shell/VoltCard";
+import { WorkbenchFrame } from "@/components/shell/WorkbenchSection";
 import { FadeIn } from "@/components/effects/FadeIn";
 import {
   useCancelAllOrders,
@@ -43,7 +44,7 @@ export default function OrdersPositionsPage() {
   const positions = data?.positions ?? [];
 
   return (
-    <div className="mx-auto w-full max-w-[1340px] space-y-4 px-7 py-6">
+    <WorkbenchFrame>
       <FadeIn index={0}>
         <PageHeader
           eyebrow="ORDERS & POSITIONS"
@@ -221,6 +222,6 @@ export default function OrdersPositionsPage() {
           <ChainReplay />
         </ObsidianDrawer>
       )}
-    </div>
+    </WorkbenchFrame>
   );
 }

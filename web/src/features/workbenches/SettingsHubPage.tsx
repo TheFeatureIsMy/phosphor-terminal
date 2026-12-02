@@ -1,6 +1,7 @@
 import { lazy, Suspense } from "react";
 import { Activity, Plug, SlidersHorizontal } from "lucide-react";
 import LatticeLoader from "@/components/LatticeLoader";
+import { WorkbenchEmbedProvider } from "@/components/shell/WorkbenchSection";
 import { useUrlTab, WorkbenchTabBar } from "./WorkbenchTabs";
 
 const ConnectionsPage = lazy(() =>
@@ -30,6 +31,7 @@ export default function SettingsHubPage() {
     <div className="flex min-h-0 flex-1 flex-col">
       <WorkbenchTabBar
         eyebrow="SYSTEM HUB"
+        title="连接与设置"
         active={tab}
         onChange={setTab}
         tabs={[
@@ -38,11 +40,13 @@ export default function SettingsHubPage() {
           { id: "services", label: "服务健康状态", icon: Activity },
         ]}
       />
-      <Suspense fallback={<SettingsLoader />}>
-        {tab === "connections" && <ConnectionsPage />}
-        {tab === "workstation" && <SystemSettingsPage />}
-        {tab === "services" && <ServiceManagementPage />}
-      </Suspense>
+      <WorkbenchEmbedProvider>
+        <Suspense fallback={<SettingsLoader />}>
+          {tab === "connections" && <ConnectionsPage />}
+          {tab === "workstation" && <SystemSettingsPage />}
+          {tab === "services" && <ServiceManagementPage />}
+        </Suspense>
+      </WorkbenchEmbedProvider>
     </div>
   );
 }

@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
 import { Check, Shield, ShieldAlert, Zap } from "lucide-react";
 import HoldButton from "@/components/HoldButton";
+import ScrubField from "@/components/ScrubField";
 import SloshGauge from "@/components/SloshGauge";
 import SquishSwitch from "@/components/SquishSwitch";
 import { EmptyState } from "@/components/shell/EmptyState";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { VoltCard } from "@/components/shell/VoltCard";
+import { WorkbenchFrame } from "@/components/shell/WorkbenchSection";
 import { FadeIn } from "@/components/effects/FadeIn";
 import { AnimatedNumber } from "@/components/effects/AnimatedNumber";
 import { useBlockNewEntries, useDashboard, useRiskOverview, useRiskRules, useUnblockNewEntries, useUpdateRiskRules } from "@/lib/hooks";
@@ -33,12 +35,20 @@ interface RiskFormState {
   kill_switch_active: boolean;
 }
 
-const RISK_FIELDS: { key: keyof Omit<RiskFormState, "kill_switch_active">; label: string; unit: string; hint: string }[] = [
-  { key: "daily_loss_limit", label: "日亏损限制", unit: "", hint: "单日累计亏损达到该值即锁定开仓" },
-  { key: "weekly_loss_limit", label: "周亏损限制", unit: "", hint: "单周累计亏损达到该值即锁定开仓" },
-  { key: "consecutive_losses_limit", label: "连续亏损限制", unit: "次", hint: "连续亏损次数达到该值触发保护" },
-  { key: "max_drawdown", label: "最大回撤限制", unit: "", hint: "权益回撤超过该值触发熔断" },
-  { key: "correlation_threshold", label: "相关性阈值", unit: "", hint: "持仓相关性超过该值禁止同向加仓" },
+const RISK_FIELDS: {
+  key: keyof Omit<RiskFormState, "kill_switch_active">;
+  label: string;
+  unit: string;
+  hint: string;
+  min: number;
+  max: number;
+  step: number;
+}[] = [
+  { key: "daily_loss_limit", label: "日亏损限制", unit: "", hint: "单日累计亏损达到该值即锁定开仓", min: 0.005, max: 0.25, step: 0.005 },
+  { key: "weekly_loss_limit", label: "周亏损限制", unit: "", hint: "单周累计亏损达到该值即锁定开仓", min: 0.01, max: 0.5, step: 0.01 },
+  { key: "consecutive_losses_limit", label: "连续亏损限制", unit: "次", hint: "连续亏损次数达到该值触发保护", min: 1, max: 20, step: 1 },
+  { key: "max_drawdown", label: "最大回撤限制", unit: "", hint: "权益回撤超过该值触发熔断", min: 0.02, max: 0.6, step: 0.01 },
+  { key: "correlation_threshold", label: "相关性阈值", unit: "", hint: "持仓相关性超过该值禁止同向加仓", min: 0.1, max: 1.0, step: 0.05 },
 ];
 
 function RiskParamsSection() {
@@ -120,22 +130,40 @@ function RiskParamsSection() {
         </div>
       )}
       <div className="mt-5 space-y-4">
-        {RISK_FIELDS.map((f) => (
-          <div key={f.key} className="flex items-center gap-4">
-            <div className="w-36">
-              <div className="text-[13px] font-medium text-text">{f.label}</div>
-              <div className="mt-0.5 text-[11px] text-text-3">{f.hint}</div>
+        {RISK_FIELDS.map((f) => {
+          const numVal = parseFloat(form[f.key]) || 0;
+          return (
+            <div key={f.key} className="flex flex-wrap items-center gap-4">
+              <div className="w-40">
+                <div className="text-[13px] font-medium text-text">{f.label}</div>
+                <div className="mt-0.5 text-[11px] text-text-3">{f.hint}</div>
+              </div>
+              <div className="ml-auto flex items-center gap-2.5">
+                <ScrubField
+                  value={Math.min(f.max, Math.max(f.min, numVal))}
+                  min={f.min}
+                  max={f.max}
+                  step={f.step}
+                  size="sm"
+                  accent="#e5a93c"
+                  chipColor="#141821"
+                  onChange={(v) =>
+                    setForm({
+                      ...form,
+                      [f.key]: f.step >= 1 ? String(Math.round(v)) : v.toFixed(3).replace(/0+$/, "").replace(/\.$/, ""),
+                    })
+                  }
+                />
+                <input
+                  value={form[f.key]}
+                  onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}
+                  className="tnum w-24 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-right font-mono text-[13px] font-semibold text-text outline-none focus:border-accent-text/60"
+                />
+                {f.unit && <span className="text-[12px] text-text-3">{f.unit}</span>}
+              </div>
             </div>
-            <div className="ml-auto flex items-center gap-2">
-              <input
-                value={form[f.key]}
-                onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}
-                className="tnum w-28 rounded-lg border border-border bg-surface px-3 py-2 text-right font-mono text-[13px] font-semibold text-text outline-none focus:border-accent-text/60"
-              />
-              {f.unit && <span className="text-[12px] text-text-3">{f.unit}</span>}
-            </div>
-          </div>
-        ))}
+          );
+        })}
         <div className="flex items-center gap-4 border-t border-border/40 pt-4">
           <div className="w-36">
             <div className="text-[13px] font-medium text-text">Kill Switch</div>
@@ -178,7 +206,7 @@ export default function RiskCenterPage() {
     exposure >= 85 ? "var(--bear)" : exposure >= 50 ? "var(--warn)" : "var(--bull)";
 
   return (
-    <div className="mx-auto w-full max-w-[1340px] space-y-4 px-7 py-6">
+    <WorkbenchFrame>
       <FadeIn index={0}>
         <PageHeader
           eyebrow="RISK CENTER · 风控中心"
@@ -237,7 +265,7 @@ export default function RiskCenterPage() {
 
       {/* 风险水位 + 风险指标 */}
       <FadeIn index={1}>
-        <div className="grid grid-cols-2 gap-3.5">
+        <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-2">
           {/* 全局风险水位 */}
           <VoltCard spotlight className="flex items-center justify-between gap-4 p-[22px]">
             <div className="flex-1">
@@ -401,6 +429,6 @@ export default function RiskCenterPage() {
       <FadeIn index={4}>
         <RiskParamsSection />
       </FadeIn>
-    </div>
+    </WorkbenchFrame>
   );
 }

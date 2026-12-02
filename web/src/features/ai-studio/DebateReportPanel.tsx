@@ -7,6 +7,7 @@ import LatticeLoader from "@/components/LatticeLoader";
 import SlideCommit from "@/components/SlideCommit";
 import SpecularButton from "@/components/SpecularButton";
 import StatusMark from "@/components/StatusMark";
+import ThoughtLine from "@/components/ThoughtLine";
 import TextType from "@/components/reactbits/TextType/TextType";
 import { ObsidianModal } from "@/components/shell/ObsidianModal";
 import { VoltButton } from "@/components/shell/VoltButton";
@@ -123,7 +124,21 @@ export function DebateReportPanel({ runId }: { runId: number }) {
         </div>
       )}
 
-      {/* 4-Layer Evidence Isolation */}
+      {/* Reasoning Trace + 4-Layer Evidence Isolation */}
+      <ThoughtLine
+        working={false}
+        collapsible
+        glyph="sparkle"
+        color="#949ba6"
+        glyphColor="#e5a93c"
+        doneLabel={`多 Agent 四层证据推演已完成（${opinions.length} 席观点 · ${(report.facts ?? []).length} 事实条目）`}
+        steps={[
+          `1. 收集并隔离 ${opinions.length} 席智能体对抗立场：${opinions.map(([k, op]) => `${op.role || k}(${op.stance})`).join(" / ") || "单席综合"}`,
+          `2. 客观事实层 (Facts)：${(report.facts ?? []).slice(0, 2).join("；") || "结构与行情快照"}`,
+          `3. 模型解读层：${report.model_interpretation || "—"}`,
+          `4. 交易含义 & L4 风险警示：${report.risk_warning || report.trading_implication || "严格执行 L4 硬止损"}`,
+        ]}
+      />
       <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-4 text-xs">
         <div className="rounded-xl border border-white/[0.08] bg-[#0a0c11] p-3.5">
           <div className="font-mono text-[10.5px] font-bold text-[#14c878]">1. 客观事实 (FACTS)</div>

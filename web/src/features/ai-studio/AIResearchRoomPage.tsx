@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Brain, ChevronDown, ChevronUp, Play, Plus, SlidersHorizontal, Square, TestTube } from "lucide-react";
 import GlareHover from "@/components/GlareHover";
 import LatticeLoader from "@/components/LatticeLoader";
@@ -50,6 +50,8 @@ function extractSymbolFromPrompt(text: string): string {
 
 export default function AIResearchRoomPage() {
   const { notify } = useToast();
+  const [searchParams] = useSearchParams();
+  const urlSymbol = searchParams.get("symbol");
   const { data: runs } = useAIResearchRuns();
   const { data: providers } = useAdminProviders();
   const createV2 = useCreateResearchRunV2();
@@ -123,14 +125,24 @@ export default function AIResearchRoomPage() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-[1440px] space-y-4 px-7 py-6">
+    <div className="mx-auto w-full max-w-[1520px] space-y-3.5 px-5 py-3.5">
       <FadeIn index={0}>
         <PageHeader
           eyebrow="MULTI-AGENT RESEARCH STUDIO · AI 投研室"
           title="多 Agent 投研辩论 · 因子与知识库"
           subtitle="强制隔离「客观事实 / 模型解读 / 交易含义 / 风险警示」，直出可校验信号与 JSON DSL 策略草稿。"
           trailing={
-            <RubberSegment
+            <div className="flex flex-wrap items-center gap-2">
+              {urlSymbol && (
+                <button
+                  type="button"
+                  onClick={() => handlePromptSend(`@${urlSymbol} 综合市场结构与操纵风险评估 4H 交易机会`)}
+                  className="rounded-lg border border-[#14c878]/40 bg-[#14c878]/10 px-2.5 py-1 font-mono text-[11px] font-semibold text-[#14c878] hover:bg-[#14c878]/20"
+                >
+                  ⚡ 立即辩论 {urlSymbol}
+                </button>
+              )}
+              <RubberSegment
               items={[
                 { value: "debate", label: "多 Agent 辩论" },
                 { value: "factors", label: "因子实验室" },
@@ -143,7 +155,8 @@ export default function AIResearchRoomPage() {
               thumbColor="#e5a93c"
               textColor="#949ba6"
               activeTextColor="#08090c"
-            />
+              />
+            </div>
           }
         />
       </FadeIn>

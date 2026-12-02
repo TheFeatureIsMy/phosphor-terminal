@@ -244,7 +244,7 @@ export default function StrategyOptimizationPage() {
   const [msg, setMsg] = useState("");
 
   return (
-    <div className="mx-auto w-full max-w-[1340px] space-y-4 px-7 py-6">
+    <div className="mx-auto w-full max-w-[1520px] space-y-3.5 px-5 py-3.5">
       <FadeIn index={0}>
         <PageHeader
           eyebrow="STRATEGY OPTIMIZATION"
