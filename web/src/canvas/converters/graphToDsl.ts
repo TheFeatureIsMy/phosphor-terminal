@@ -148,7 +148,8 @@ function graphToDslV25(nodes: Node[], edges: Edge[]): ConvertResult {
   const dsl: RulePackageDSL = {
     schema_version: '2.5',
     timeframe: signalData.timeframe,
-    symbols: signalData.symbols,
+    symbols: signalData.symbols.length > 0 ? signalData.symbols : ['BTC/USDT'],
+    ...(signalData.universe ? { universe: signalData.universe } : {}),
     entry: { logic: outputData.entryLogic, rules: entryRules },
     exit: { logic: outputData.exitLogic, rules: exitRules },
     filters,
@@ -316,6 +317,7 @@ function graphToDslV3(nodes: Node[], edges: Edge[]): ConvertResult {
       timeframe: signalData.timeframe,
       mode: 'auto',
     },
+    ...(signalData.universe ? { universe: signalData.universe } : {}),
     entry_logic: { logic: outputData.entryLogic, rules: entryRules },
     exit_logic: { logic: outputData.exitLogic, rules: exitRules },
     filters,

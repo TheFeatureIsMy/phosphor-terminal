@@ -22,6 +22,8 @@ class StartBacktestRequest(BaseModel):
     strategy_id: int = Field(default=0)
     strategy_version_id: Optional[str] = None
     client_request_id: Optional[str] = Field(default=None, max_length=80)
+    mode: Optional[str] = Field(default=None, description="single | dynamic_screener | scanner_replay")
+    allow_offline_benchmark: bool = Field(default=False)
 
 
 class StartBacktestResponse(BaseModel):

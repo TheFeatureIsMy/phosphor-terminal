@@ -245,12 +245,44 @@ class DSLMetadata(BaseModel):
     author: Optional[str] = None
 
 
+class UniverseFilters(BaseModel):
+    """L0 hard filters applied before cross-sectional scoring or backtesting."""
+    quote_asset: str = "USDT"
+    min_24h_volume: float = Field(default=10_000_000.0, ge=0.0)
+    max_spread_bps: float = Field(default=30.0, gt=0.0)
+    exclude_stables: bool = True
+    exclude_leveraged_tokens: bool = True
+    min_listing_days: int = Field(default=7, ge=0)
+
+
+class UniverseConfig(BaseModel):
+    """Declarative multi-asset universe screener specification for v2.5/v3.0/v3.1 DSL."""
+    mode: Literal["explicit", "dynamic_screener", "scanner_replay"] = "explicit"
+    market_id: str = "crypto"
+    exchange: str = "binance"
+    filters: UniverseFilters = Field(default_factory=UniverseFilters)
+    rank_by: Literal[
+        "volume_surge",
+        "momentum",
+        "funding_squeeze",
+        "rs_leaders",
+        "oversold_reversal",
+        "composite",
+    ] = "volume_surge"
+    rank_direction: Literal["desc", "asc"] = "desc"
+    top_k: int = Field(default=10, ge=1, le=100)
+    rebalance_interval: str = "4h"
+    scanner_preset: Optional[str] = None
+    max_open_trades: int = Field(default=5, ge=1, le=50)
+
+
 class RulePackage(BaseModel):
     schema_version: str
     strategy_version_id: Optional[str] = None
     dsl_hash: Optional[str] = None
     timeframe: str
-    symbols: list[str] = Field(min_length=1)
+    symbols: list[str] = Field(default_factory=lambda: ["BTC/USDT"], min_length=1)
+    universe: Optional[UniverseConfig] = None
     entry: RuleGroup
     exit: RuleGroup
     filters: list[DSLRule] = Field(default_factory=list)
@@ -410,6 +442,7 @@ class MTFGuardRule(BaseModel):
 class RulePackageV3(BaseModel):
     schema_version: Literal["3.0"]
     strategy: StrategyMeta
+    universe: Optional[UniverseConfig] = None
     runtime_mode: RuntimeMode = Field(default_factory=RuntimeMode)
     data_requirements: DataRequirements = Field(default_factory=DataRequirements)
     entry_logic: RuleGroup

@@ -1249,3 +1249,104 @@ export function useStopDryRun() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["strategy-runs"] }),
   });
 }
+
+/* ==================== Whole-Market Scanner & Universe ==================== */
+
+export function useScannerPresets() {
+  return useQuery({
+    queryKey: ["scanner", "presets"],
+    queryFn: () =>
+      api.get<{ presets: import("./types").ScannerPreset[]; markets: Array<Record<string, unknown>> }>(
+        "/api/v2/scanner/presets",
+      ),
+  });
+}
+
+export function useScannerHits(presetId?: string, limit = 30) {
+  const qs = new URLSearchParams({ limit: String(limit) });
+  if (presetId) qs.set("preset_id", presetId);
+  return useQuery({
+    queryKey: ["scanner", "hits", presetId ?? "all", limit],
+    queryFn: () => api.get<{ items: import("./types").ScannerHitItem[] }>(`/api/v2/scanner/hits?${qs.toString()}`),
+    refetchInterval: 20_000,
+  });
+}
+
+export function useRunMarketScan() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: {
+      preset_id?: string;
+      market_id?: string;
+      exchange?: string;
+      quote_asset?: string;
+      min_24h_volume?: number;
+      top_k?: number;
+      cooldown_minutes?: number;
+      auto_signal?: boolean;
+      auto_paper?: boolean;
+      force_refresh?: boolean;
+      allow_offline_benchmark?: boolean;
+    }) => api.post<import("./types").MarketScanResponse>("/api/v2/scanner/scan", body),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["scanner"] });
+      qc.invalidateQueries({ queryKey: ["signals"] });
+      qc.invalidateQueries({ queryKey: ["paper-signals"] });
+    },
+  });
+}
+
+export function usePromoteScannerHit() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ hitId, openPaper }: { hitId: string; openPaper: boolean }) =>
+      api.post<{ hit_id: string; signal_id: string; paper_position_id: string | null; symbol: string }>(
+        `/api/v2/scanner/hits/${hitId}/promote`,
+        { open_paper: openPaper },
+      ),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["scanner"] });
+      qc.invalidateQueries({ queryKey: ["signals"] });
+      qc.invalidateQueries({ queryKey: ["paper-signals"] });
+    },
+  });
+}
+
+export function useScannerProfiles() {
+  return useQuery({
+    queryKey: ["scanner", "profiles"],
+    queryFn: () => api.get<{ items: import("./types").ScannerProfileItem[] }>("/api/v2/scanner/profiles"),
+  });
+}
+
+export function useCreateScannerProfile() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Record<string, unknown>) =>
+      api.post<{ id: string; name: string }>("/api/v2/scanner/profiles", body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["scanner", "profiles"] }),
+  });
+}
+
+export function useRunUniverseBacktest() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: {
+      strategy_id?: number;
+      strategy_version_id?: string;
+      dsl?: Record<string, unknown>;
+      mode: "dynamic_screener" | "scanner_replay";
+      rank_by: string;
+      top_k: number;
+      rebalance_interval: string;
+      timeframe?: string;
+      min_24h_volume?: number;
+      initial_capital?: number;
+      stake_amount?: number;
+      max_open_trades?: number;
+      allow_offline_benchmark?: boolean;
+      persist?: boolean;
+    }) => api.post<import("./types").UniverseBacktestResponse>("/api/v2/scanner/universe-backtest", body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["backtest"] }),
+  });
+}

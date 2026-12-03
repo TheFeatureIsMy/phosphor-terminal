@@ -53,7 +53,11 @@ function dslV25ToGraph(dsl: RulePackageDSL): { nodes: Node[]; edges: Edge[] } {
     id: signalId,
     type: 'signalInput',
     position: { x: 0, y: 250 },
-    data: { timeframe: dsl.timeframe, symbols: [...dsl.symbols] } satisfies SignalInputData,
+    data: {
+      timeframe: dsl.timeframe,
+      symbols: [...dsl.symbols],
+      ...(dsl.universe ? { universe: dsl.universe } : {}),
+    } satisfies SignalInputData,
   })
 
   const outputId = nextId()
@@ -173,6 +177,7 @@ function dslV3ToGraph(dsl: RulePackageDSLV3): { nodes: Node[]; edges: Edge[] } {
     data: {
       timeframe: dsl.strategy.timeframe,
       symbols: [dsl.strategy.symbol],
+      ...(dsl.universe ? { universe: dsl.universe } : {}),
     } satisfies SignalInputData,
   })
 

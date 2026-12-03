@@ -931,3 +931,102 @@ export interface ShadowWindowRow {
   status?: string;
   [key: string]: unknown;
 }
+
+export interface ScannerPreset {
+  id: string;
+  name: string;
+  eyebrow: string;
+  description: string;
+  default_min_volume: number;
+  default_top_k: number;
+  default_direction: string;
+}
+
+export interface ScannerHitItem {
+  id?: string;
+  profile_id?: string | null;
+  preset_id: string;
+  market_id: string;
+  exchange: string;
+  symbol: string;
+  direction: string;
+  score: number;
+  price: number;
+  change_24h_pct: number;
+  quote_volume_24h: number;
+  spread_bps: number;
+  funding_rate?: number | null;
+  volume_ratio: number;
+  tags: string[];
+  metrics: Record<string, number>;
+  signal_id?: string | null;
+  detected_at?: string | null;
+}
+
+export interface MarketScanResponse {
+  preset_id: string;
+  market_id: string;
+  exchange: string;
+  source_mode: string;
+  updated_at?: string | null;
+  funnel: {
+    total_scanned: number;
+    l0_passed: number;
+    l1_shortlisted: number;
+    hits_emitted: number;
+    cooldown_skipped: number;
+  };
+  hits: ScannerHitItem[];
+  candidates: ScannerHitItem[];
+}
+
+export interface ScannerProfileItem {
+  id: string;
+  name: string;
+  preset_id: string;
+  market_id: string;
+  exchange: string;
+  quote_asset: string;
+  min_24h_volume: number;
+  max_spread_bps: number;
+  exclude_stables: boolean;
+  top_k: number;
+  cooldown_minutes: number;
+  auto_signal: boolean;
+  auto_paper: boolean;
+  enabled: boolean;
+  last_run_at?: string | null;
+  last_hit_count: number;
+}
+
+export interface UniverseBacktestResponse {
+  backtest_run_id: number | null;
+  mode: string;
+  data_source_mode: string;
+  universe_symbols: string[];
+  metrics: Record<string, unknown>;
+  equity_curve: Array<{ timestamp: string; equity: number; drawdown: number }>;
+  trades: Array<Record<string, unknown>>;
+  symbol_breakdown: Array<{
+    symbol: string;
+    trades: number;
+    wins: number;
+    win_rate: number;
+    total_profit: number;
+    avg_return_pct: number;
+    contribution_pct: number;
+  }>;
+  universe_windows: Array<{
+    timestamp: string;
+    selected_symbols: string[];
+    eligible_count: number;
+  }>;
+  scanner_events_summary: {
+    signals_triggered: number;
+    executed_trades: number;
+    skipped_slot_cap: number;
+    avg_mfe_pct: number;
+    avg_mae_pct: number;
+    rebalance_windows: number;
+  };
+}

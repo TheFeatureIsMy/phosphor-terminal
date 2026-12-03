@@ -137,6 +137,7 @@ class DSLValidator:
         self._check_rules_group(dsl, "entry_logic", errors, warnings)
         self._check_rules_group(dsl, "exit_logic", errors, warnings)
         self._check_filters(dsl, errors, warnings)
+        self._check_universe(dsl, errors)
         self._check_dsl_hash(dsl, errors)
 
         if errors:
@@ -175,6 +176,7 @@ class DSLValidator:
         self._check_filters(dsl, errors, warnings)
         self._check_position_sizing(dsl, errors)
         self._check_risk(dsl, errors)
+        self._check_universe(dsl, errors)
         self._check_dsl_hash(dsl, errors)
 
         if errors:
@@ -345,6 +347,23 @@ class DSLValidator:
                     "DSL_TRAILING_STOP_INCONSISTENT", "risk.trailing_stop_positive_offset",
                     f"trailing_stop_positive_offset ({tspo}) must be > trailing_stop_positive ({tsp})",
                 ))
+
+    def _check_universe(self, dsl: dict, errors: list[DSLError]):
+        univ = dsl.get("universe")
+        if univ is None:
+            return
+        if not isinstance(univ, dict):
+            errors.append(DSLError("DSL_UNIVERSE_INVALID", "universe", "universe must be an object"))
+            return
+        reb = univ.get("rebalance_interval")
+        if reb is not None and reb not in ALLOWED_TIMEFRAMES:
+            errors.append(DSLError(
+                "DSL_TIMEFRAME_NOT_ALLOWED", "universe.rebalance_interval",
+                f"rebalance_interval '{reb}' not allowed",
+            ))
+        top_k = univ.get("top_k")
+        if top_k is not None and (not isinstance(top_k, int) or isinstance(top_k, bool) or top_k < 1):
+            errors.append(DSLError("DSL_UNIVERSE_INVALID", "universe.top_k", "top_k must be >= 1"))
 
     def _check_dsl_hash(self, dsl: dict, errors: list[DSLError]):
         provided = dsl.get("dsl_hash")

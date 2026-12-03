@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import AnimatedContent from "@/components/AnimatedContent";
 import BorderGlow from "@/components/BorderGlow";
@@ -44,7 +45,7 @@ export function ObsidianModal({
 
   if (!open) return null;
 
-  return (
+  const content = (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-md sm:p-6"
       onClick={(e) => {
@@ -106,4 +107,5 @@ export function ObsidianModal({
       </div>
     </div>
   );
+  return typeof document !== "undefined" ? createPortal(content, document.body) : content;
 }

@@ -80,6 +80,8 @@ def start_backtest(
         "strategy_id": req.strategy_id,
         "strategy_version_id": req.strategy_version_id,
         "include_mtf_guard": include_mtf_guard,
+        "mode": req.mode,
+        "allow_offline_benchmark": req.allow_offline_benchmark,
         "tenant_id": _tenant_int(tenant_raw),
     }
 

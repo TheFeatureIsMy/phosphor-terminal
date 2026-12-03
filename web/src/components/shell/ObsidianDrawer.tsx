@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import WarmTooltip from "@/components/WarmTooltip";
 import { cn } from "@/lib/utils";
@@ -33,7 +34,7 @@ export function ObsidianDrawer({
 
   if (!open) return null;
 
-  return (
+  const content = (
     <div
       className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-sm"
       onClick={(e) => {
@@ -85,4 +86,5 @@ export function ObsidianDrawer({
       </aside>
     </div>
   );
+  return typeof document !== "undefined" ? createPortal(content, document.body) : content;
 }

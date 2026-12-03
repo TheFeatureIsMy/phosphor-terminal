@@ -78,6 +78,7 @@ async def lifespan(app: FastAPI):
     import app.domain.feature  # noqa: F401  # feature_snapshots
     import app.domain.manipulation  # noqa: F401
     import app.domain.paper_signal  # noqa: F401
+    import app.models.scanner  # noqa: F401
     init_db()
     # Restore the manual "block new entries" lock; a restart must not re-enable
     # trading silently.
@@ -210,6 +211,10 @@ app.include_router(agents_router_module.router)
 
 # Strategy workspace (7 endpoints, spec §6.1)
 app.include_router(strategy_workspace_router)
+
+# Whole-market scanner & dynamic universe backtests
+from app.routers import scanner as scanner_router_module
+app.include_router(scanner_router_module.router)
 
 # Risk lookup (binding picker for ⌘4 panel) — list active risk policy versions + capital pools
 from app.routers.risk_lookup import router as risk_lookup_router

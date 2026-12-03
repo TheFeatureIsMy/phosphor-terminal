@@ -11,10 +11,28 @@ export type NodeType =
 
 // --- Node data types (index signature required by React Flow v12) ---
 
+export interface UniverseDSLConfig {
+  mode: 'explicit' | 'dynamic_screener' | 'scanner_replay'
+  market_id: string
+  exchange: string
+  filters?: {
+    quote_asset: string
+    min_24h_volume: number
+    max_spread_bps: number
+    exclude_stables: boolean
+  }
+  rank_by: 'volume_surge' | 'momentum' | 'funding_squeeze' | 'rs_leaders' | 'oversold_reversal' | 'composite'
+  rank_direction?: 'desc' | 'asc'
+  top_k: number
+  rebalance_interval: string
+  max_open_trades?: number
+}
+
 export interface SignalInputData {
   [key: string]: unknown
   timeframe: string
   symbols: string[]
+  universe?: UniverseDSLConfig
 }
 
 export interface IndicatorConditionData {
@@ -159,6 +177,7 @@ export interface RulePackageDSL {
   schema_version: '2.5'
   timeframe: string
   symbols: string[]
+  universe?: UniverseDSLConfig
   entry: RuleGroup
   exit: RuleGroup
   filters: DSLRule[]
@@ -271,6 +290,7 @@ export interface MTFGuardRuleDSL {
 export interface RulePackageDSLV3 {
   schema_version: '3.0'
   strategy: StrategyMetaDSL
+  universe?: UniverseDSLConfig
   entry_logic: RuleGroup
   exit_logic: RuleGroup
   filters: DSLRule[]

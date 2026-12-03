@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { History, PlayCircle, Plus, RefreshCcw, TrendingDown, TrendingUp } from "lucide-react";
+import { History, PlayCircle, Plus, Radar, RefreshCcw, TrendingDown, TrendingUp } from "lucide-react";
 import { api } from "@/lib/api";
 import { backtestRequestBody } from "@/lib/backtest-request";
 import HoldButton from "@/components/HoldButton";
@@ -17,7 +17,13 @@ import { EmptyState } from "@/components/shell/EmptyState";
 import { VoltButton } from "@/components/shell/VoltButton";
 import { VoltSelect } from "@/components/shell/VoltSelect";
 import { FadeIn } from "@/components/effects/FadeIn";
-import { useBacktestDetail, useStopDryRun, useStrategyRuns, useSyncDryRun } from "@/lib/hooks";
+import {
+  useBacktestDetail,
+  useRunUniverseBacktest,
+  useStopDryRun,
+  useStrategyRuns,
+  useSyncDryRun,
+} from "@/lib/hooks";
 import { useToast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
@@ -208,6 +214,200 @@ function NewRunDialog({ onClose, onCreated }: { onClose: () => void; onCreated: 
   );
 }
 
+/** 全市场动态选币 & 扫描事件回放回测弹窗 */
+function UniverseBacktestDialog({
+  onClose,
+  onCompleted,
+}: {
+  onClose: () => void;
+  onCompleted: (backtestId: number | null) => void;
+}) {
+  const { notify } = useToast();
+  const { data: strategies } = useQuery({
+    queryKey: ["strategies", "list"],
+    queryFn: () => api.get<StrategyBrief[]>("/api/v2/strategies"),
+    select: (d) => (Array.isArray(d) ? d : []),
+  });
+  const universeMut = useRunUniverseBacktest();
+  const [strategyId, setStrategyId] = useState("");
+  const [mode, setMode] = useState<"dynamic_screener" | "scanner_replay">("dynamic_screener");
+  const [rankBy, setRankBy] = useState("volume_surge");
+  const [topK, setTopK] = useState("8");
+  const [rebalance, setRebalance] = useState("4h");
+  const [maxOpenTrades, setMaxOpenTrades] = useState("5");
+  const [capital, setCapital] = useState("10000");
+  const [allowOffline, setAllowOffline] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = async () => {
+    setError(null);
+    try {
+      let dsl: Record<string, unknown> | undefined;
+      let versionId: string | undefined;
+      if (strategyId) {
+        const versions = await api.get<Array<{ id: string; version_no?: number; rule_dsl?: Record<string, unknown> }>>(
+          `/api/v2/strategies/${strategyId}/versions`,
+        );
+        const latest = [...(Array.isArray(versions) ? versions : [])].sort(
+          (a, b) => (b.version_no ?? 0) - (a.version_no ?? 0),
+        )[0];
+        if (latest?.rule_dsl) {
+          dsl = latest.rule_dsl;
+          versionId = latest.id;
+        }
+      }
+      const res = await universeMut.mutateAsync({
+        strategy_version_id: versionId,
+        dsl,
+        mode,
+        rank_by: rankBy,
+        top_k: Math.max(1, parseInt(topK, 10) || 8),
+        rebalance_interval: rebalance,
+        max_open_trades: Math.max(1, parseInt(maxOpenTrades, 10) || 5),
+        initial_capital: Math.max(100, parseFloat(capital) || 10000),
+        allow_offline_benchmark: allowOffline,
+        persist: true,
+      });
+      notify(
+        "全市场组合回测完成",
+        `扫描 ${res.universe_symbols.length} 标的 · 总交易 ${String(res.metrics.total_trades ?? 0)} 笔 · 收益 ${Number(res.metrics.total_return ?? 0).toFixed(2)}%`,
+        "bull",
+      );
+      onCompleted(res.backtest_run_id);
+      onClose();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "全市场回测运行失败");
+    }
+  };
+
+  return (
+    <ObsidianModal
+      open
+      onClose={onClose}
+      tone="amber"
+      maxWidth="max-w-[540px]"
+      eyebrow="UNIVERSE PORTFOLIO BACKTEST"
+      title="全市场动态选币 & 扫描回测"
+      subtitle="按截面因子周期重选全市场 Top-K 标的或回放实时扫描触发点，统一在共享资金池与持仓槽位上限下检验策略。"
+    >
+      <div className="space-y-4">
+        <div>
+          <div className="mb-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-text-3">测试模式</div>
+          <RubberSegment
+            items={[
+              { value: "dynamic_screener", label: "动态标的池 Walk-Forward" },
+              { value: "scanner_replay", label: "扫描事件触发回放" },
+            ]}
+            value={mode}
+            onChange={(v) => setMode(v as "dynamic_screener" | "scanner_replay")}
+            size="sm"
+            trackColor="#121620"
+            thumbColor="#e5a93c"
+            textColor="#949ba6"
+            activeTextColor="#08090c"
+          />
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <div className="mb-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-text-3">选币排序因子</div>
+            <VoltSelect
+              label="选币因子"
+              value={rankBy}
+              onChange={setRankBy}
+              options={[
+                { value: "volume_surge", label: "放量突破 (Volume Surge)" },
+                { value: "rs_leaders", label: "相对强弱 (RS Leaders)" },
+                { value: "funding_squeeze", label: "极端费率挤压" },
+                { value: "oversold_reversal", label: "超卖插针反抽" },
+                { value: "composite", label: "全市场多因子共振" },
+              ]}
+            />
+          </div>
+          <div>
+            <div className="mb-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-text-3">绑定策略 DSL (可选)</div>
+            <VoltSelect
+              label="使用内置通用规则"
+              value={strategyId}
+              onChange={setStrategyId}
+              options={[
+                { value: "", label: "内置全市场扫描验证规则" },
+                ...(strategies ?? []).map((s) => ({ value: s.id, label: s.name })),
+              ]}
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div>
+            <div className="mb-1 font-mono text-[10px] text-text-3">窗口池 Top-K</div>
+            <input
+              value={topK}
+              onChange={(e) => setTopK(e.target.value)}
+              className="tnum w-full rounded-lg border border-white/10 bg-[#141821] px-2.5 py-2 font-mono text-[12.5px] font-semibold text-text outline-none focus:border-[#e5a93c]/60"
+            />
+          </div>
+          <div>
+            <div className="mb-1 font-mono text-[10px] text-text-3">换仓周期</div>
+            <select
+              value={rebalance}
+              onChange={(e) => setRebalance(e.target.value)}
+              aria-label="换仓周期"
+              className="h-[39px] w-full rounded-lg border border-white/10 bg-[#141821] px-2.5 font-mono text-[12.5px] font-semibold text-text outline-none focus:border-[#e5a93c]/60"
+            >
+              <option value="1h">1h</option>
+              <option value="4h">4h</option>
+              <option value="12h">12h</option>
+              <option value="1d">1d</option>
+            </select>
+          </div>
+          <div>
+            <div className="mb-1 font-mono text-[10px] text-text-3">并发持仓上限</div>
+            <input
+              value={maxOpenTrades}
+              onChange={(e) => setMaxOpenTrades(e.target.value)}
+              className="tnum w-full rounded-lg border border-white/10 bg-[#141821] px-2.5 py-2 font-mono text-[12.5px] font-semibold text-text outline-none focus:border-[#e5a93c]/60"
+            />
+          </div>
+          <div>
+            <div className="mb-1 font-mono text-[10px] text-text-3">组合资金 (U)</div>
+            <input
+              value={capital}
+              onChange={(e) => setCapital(e.target.value)}
+              className="tnum w-full rounded-lg border border-white/10 bg-[#141821] px-2.5 py-2 font-mono text-[12.5px] font-semibold text-text outline-none focus:border-[#e5a93c]/60"
+            />
+          </div>
+        </div>
+
+        <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-white/[0.06] bg-[#121620] px-3 py-2 text-xs text-text-2">
+          <input
+            type="checkbox"
+            checked={allowOffline}
+            onChange={(e) => setAllowOffline(e.target.checked)}
+            className="accent-[#e5a93c]"
+          />
+          <span>当交易所 K 线未联通时允许使用多体制离线验证集（结果显式标注来源）</span>
+        </label>
+
+        {error && (
+          <div className="rounded-lg bg-bear/10 px-3 py-2 font-mono text-[11.5px] text-bear">{error}</div>
+        )}
+
+        <SpecularButton
+          size="sm"
+          tint="#e5a93c"
+          tintOpacity={0.32}
+          onClick={submit}
+          disabled={universeMut.isPending}
+          className="w-full"
+        >
+          {universeMut.isPending ? "全市场回测计算中…" : "运行全市场组合回测"}
+        </SpecularButton>
+      </div>
+    </ObsidianModal>
+  );
+}
+
 function ProcessStat({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-lg border border-border bg-surface px-3 py-2">
@@ -238,6 +438,7 @@ export default function BacktestSimulationPage() {
   });
   const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("all");
   const [showNew, setShowNew] = useState(false);
+  const [showUniverseNew, setShowUniverseNew] = useState(false);
   const [selectedRunId, setSelectedRunId] = useState<number | null>(null);
 
   const backtestRows = backtests ?? [];
@@ -256,9 +457,19 @@ export default function BacktestSimulationPage() {
           title="回测 / 模拟"
           subtitle={`${backtestRows.length} 次回测 · ${process?.reachable ? "模拟进程在跑" : "模拟进程未连接"}`}
           trailing={
-            <VoltButton size="md" icon={<Plus />} onClick={() => setShowNew(true)}>
-              新建运行
-            </VoltButton>
+            <div className="flex flex-wrap items-center gap-2">
+              <SpecularButton
+                size="sm"
+                tint="#e5a93c"
+                tintOpacity={0.28}
+                onClick={() => setShowUniverseNew(true)}
+              >
+                <Radar className="size-3.5" /> 全市场回测
+              </SpecularButton>
+              <VoltButton size="md" icon={<Plus />} onClick={() => setShowNew(true)}>
+                新建运行
+              </VoltButton>
+            </div>
           }
         />
       </FadeIn>
@@ -420,7 +631,11 @@ export default function BacktestSimulationPage() {
                         {RUN_LABEL[row.status] ?? row.status}
                       </span>
                     </td>
-                    <td className="px-3 py-3 font-mono text-[12px] text-text">{row.symbols.join(", ") || "—"}</td>
+                    <td className="px-3 py-3 font-mono text-[12px] text-text">
+                      {row.symbols.length > 3
+                        ? `${row.symbols[0]} 等 ${row.symbols.length} 标的`
+                        : row.symbols.join(", ") || "—"}
+                    </td>
                     <td className="px-3 py-3 font-mono text-[11px] text-text-3">{row.start_date} – {row.end_date}</td>
                     <td className="px-3 py-3 font-mono text-[12px] text-text">{row.total_trades}</td>
                     <td className="px-3 py-3 font-mono text-[12px] text-text">{asWinRate(row.win_rate)}</td>
@@ -438,6 +653,16 @@ export default function BacktestSimulationPage() {
         <NewRunDialog
           onClose={() => setShowNew(false)}
           onCreated={() => queryClient.invalidateQueries({ queryKey: ["backtest", "list"] })}
+        />
+      )}
+
+      {showUniverseNew && (
+        <UniverseBacktestDialog
+          onClose={() => setShowUniverseNew(false)}
+          onCompleted={(id) => {
+            queryClient.invalidateQueries({ queryKey: ["backtest", "list"] });
+            if (id != null) setSelectedRunId(id);
+          }}
         />
       )}
 
@@ -498,14 +723,49 @@ function BacktestDetailDrawer({ backtestId, onClose }: { backtestId: number; onC
     return { line, area };
   }, [equityCurve]);
 
+  const resultObj = (d?.result ?? {}) as Record<string, unknown>;
+  const symbolBreakdown = (Array.isArray(resultObj.symbol_breakdown) ? resultObj.symbol_breakdown : []) as Array<{
+    symbol: string;
+    trades: number;
+    wins: number;
+    win_rate: number;
+    total_profit: number;
+    avg_return_pct: number;
+    contribution_pct: number;
+  }>;
+  const universeWindows = (Array.isArray(resultObj.universe_windows) ? resultObj.universe_windows : []) as Array<{
+    timestamp: string;
+    selected_symbols: string[];
+    eligible_count: number;
+  }>;
+  const eventsSummary = (resultObj.scanner_events_summary ?? null) as {
+    signals_triggered?: number;
+    executed_trades?: number;
+    skipped_slot_cap?: number;
+    avg_mfe_pct?: number;
+    avg_mae_pct?: number;
+    rebalance_windows?: number;
+  } | null;
+  const alphaPct = resultObj.alpha_pct as number | undefined;
+  const benchmarkPct = resultObj.benchmark_return_pct as number | undefined;
+  const universeMode = resultObj.universe_mode as string | undefined;
+  const dsMode = resultObj.data_source_mode as string | undefined;
+  const symbolsList = (Array.isArray(d?.symbols) ? d.symbols : []) as string[];
+
   return (
     <ObsidianDrawer
       open
       onClose={onClose}
-      maxWidth="max-w-[560px]"
-      eyebrow="BACKTEST REPORT"
+      maxWidth="max-w-[620px]"
+      eyebrow={universeMode ? `UNIVERSE BACKTEST · ${universeMode.toUpperCase()}` : "BACKTEST REPORT"}
       title={`回测 #${backtestId}`}
-      subtitle={d?.symbols ? (d.symbols as string[]).join(" · ") : undefined}
+      subtitle={
+        symbolsList.length > 4
+          ? `${symbolsList.slice(0, 3).join(" · ")} 等 ${symbolsList.length} 个全市场标的`
+          : symbolsList.length > 0
+            ? symbolsList.join(" · ")
+            : undefined
+      }
     >
       <div className="space-y-4">
           {isLoading ? (
@@ -516,6 +776,29 @@ function BacktestDetailDrawer({ backtestId, onClose }: { backtestId: number; onC
             <EmptyState compact icon={<History />} title="加载失败" description="无法获取回测详情。" />
           ) : (
             <>
+              {universeMode && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#e5a93c]/25 bg-[#e5a93c]/8 px-3 py-2 font-mono text-[11px]">
+                  <span className="text-[#e5a93c]">
+                    {universeMode === "scanner_replay" ? "扫描事件回放" : "动态标的池 Walk-Forward"} · {symbolsList.length} 标的
+                  </span>
+                  <div className="flex items-center gap-3">
+                    {benchmarkPct != null && (
+                      <span className="text-text-3">
+                        BTC 基准 <strong className="text-text">{benchmarkPct >= 0 ? "+" : ""}{benchmarkPct.toFixed(2)}%</strong>
+                      </span>
+                    )}
+                    {alphaPct != null && (
+                      <span className={alphaPct >= 0 ? "text-bull" : "text-bear"}>
+                        超额 Alpha <strong>{alphaPct >= 0 ? "+" : ""}{alphaPct.toFixed(2)}%</strong>
+                      </span>
+                    )}
+                    {dsMode === "offline_benchmark" && (
+                      <span className="rounded bg-surface px-1.5 py-0.5 text-[10px] text-warn">离线基准集</span>
+                    )}
+                  </div>
+                </div>
+              )}
+
               {/* 指标 */}
               <div className="grid grid-cols-3 gap-2.5">
                 {metrics.map((m) => (
@@ -582,6 +865,65 @@ function BacktestDetailDrawer({ backtestId, onClose }: { backtestId: number; onC
                         {(((equityCurve[equityCurve.length - 1]?.value ?? 0) - (equityCurve[0]?.value ?? 0)) / (equityCurve[0]?.value || 1) * 100).toFixed(1)}%
                       </span>
                     </div>
+                  </div>
+                </div>
+              )}
+
+              {/* 全市场多标的盈亏贡献榜 & 扫描执行统计 */}
+              {eventsSummary && (
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                  <ProcessStat label="扫描触发" value={`${eventsSummary.signals_triggered ?? 0} 次`} />
+                  <ProcessStat label="实际开仓" value={`${eventsSummary.executed_trades ?? 0} 笔`} />
+                  <ProcessStat label="槽位跳过" value={`${eventsSummary.skipped_slot_cap ?? 0} 次`} />
+                  <ProcessStat
+                    label="MFE / MAE"
+                    value={`+${(eventsSummary.avg_mfe_pct ?? 0).toFixed(1)}% / ${(eventsSummary.avg_mae_pct ?? 0).toFixed(1)}%`}
+                  />
+                </div>
+              )}
+
+              {symbolBreakdown.length > 0 && (
+                <div>
+                  <div className="mb-2 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-text-3">
+                    全市场标的盈亏贡献榜 ({symbolBreakdown.length})
+                  </div>
+                  <div className="space-y-1.5">
+                    {symbolBreakdown.slice(0, 12).map((row) => (
+                      <div key={row.symbol} className="flex items-center justify-between gap-3 rounded-lg border border-border bg-surface px-3 py-2 text-xs">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono font-semibold text-text">{row.symbol}</span>
+                          <span className="font-mono text-[10.5px] text-text-3">{row.trades} 笔 · 胜率 {row.win_rate.toFixed(0)}%</span>
+                        </div>
+                        <span className={cn("tnum font-mono font-bold", row.total_profit >= 0 ? "text-bull" : "text-bear")}>
+                          {row.total_profit >= 0 ? "+" : ""}{row.total_profit.toFixed(2)} U ({row.avg_return_pct >= 0 ? "+" : ""}{row.avg_return_pct.toFixed(1)}%)
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {universeWindows.length > 0 && (
+                <div>
+                  <div className="mb-2 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-text-3">
+                    Walk-Forward 换仓标的池切片 (最近 {Math.min(5, universeWindows.length)} 期)
+                  </div>
+                  <div className="space-y-1.5">
+                    {universeWindows.slice(-5).reverse().map((w, idx) => (
+                      <div key={idx} className="rounded-lg border border-border bg-surface px-3 py-2 font-mono text-[11px]">
+                        <div className="flex items-center justify-between text-text-3">
+                          <span>{new Date(w.timestamp).toLocaleString("zh-CN", { hour12: false })}</span>
+                          <span>入围 {w.eligible_count} → 精选 {w.selected_symbols.length}</span>
+                        </div>
+                        <div className="mt-1 flex flex-wrap gap-1">
+                          {w.selected_symbols.map((sym) => (
+                            <span key={sym} className="rounded bg-[#0a0c11] px-1.5 py-0.5 text-[10px] text-[#e5a93c]">
+                              {sym}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 </div>
               )}

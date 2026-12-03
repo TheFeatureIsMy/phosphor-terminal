@@ -31,6 +31,7 @@ class BackgroundLoops:
         self._trade_sync = None
         self._manip_watcher = None
         self._agent_scheduler = None
+        self._market_scanner = None
         self._ticker_task: asyncio.Task | None = None
         self._leader_task: asyncio.Task | None = None
         self._is_leader = False
@@ -79,6 +80,7 @@ class BackgroundLoops:
         from app.services.tenant_runtime_health import TenantRuntimeHealthScheduler
         from app.services.workstation_schedulers import (
             ManipulationWatcherScheduler,
+            MarketScannerScheduler,
             ScheduledAgentRunner,
         )
 
@@ -98,6 +100,8 @@ class BackgroundLoops:
         await self._manip_watcher.start()
         self._agent_scheduler = ScheduledAgentRunner()
         await self._agent_scheduler.start()
+        self._market_scanner = MarketScannerScheduler()
+        await self._market_scanner.start()
         self._trade_sync = TradeSyncLoop()
         await self._trade_sync.start()
         self._ticker_task = asyncio.create_task(run_binance_ticker_stream())
@@ -117,7 +121,7 @@ class BackgroundLoops:
         for attr in (
             "_sched", "_runtime_health", "_session_cleanup",
             "_audit_cleanup", "_quota_warnings", "_subscription_expiry",
-            "_manip_watcher", "_agent_scheduler",
+            "_manip_watcher", "_agent_scheduler", "_market_scanner",
         ):
             scheduler = getattr(self, attr)
             if scheduler is not None:

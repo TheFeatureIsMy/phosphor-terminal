@@ -46,11 +46,16 @@ import {
   useObservePaper,
   useOrdersPositions,
   usePaperSignalPositions,
+  usePromoteScannerHit,
+  useRunMarketScan,
   useScanManipulation,
+  useScannerHits,
+  useScannerPresets,
   useSignals,
   useSignalSourceStats,
   useSignalTransition,
 } from "@/lib/hooks";
+import type { MarketScanResponse } from "@/lib/types";
 import { useToast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { useZenMode } from "@/lib/zen";
@@ -101,7 +106,9 @@ export default function CombatTerminalPage() {
   const { notify } = useToast();
   const { zenMode } = useZenMode();
   const [tab, setTab] = useUrlTab("combat", TABS);
-  const [leftFeed, setLeftFeed] = useState<"radar" | "hotspots">("radar");
+  const [leftFeed, setLeftFeed] = useState<"market" | "radar" | "hotspots">("market");
+  const [scanPreset, setScanPreset] = useState<string>("volume_surge");
+  const [lastScan, setLastScan] = useState<MarketScanResponse | null>(null);
   const [hotspotSource, setHotspotSource] = useState<"all" | "x_" | "news">("all");
   const [rightTab, setRightTab] = useState<"signals" | "book">("signals");
   const [symbol, setSymbol] = useState("BTC/USDT");
@@ -129,9 +136,48 @@ export default function CombatTerminalPage() {
   const { data: book } = useOrdersPositions();
 
   const scanMut = useScanManipulation();
+  const marketScanMut = useRunMarketScan();
+  const promoteHitMut = usePromoteScannerHit();
+  const { data: scannerPresetsResp } = useScannerPresets();
+  const { data: scannerHitsResp } = useScannerHits(scanPreset, 20);
   const observeMut = useObservePaper();
   const transitionMut = useSignalTransition();
   const closePaperMut = useClosePaperSignal();
+
+  const activeMarketHits = useMemo(() => {
+    if (lastScan && lastScan.preset_id === scanPreset) {
+      return lastScan.hits.length > 0 ? lastScan.hits : lastScan.candidates;
+    }
+    return scannerHitsResp?.items ?? [];
+  }, [lastScan, scanPreset, scannerHitsResp]);
+
+  const triggerFullMarketScan = (allowOffline = false) => {
+    marketScanMut.mutate(
+      {
+        preset_id: scanPreset,
+        top_k: 12,
+        cooldown_minutes: 0,
+        force_refresh: !allowOffline,
+        allow_offline_benchmark: allowOffline,
+      },
+      {
+        onSuccess: (res) => {
+          setLastScan(res);
+          const cnt = res.hits.length || res.candidates.length;
+          if (res.source_mode === "unavailable") {
+            notify("未连接到交易所实时源", "可点击「离线基准试算」体验全市场扫描流程，或前往设置配数据源", "amber");
+          } else {
+            notify(
+              "全市场扫描完成",
+              `扫描 ${res.funnel.total_scanned} 标的 → 入围 ${res.funnel.l0_passed} → 命中 ${cnt} 机会`,
+              "bull",
+            );
+          }
+        },
+        onError: (e) => notify("全市场扫描失败", e instanceof Error ? e.message : "请检查网络或后端状态", "bear"),
+      },
+    );
+  };
 
   const candlesQ = useQuery({
     queryKey: ["combat", "candles", symbol, timeframe],
@@ -561,17 +607,61 @@ export default function CombatTerminalPage() {
 
                 <RubberSegment
                   items={[
+                    { value: "market", label: "全市场雷达" },
                     { value: "radar", label: "庄家异动" },
-                    { value: "hotspots", label: "突发热点 & X" },
+                    { value: "hotspots", label: "热点 & X" },
                   ]}
                   value={leftFeed}
-                  onChange={(v) => setLeftFeed(v as "radar" | "hotspots")}
+                  onChange={(v) => setLeftFeed(v as "market" | "radar" | "hotspots")}
                   size="sm"
                   trackColor="#141821"
                   thumbColor="#e5a93c"
                   textColor="#949ba6"
                   activeTextColor="#08090c"
                 />
+
+                {leftFeed === "market" && (
+                  <div className="space-y-1.5 pt-0.5">
+                    <div className="flex flex-wrap gap-1 font-mono text-[10px]">
+                      {(scannerPresetsResp?.presets ?? [
+                        { id: "volume_surge", name: "放量突破" },
+                        { id: "funding_squeeze", name: "费率挤压" },
+                        { id: "rs_leaders", name: "相对强弱" },
+                        { id: "oversold_reversal", name: "超卖反抽" },
+                        { id: "composite", name: "综合榜" },
+                      ]).map((p) => (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => setScanPreset(p.id)}
+                          className={cn(
+                            "rounded px-1.5 py-0.5 transition",
+                            scanPreset === p.id
+                              ? "bg-[#e5a93c]/20 font-semibold text-[#e5a93c]"
+                              : "bg-[#141821] text-[#949ba6] hover:text-white"
+                          )}
+                        >
+                          {p.name.replace("雷达", "")}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="flex items-center justify-between gap-1.5">
+                      <span className="truncate font-mono text-[9.5px] text-[#949ba6]">
+                        {lastScan
+                          ? `扫 ${lastScan.funnel.total_scanned} → 池 ${lastScan.funnel.l0_passed} · ${lastScan.source_mode === "offline_benchmark" ? "基准模拟" : lastScan.source_mode === "live_exchange" ? "LIVE" : "CACHE"}`
+                          : "L0 流动性滤网 + L1 截面打分"}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={marketScanMut.isPending}
+                        onClick={() => triggerFullMarketScan(true)}
+                        className="shrink-0 rounded-md border border-[#e5a93c]/45 bg-[#e5a93c]/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#e5a93c] transition hover:bg-[#e5a93c]/25 disabled:opacity-50"
+                      >
+                        {marketScanMut.isPending ? "扫描中…" : "扫描全市场"}
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 {leftFeed === "hotspots" && (
                   <div className="flex gap-1 pt-0.5 font-mono text-[10px]">
@@ -601,7 +691,133 @@ export default function CombatTerminalPage() {
               </div>
 
               <div className="max-h-[520px] flex-1 overflow-y-auto p-2">
-                {leftFeed === "radar" ? (
+                {leftFeed === "market" ? (
+                  activeMarketHits.length === 0 ? (
+                    <div className="flex flex-col items-center gap-2.5 p-5 text-center text-[12px] text-text-3">
+                      <Radar className="size-6 text-[#e5a93c]" />
+                      <div className="font-medium text-text">全市场机会扫描就绪</div>
+                      <span className="text-[11px] leading-relaxed text-[#949ba6]">
+                        一键扫描全市场交易对（L0 过滤量价/点差 → L1 截面打分排序），自动捕捉放量突破与费率挤压机会。
+                      </span>
+                      <div className="flex flex-wrap justify-center gap-1.5 pt-1">
+                        <SpecularButton
+                          size="sm"
+                          tint="#e5a93c"
+                          tintOpacity={0.28}
+                          disabled={marketScanMut.isPending}
+                          onClick={() => triggerFullMarketScan(false)}
+                        >
+                          实盘全市场扫描
+                        </SpecularButton>
+                        <VoltButton
+                          size="sm"
+                          variant="secondary"
+                          disabled={marketScanMut.isPending}
+                          onClick={() => triggerFullMarketScan(true)}
+                        >
+                          离线基准试算
+                        </VoltButton>
+                      </div>
+                    </div>
+                  ) : (
+                    <AnimatedList
+                      frame={false}
+                      width="100%"
+                      maxHeight={480}
+                      animation="slide"
+                      gap={6}
+                      items={activeMarketHits.slice(0, 15).map((h, i) => ({ id: h.id || `${h.symbol}-${i}`, title: h.symbol }))}
+                      style={{
+                        "--al-frame": "transparent",
+                        "--al-tile": "#121620",
+                        "--al-tile-edge": "rgba(255,255,255,0.07)",
+                      } as CSSProperties}
+                      renderItem={(_, idx) => {
+                        const h = activeMarketHits[idx];
+                        const active = symbol === h.symbol;
+                        const bull = h.change_24h_pct >= 0;
+                        return (
+                          <div
+                            onClick={() => setSymbol(h.symbol)}
+                            className={cn(
+                              "cursor-pointer space-y-1.5 rounded-lg border px-3 py-2 transition-colors",
+                              active
+                                ? "border-[#e5a93c]/55 bg-[#e5a93c]/10"
+                                : "border-white/[0.06] bg-[#121620] hover:border-white/[0.16]"
+                            )}
+                          >
+                            <div className="flex items-center justify-between gap-1">
+                              <div className="flex items-center gap-1.5">
+                                <span className="font-mono text-[12.5px] font-bold text-text">{h.symbol}</span>
+                                <span
+                                  className={cn(
+                                    "rounded px-1 py-0.5 font-mono text-[9.5px] font-semibold uppercase",
+                                    h.direction === "short" ? "bg-bear/15 text-bear" : "bg-bull/15 text-bull"
+                                  )}
+                                >
+                                  {h.direction}
+                                </span>
+                              </div>
+                              <span className="tnum font-mono text-[12.5px] font-bold text-[#e5a93c]">
+                                {h.score.toFixed(0)}分
+                              </span>
+                            </div>
+                            <div className="flex items-center justify-between font-mono text-[10.5px]">
+                              <span className="text-[#eef0f3]">
+                                ${h.price < 1 ? h.price.toFixed(5) : h.price.toLocaleString("en-US", { maximumFractionDigits: 2 })}
+                              </span>
+                              <span className={bull ? "text-bull" : "text-bear"}>
+                                {bull ? "+" : ""}
+                                {h.change_24h_pct.toFixed(2)}%
+                              </span>
+                              <span className="text-text-3">${(h.quote_volume_24h / 1e6).toFixed(0)}M</span>
+                            </div>
+                            <div className="flex flex-wrap items-center justify-between gap-1 pt-0.5 font-mono text-[9.5px]">
+                              <div className="flex flex-wrap gap-1">
+                                {(h.tags ?? []).slice(0, 2).map((tg) => (
+                                  <span key={tg} className="rounded bg-[#0a0c11] px-1.5 py-0.5 text-[#949ba6]">
+                                    {tg}
+                                  </span>
+                                ))}
+                              </div>
+                              <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                                {h.id && (
+                                  <button
+                                    type="button"
+                                    disabled={promoteHitMut.isPending}
+                                    onClick={() =>
+                                      promoteHitMut.mutate(
+                                        { hitId: h.id!, openPaper: true },
+                                        {
+                                          onSuccess: (r) =>
+                                            notify("已转入信号并开启 Paper", `${r.symbol} 模拟跟踪已激活`, "bull"),
+                                          onError: (e) =>
+                                            notify("操作失败", e instanceof Error ? e.message : "请重试", "bear"),
+                                        },
+                                      )
+                                    }
+                                    className="text-[#14c878] hover:underline"
+                                  >
+                                    +Paper
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    navigate(`/research?tab=ai&symbol=${encodeURIComponent(h.symbol)}`)
+                                  }
+                                  className="text-[#949ba6] hover:text-white"
+                                >
+                                  AI评估
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      }}
+                    />
+                  )
+                ) : leftFeed === "radar" ? (
                   (scores ?? []).length === 0 ? (
                     <div className="flex flex-col items-center gap-2.5 p-6 text-center text-[12px] text-text-3">
                       <ShieldAlert className="size-6 text-[#e5a93c]" />

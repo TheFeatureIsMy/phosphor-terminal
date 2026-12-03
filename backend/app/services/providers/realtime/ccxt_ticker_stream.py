@@ -1,7 +1,4 @@
-"""CCXT Binance ticker background poller. Updates TickerCache.
-
-Uses REST polling instead of websocket (ccxt.pro) to avoid dependency issues.
-"""
+"""CCXT Binance whole-market ticker background poller. Updates TickerCache & MarketSnapshotService."""
 from __future__ import annotations
 
 import asyncio
@@ -21,9 +18,11 @@ def _proxy_from_env() -> str | None:
 
 
 async def run_binance_ticker_stream(symbols: list[str] | None = None) -> None:
-    """Background task: poll Binance ticker via REST every 30 seconds."""
-    if symbols is None:
-        symbols = ["BTC/USDT"]
+    """Background task: poll Binance full-market tickers (or explicit symbols) every 15–30 seconds."""
+    from app.services.market_snapshot_service import (
+        MarketSnapshotService,
+        normalize_ccxt_tickers,
+    )
     from app.services.providers.realtime.ticker_cache import ticker_cache
 
     try:
@@ -35,25 +34,61 @@ async def run_binance_ticker_stream(symbols: list[str] | None = None) -> None:
     config: dict = {"enableRateLimit": True}
     proxy = _proxy_from_env()
     if proxy:
-        # ccxt.async_support uses aiohttp, which ignores the proxy env vars,
-        # so pass it explicitly.
         config["httpsProxy"] = proxy
         logger.info("Binance ticker stream using proxy %s", proxy)
     exchange = ccxt.binance(config)
+    snap_svc = MarketSnapshotService()
     try:
         while True:
             try:
-                for symbol in symbols:
-                    ticker = await exchange.fetch_ticker(symbol)
-                    ticker_cache.set(symbol, {
-                        "last": ticker.get("last"),
-                        "bid": ticker.get("bid"),
-                        "ask": ticker.get("ask"),
-                        "change_pct": ticker.get("percentage"),
-                        "volume": ticker.get("baseVolume"),
-                        "ts": ticker.get("timestamp"),
-                    })
-                await asyncio.sleep(30)
+                if symbols:
+                    for symbol in symbols:
+                        ticker = await exchange.fetch_ticker(symbol)
+                        ticker_cache.set(symbol, {
+                            "last": ticker.get("last"),
+                            "bid": ticker.get("bid"),
+                            "ask": ticker.get("ask"),
+                            "change_pct": ticker.get("percentage"),
+                            "volume": ticker.get("baseVolume"),
+                            "ts": ticker.get("timestamp"),
+                        })
+                    await asyncio.sleep(30)
+                else:
+                    raw_tickers = await exchange.fetch_tickers()
+                    funding_map: dict[str, float] = {}
+                    if hasattr(exchange, "fapiPublicGetPremiumIndex"):
+                        try:
+                            prem = await exchange.fapiPublicGetPremiumIndex()
+                            if isinstance(prem, list):
+                                for row in prem:
+                                    sym = row.get("symbol")
+                                    fr = row.get("lastFundingRate")
+                                    if sym and fr is not None:
+                                        funding_map[str(sym)] = float(fr)
+                        except Exception:
+                            pass
+                    normalized = normalize_ccxt_tickers(
+                        raw_tickers,
+                        market_id="crypto",
+                        exchange="binance",
+                        funding_rates=funding_map,
+                    )
+                    for item in normalized:
+                        ticker_cache.set(item["symbol"], {
+                            "last": item["price"],
+                            "bid": item["bid"],
+                            "ask": item["ask"],
+                            "change_pct": item["change_24h_pct"],
+                            "volume": item["quote_volume_24h"],
+                            "ts": item["ts"],
+                        })
+                    snap_svc.set_cached_snapshot(
+                        normalized,
+                        market_id="crypto",
+                        exchange="binance",
+                        source_mode="live_exchange",
+                    )
+                    await asyncio.sleep(15)
             except asyncio.CancelledError:
                 raise
             except Exception as exc:

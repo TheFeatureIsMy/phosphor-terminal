@@ -84,22 +84,88 @@ class StartBacktestHandler(CommandHandler):
         # or handler exception cannot erase the fact that the run was started.
         session.commit()
 
-        runner = FreqtradeBacktestRunner()
-        result = runner.run(
-            dsl=dsl,
-            timerange=timerange,
-            symbols=symbols,
-            initial_capital=initial_capital,
-            stake_amount=stake_amount,
-            max_open_trades=max_open_trades,
-            exchange=exchange,
-            fee=fee,
-            timeout_sec=timeout_sec,
-            run_id=run_id,
+        univ_mode = payload.get("mode") or (
+            (dsl.get("universe") or {}).get("mode")
+            if isinstance(dsl.get("universe"), dict)
+            else None
         )
+        if univ_mode in ("dynamic_screener", "scanner_replay") or "__ALL__" in symbols:
+            from app.services.backtest_runner import BacktestMetrics
+            from app.services.universe_backtest_service import UniverseBacktestService
+
+            eff_mode = univ_mode if univ_mode in ("dynamic_screener", "scanner_replay") else "dynamic_screener"
+            u_svc = UniverseBacktestService()
+            timeframe = str(dsl.get("timeframe") or (dsl.get("strategy") or {}).get("timeframe") or "1h")
+            candles_map, ds_mode = u_svc.resolve_universe_candles(
+                db=session,
+                dsl=dsl,
+                timeframe=timeframe,
+                explicit_symbols=symbols,
+                allow_offline_benchmark=bool(payload.get("allow_offline_benchmark", False)),
+            )
+            outcome = u_svc.run(
+                dsl=dsl,
+                mode=eff_mode,
+                candles_by_symbol=candles_map,
+                initial_capital=initial_capital,
+                stake_amount=float(stake_amount),
+                max_open_trades=int(max_open_trades),
+                fee=float(fee) if fee is not None else 0.001,
+                slippage_bps=float(payload.get("slippage_bps") or 5.0),
+                data_source_mode=ds_mode,
+            )
+            if outcome.success:
+                backtest_run.symbols = outcome.universe_symbols
+                backtest_run.data_source = {"mode": outcome.data_source_mode, "universe_mode": outcome.mode}
+                m_dict = outcome.metrics
+                result = BacktestResult(
+                    success=True,
+                    metrics=BacktestMetrics(
+                        total_return_pct=float(m_dict.get("total_return", 0.0)),
+                        sharpe_ratio=float(m_dict.get("sharpe_ratio", 0.0)),
+                        max_drawdown_pct=float(m_dict.get("max_drawdown", 0.0)),
+                        win_rate=float(m_dict.get("win_rate", 0.0)),
+                        profit_factor=float(m_dict.get("profit_factor", 0.0)),
+                        total_trades=int(m_dict.get("total_trades", 0)),
+                        absolute_profit=float(m_dict.get("absolute_profit", 0.0)),
+                        avg_trade_duration=str(m_dict.get("avg_trade_duration", "")),
+                        best_trade_pct=float(m_dict.get("best_trade", 0.0)),
+                        worst_trade_pct=float(m_dict.get("worst_trade", 0.0)),
+                    ),
+                    trades=outcome.trades,
+                    equity_curve=outcome.equity_curve,
+                )
+            else:
+                result = BacktestResult(success=False, error_message=outcome.error_message)
+        else:
+            outcome = None
+            runner = FreqtradeBacktestRunner()
+            result = runner.run(
+                dsl=dsl,
+                timerange=timerange,
+                symbols=symbols,
+                initial_capital=initial_capital,
+                stake_amount=stake_amount,
+                max_open_trades=max_open_trades,
+                exchange=exchange,
+                fee=fee,
+                timeout_sec=timeout_sec,
+                run_id=run_id,
+            )
 
         if result.success:
             self._handle_success(session, ledger, command, backtest_run, result)
+            if outcome is not None and outcome.success:
+                res_obj = dict(backtest_run.result or {})
+                res_obj["universe_mode"] = outcome.mode
+                res_obj["data_source_mode"] = outcome.data_source_mode
+                res_obj["symbol_breakdown"] = outcome.symbol_breakdown
+                res_obj["universe_windows"] = outcome.universe_windows
+                res_obj["scanner_events_summary"] = outcome.scanner_events_summary
+                res_obj["benchmark_return_pct"] = outcome.metrics.get("benchmark_return_pct", 0.0)
+                res_obj["alpha_pct"] = outcome.metrics.get("alpha_pct", 0.0)
+                backtest_run.result = res_obj
+                session.flush()
         else:
             self._handle_failure(session, ledger, command, backtest_run, result)
             # Keep the failure ledger even though the worker will roll back and
