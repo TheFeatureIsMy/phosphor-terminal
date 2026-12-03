@@ -246,7 +246,34 @@ class MarketScannerService:
             exclude_stables=exclude_stables,
         )
         eligible = apply_l0_filters(raw_items, l0_cfg)
-        ranked = score_universe(eligible, preset_id=preset_id)[: max(1, min(top_k, 100))]
+        k_limit = max(1, min(top_k, 100))
+        all_ranked = score_universe(eligible, preset_id=preset_id)
+        if market_id.lower() == "all":
+            # Ensure cross-market scans keep balanced top picks per asset class
+            by_mkt: dict[str, list[dict[str, Any]]] = {}
+            for row in all_ranked:
+                by_mkt.setdefault(str(row.get("market_id") or "crypto"), []).append(row)
+            if len(by_mkt) > 1:
+                balanced: list[dict[str, Any]] = []
+                seen_syms: set[str] = set()
+                idx_cursor = 0
+                while len(balanced) < k_limit:
+                    progressed = False
+                    for mkt_rows in by_mkt.values():
+                        if idx_cursor < len(mkt_rows) and len(balanced) < k_limit:
+                            cand = mkt_rows[idx_cursor]
+                            if cand["symbol"] not in seen_syms:
+                                seen_syms.add(cand["symbol"])
+                                balanced.append(cand)
+                            progressed = True
+                    if not progressed:
+                        break
+                    idx_cursor += 1
+                ranked = balanced
+            else:
+                ranked = all_ranked[:k_limit]
+        else:
+            ranked = all_ranked[:k_limit]
 
         cutoff = datetime.now(timezone.utc) - timedelta(minutes=max(0, cooldown_minutes))
         emitted_rows: list[MarketScannerHit] = []

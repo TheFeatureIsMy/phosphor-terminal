@@ -58,7 +58,7 @@ export function InviteAcceptPage({ token, onDone }: { token: string; onDone: () 
                   className="w-full"
                   onClick={onDone}
                 >
-                  前往登录
+                  去登录
                 </SpecularButton>
               </>
             ) : (

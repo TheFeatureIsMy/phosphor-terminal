@@ -391,19 +391,30 @@ class MarketSnapshotService:
         skip_live = (not force_refresh) and (_FAILED_FETCH_UNTIL.get(cache_k, 0.0) > now_ts)
 
         if (not items or force_refresh) and market_id in ("crypto", "all") and not skip_live:
-            try:
-                live_items = self.fetch_live_crypto_tickers(exchange_id=exchange)
-                if live_items:
-                    items = live_items
-                    mode = "live_exchange"
-                    ts = time.time()
-                    _FAILED_FETCH_UNTIL.pop(cache_k, None)
-                    self.set_cached_snapshot(items, market_id="crypto", exchange=exchange, source_mode=mode)
-                    if db is not None and persist_top_n > 0:
-                        self.persist_snapshot(db, items, limit=persist_top_n)
-            except Exception as exc:
+            import os
+            exchanges_to_try = [exchange]
+            if exchange.lower() == "binance" and not os.environ.get("PYTEST_CURRENT_TEST"):
+                exchanges_to_try.extend(["okx", "bitget"])
+            used_exchange = exchange
+            for cand_ex in exchanges_to_try:
+                try:
+                    live_items = self.fetch_live_crypto_tickers(exchange_id=cand_ex)
+                    if live_items:
+                        items = live_items
+                        used_exchange = cand_ex
+                        mode = "live_exchange"
+                        ts = time.time()
+                        _FAILED_FETCH_UNTIL.pop(cache_k, None)
+                        self.set_cached_snapshot(items, market_id="crypto", exchange=exchange, source_mode=mode)
+                        if db is not None and persist_top_n > 0:
+                            self.persist_snapshot(db, items, limit=persist_top_n)
+                        break
+                except Exception as exc:
+                    logger.info("Full-market live fetch unavailable (%s/%s): %s", market_id, cand_ex, exc)
+            if not items:
                 _FAILED_FETCH_UNTIL[cache_k] = time.time() + 45.0
-                logger.info("Full-market live fetch unavailable (%s/%s): %s", market_id, exchange, exc)
+            else:
+                exchange = used_exchange
 
         # Fallback to latest DB snapshot before checking offline benchmark
         if not items and db is not None:
@@ -422,6 +433,14 @@ class MarketSnapshotService:
             )
             mode = "offline_benchmark"
             ts = time.time()
+        elif items and market_id == "all" and allow_offline_benchmark:
+            present = {str(it.get("market_id") or "crypto") for it in items}
+            missing = [m for m in ("crypto", "a_share", "us_stock", "hk_stock") if m not in present]
+            if missing:
+                merged = list(items)
+                for m in missing:
+                    merged.extend(build_offline_benchmark_universe(market_id=m, exchange=exchange, quote_asset=quote_asset))
+                items = merged
 
         return {
             "market_id": market_id,

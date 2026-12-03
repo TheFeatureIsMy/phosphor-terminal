@@ -28,4 +28,17 @@ export default defineConfig({
       },
     },
   },
+  preview: {
+    port: 4173,
+    proxy: {
+      "/api": {
+        target: apiTarget,
+        changeOrigin: true,
+      },
+      "/auth": {
+        target: apiTarget,
+        changeOrigin: true,
+      },
+    },
+  },
 });

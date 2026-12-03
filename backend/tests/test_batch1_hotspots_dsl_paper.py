@@ -227,7 +227,7 @@ def test_signal_paper_lifecycle_and_case_outcome_feedback(client: TestClient, se
         evidence={},
     )
     session.add(case)
-    session.flush()
+    session.commit()
 
     create_resp = client.post(
         "/api/v2/signals",

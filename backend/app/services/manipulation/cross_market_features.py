@@ -19,8 +19,10 @@ def _zscore(values: list[float], latest: float) -> float:
     mean = sum(values) / len(values)
     variance = sum((v - mean) ** 2 for v in values) / len(values)
     std = math.sqrt(variance) if variance > 0 else 0.0
-    if std == 0:
-        return 0.0
+    if std < 1e-12:
+        if abs(latest - mean) < 1e-12:
+            return 0.0
+        return (latest - mean) / max(abs(mean), 1e-6)
     return (latest - mean) / std
 
 

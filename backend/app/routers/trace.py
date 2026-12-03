@@ -93,13 +93,40 @@ def _curl_json(url: str):
     return json.loads(out)
 
 
+_BITGET_BARS = {
+    "1m": "1min",
+    "5m": "5min",
+    "15m": "15min",
+    "30m": "30min",
+    "1h": "1h",
+    "4h": "4h",
+    "12h": "12H",
+    "1d": "1day",
+}
+
+
+def _bitget_symbol(symbol: str) -> str:
+    clean = symbol.strip().upper().replace("/", "").replace("-", "")
+    if clean.endswith("USDT") or clean.endswith("USDC") or clean.endswith("BTC"):
+        return clean
+    return f"{clean}USDT"
+
+
 def _binance_last(symbol: str = "BTCUSDT") -> float | None:
-    # This machine's Python trust store rejects the TLS intercept cert.
-    # curl uses the system keychain and reaches Binance.
+    # Try Binance first; fall back to public Bitget ticker when geo-blocked (e.g. HTTP 451).
+    clean = _bitget_symbol(symbol)
     try:
-        return float(_curl_json(f"https://api.binance.com/api/v3/ticker/price?symbol={symbol}")["price"])
+        return float(_curl_json(f"https://api.binance.com/api/v3/ticker/price?symbol={clean}")["price"])
     except Exception:
-        return None
+        pass
+    try:
+        bg = _curl_json(f"https://api.bitget.com/api/v2/spot/market/tickers?symbol={clean}")
+        rows = bg.get("data") if isinstance(bg, dict) else None
+        if isinstance(rows, list) and rows:
+            return float(rows[0]["lastPr"])
+    except Exception:
+        pass
+    return None
 
 
 def _ft_headers() -> dict[str, str]:
@@ -281,33 +308,64 @@ def live() -> dict:
 
 
 @router.get("/candles")
-def candles(timeframe: str = "5m") -> dict:
-    """Closed and forming Binance klines. Cached so a timeframe is not re-downloaded every tick."""
+def candles(timeframe: str = "5m", symbol: str = "BTC/USDT") -> dict:
+    """Closed and forming spot klines (Binance primary, public Bitget fallback on geo-block)."""
     import time
     if timeframe not in _BARS:
         raise HTTPException(status_code=400, detail="unknown timeframe")
-    hit = _kline_cache.get(timeframe)
+    sym_upper = symbol.strip().upper()
+    if "." in sym_upper or ("/" not in sym_upper and sym_upper in ("AAPL", "NVDA", "MSFT", "TSLA", "SPY", "META", "AMZN")):
+        raise HTTPException(status_code=503, detail="equity live kline provider not configured")
+    pair_clean = _bitget_symbol(sym_upper)
+    cache_key = f"{pair_clean}:{timeframe}"
+    hit = _kline_cache.get(cache_key)
     if hit and time.time() - hit[0] < 30:
-        return {"timeframe": timeframe, "candles": hit[1]}
+        return {"symbol": symbol, "timeframe": timeframe, "candles": hit[1]}
+    parsed: list[dict] = []
     try:
         raw = _curl_json(
-            f"https://api.binance.com/api/v3/klines?symbol=BTCUSDT&interval={timeframe}&limit=300"
+            f"https://api.binance.com/api/v3/klines?symbol={pair_clean}&interval={timeframe}&limit=300"
         )
-    except Exception as exc:
-        raise HTTPException(status_code=503, detail="klines unavailable") from exc
-    parsed = [
-        {
-            "time": int(row[0] // 1000),
-            "open": float(row[1]),
-            "high": float(row[2]),
-            "low": float(row[3]),
-            "close": float(row[4]),
-            "volume": float(row[5]),
-        }
-        for row in raw
-    ]
-    _kline_cache[timeframe] = (time.time(), parsed)
-    return {"timeframe": timeframe, "candles": parsed}
+        parsed = [
+            {
+                "time": int(row[0] // 1000),
+                "open": float(row[1]),
+                "high": float(row[2]),
+                "low": float(row[3]),
+                "close": float(row[4]),
+                "volume": float(row[5]),
+            }
+            for row in raw
+        ]
+    except Exception:
+        # Automatic free public Bitget fallback (avoids Binance HTTP 451 geo-block)
+        try:
+            gran = _BITGET_BARS[timeframe]
+            bg = _curl_json(
+                f"https://api.bitget.com/api/v2/spot/market/candles?symbol={pair_clean}&granularity={gran}&limit=200"
+            )
+            rows = bg.get("data") if isinstance(bg, dict) else None
+            if isinstance(rows, list) and rows:
+                parsed = sorted(
+                    [
+                        {
+                            "time": int(int(row[0]) // 1000),
+                            "open": float(row[1]),
+                            "high": float(row[2]),
+                            "low": float(row[3]),
+                            "close": float(row[4]),
+                            "volume": float(row[5]),
+                        }
+                        for row in rows
+                    ],
+                    key=lambda r: r["time"],
+                )
+        except Exception as exc:
+            raise HTTPException(status_code=503, detail="klines unavailable") from exc
+    if not parsed:
+        raise HTTPException(status_code=503, detail="klines unavailable")
+    _kline_cache[cache_key] = (time.time(), parsed)
+    return {"symbol": symbol, "timeframe": timeframe, "candles": parsed}
 
 
 @router.get("/tick")
