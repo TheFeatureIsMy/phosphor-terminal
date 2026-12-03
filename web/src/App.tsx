@@ -13,6 +13,7 @@ import { LiveIgnitionDrawer } from "@/components/shell/LiveIgnitionDrawer";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { InviteAcceptPage, LoginPage } from "@/features/auth";
 import { getAuthToken } from "@/lib/api";
+import { MarketScopeProvider } from "@/lib/market";
 import { ALL_ROUTES } from "@/lib/nav";
 import { ToastProvider } from "@/lib/toast";
 import { ZenProvider } from "@/lib/zen";
@@ -129,7 +130,8 @@ function Shell() {
 
   return (
     <ToastProvider>
-      <ZenProvider>
+      <MarketScopeProvider>
+        <ZenProvider>
         <div
           className="relative flex h-full flex-col overflow-hidden bg-[#07090d] text-text transition-opacity duration-400 ease-out"
           style={{ opacity: entered ? 1 : 0 }}
@@ -154,7 +156,7 @@ function Shell() {
             onOpenIgnition={() => setIgnitionOpen(true)}
           />
 
-          <main className="relative z-10 flex min-h-0 flex-1 flex-col overflow-y-auto pb-28">
+          <main className="relative z-10 flex min-h-0 flex-1 flex-col overflow-y-auto pb-32">
             <ErrorBoundary resetKey={pathname}>
               <Suspense fallback={<PageLoader />}>
                 <AnimatedContent key={pathname} trigger="mount" distance={6} duration={0.2} blur={0}>
@@ -182,10 +184,10 @@ function Shell() {
           <GradualBlur
             position="bottom"
             target="parent"
-            height="72px"
-            strength={1.8}
-            opacity={0.92}
-            tint="rgba(7, 9, 13, 0.88)"
+            height="42px"
+            strength={1.3}
+            opacity={0.78}
+            tint="rgba(7, 9, 13, 0.84)"
             zIndex={30}
           />
 
@@ -198,6 +200,7 @@ function Shell() {
         />
         <LiveIgnitionDrawer open={ignitionOpen} onClose={() => setIgnitionOpen(false)} />
       </ZenProvider>
+      </MarketScopeProvider>
     </ToastProvider>
   );
 }

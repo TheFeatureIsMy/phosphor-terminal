@@ -141,22 +141,34 @@ def apply_l0_filters(
     items: list[dict[str, Any]],
     cfg: L0FilterConfig,
 ) -> list[dict[str, Any]]:
-    """Apply L0 hard eligibility filters before scoring."""
+    """Apply L0 hard eligibility filters before scoring (supports Crypto + A-Share + US + HK)."""
     quote_target = cfg.quote_asset.upper()
+    mkt_target = cfg.market_id.lower()
     out: list[dict[str, Any]] = []
     for item in items:
+        item_mkt = str(item.get("market_id") or "crypto").lower()
+        if mkt_target != "all" and item_mkt != mkt_target:
+            continue
         sym = str(item.get("symbol") or "")
-        if "/" not in sym:
+        if not sym:
             continue
-        base, quote = sym.split("/", 1)
-        base_u = base.upper()
-        quote_u = quote.upper()
-        if quote_u != quote_target:
-            continue
-        if cfg.exclude_stables and base_u in STABLE_BASES:
-            continue
-        if cfg.exclude_leveraged_tokens and LEVERAGED_SUFFIX_RE.search(base_u):
-            continue
+        if item_mkt == "crypto":
+            if "/" not in sym:
+                continue
+            base, quote = sym.split("/", 1)
+            base_u = base.upper()
+            quote_u = quote.upper()
+            if mkt_target != "all" and quote_target != "*" and quote_u != quote_target:
+                continue
+            if cfg.exclude_stables and base_u in STABLE_BASES:
+                continue
+            if cfg.exclude_leveraged_tokens and LEVERAGED_SUFFIX_RE.search(base_u):
+                continue
+        else:
+            # Equities: enforce optional quote currency match only when explicitly scoped and matching market currency
+            item_quote = str(item.get("quote_asset") or "").upper()
+            if mkt_target != "all" and quote_target not in ("*", "USDT", "ALL") and item_quote and item_quote != quote_target:
+                continue
         if _safe_float(item.get("quote_volume_24h")) < cfg.min_24h_volume:
             continue
         spread = _safe_float(item.get("spread_bps"))
@@ -173,7 +185,34 @@ def build_offline_benchmark_universe(
     quote_asset: str = "USDT",
 ) -> list[dict[str, Any]]:
     """Deterministic multi-asset benchmark snapshot when explicit offline preview is requested."""
-    seeds = [
+    now_ms = int(time.time() * 1000)
+
+    def _pack(mkt: str, exch: str, quote: str, seeds: list[tuple[str, float, float, float, float, float | None, float, float]]) -> list[dict[str, Any]]:
+        rows: list[dict[str, Any]] = []
+        for sym_or_base, price, chg, vol, spread_bps, fr, vol_ratio, rng in seeds:
+            half_spread = price * (spread_bps / 20_000.0)
+            full_sym = f"{sym_or_base}/{quote}" if mkt == "crypto" and "/" not in sym_or_base else sym_or_base
+            base_name = full_sym.split("/", 1)[0]
+            rows.append({
+                "market_id": mkt,
+                "exchange": exch,
+                "symbol": full_sym,
+                "base_asset": base_name,
+                "quote_asset": quote,
+                "price": price,
+                "bid": round(price - half_spread, 8),
+                "ask": round(price + half_spread, 8),
+                "spread_bps": spread_bps,
+                "change_24h_pct": chg,
+                "range_24h_pct": rng,
+                "quote_volume_24h": vol,
+                "funding_rate": fr,
+                "volume_ratio": vol_ratio,
+                "ts": now_ms,
+            })
+        return rows
+
+    crypto_seeds = [
         ("BTC", 94250.0, 1.85, 2_450_000_000.0, 0.8, 0.00010, 1.35, 3.2),
         ("ETH", 3320.0, 2.65, 1_380_000_000.0, 1.1, 0.00012, 1.55, 4.1),
         ("SOL", 218.5, 6.40, 890_000_000.0, 1.6, 0.00021, 2.85, 8.9),
@@ -184,39 +223,53 @@ def build_offline_benchmark_universe(
         ("DOGE", 0.382, -4.15, 760_000_000.0, 1.9, 0.00085, 2.40, 8.4),
         ("PEPE", 0.0000192, 11.20, 610_000_000.0, 3.2, 0.00095, 3.90, 14.2),
         ("WIF", 3.12, -7.85, 340_000_000.0, 3.6, -0.00062, 3.10, 11.8),
-        ("ARB", 1.18, 3.45, 195_000_000.0, 2.5, 0.00008, 1.85, 5.4),
-        ("OP", 2.34, 2.95, 145_000_000.0, 2.8, 0.00009, 1.72, 4.9),
         ("NEAR", 6.45, 4.95, 175_000_000.0, 2.6, 0.00014, 2.25, 7.1),
         ("INJ", 28.9, 7.25, 165_000_000.0, 2.9, -0.00041, 2.95, 9.6),
-        ("APT", 12.6, -5.60, 152_000_000.0, 3.1, -0.00055, 2.60, 8.7),
-        ("AAVE", 214.0, 5.10, 128_000_000.0, 3.4, 0.00007, 2.30, 6.9),
-        ("RENDER", 8.45, 8.95, 118_000_000.0, 3.9, 0.00018, 3.45, 11.1),
-        ("FET", 1.62, 6.75, 134_000_000.0, 3.5, 0.00016, 2.75, 9.2),
-        ("ORDI", 41.8, -6.90, 96_000_000.0, 4.2, -0.00072, 3.05, 10.6),
-        ("TIA", 7.82, -8.40, 112_000_000.0, 3.7, -0.00068, 3.25, 11.5),
     ]
-    now_ms = int(time.time() * 1000)
-    out: list[dict[str, Any]] = []
-    for base, price, chg, vol, spread_bps, fr, vol_ratio, rng in seeds:
-        half_spread = price * (spread_bps / 20_000.0)
-        out.append({
-            "market_id": market_id,
-            "exchange": exchange,
-            "symbol": f"{base}/{quote_asset}",
-            "base_asset": base,
-            "quote_asset": quote_asset,
-            "price": price,
-            "bid": round(price - half_spread, 8),
-            "ask": round(price + half_spread, 8),
-            "spread_bps": spread_bps,
-            "change_24h_pct": chg,
-            "range_24h_pct": rng,
-            "quote_volume_24h": vol,
-            "funding_rate": fr,
-            "volume_ratio": vol_ratio,
-            "ts": now_ms,
-        })
-    return out
+    ashare_seeds = [
+        ("600519.SH", 1548.0, 2.15, 5_620_000_000.0, 2.5, None, 1.85, 3.4),
+        ("300750.SZ", 268.4, 5.80, 7_850_000_000.0, 3.2, None, 2.95, 7.2),
+        ("002594.SZ", 296.5, 4.20, 4_120_000_000.0, 3.0, None, 2.40, 5.8),
+        ("688981.SH", 92.6, 8.65, 6_340_000_000.0, 4.1, None, 3.55, 10.4),
+        ("300059.SZ", 25.4, 7.10, 8_920_000_000.0, 3.6, None, 3.35, 9.1),
+        ("601318.SH", 54.8, -1.90, 3_480_000_000.0, 2.8, None, 1.45, 3.2),
+        ("600036.SH", 38.2, 1.40, 2_760_000_000.0, 2.4, None, 1.52, 2.9),
+        ("000001.SZ", 11.65, -3.45, 1_940_000_000.0, 3.4, None, 2.20, 5.1),
+    ]
+    us_seeds = [
+        ("NVDA", 142.8, 4.85, 36_400_000_000.0, 1.2, None, 2.65, 6.4),
+        ("AAPL", 238.5, 1.35, 11_200_000_000.0, 0.9, None, 1.30, 2.4),
+        ("TSLA", 352.4, 6.90, 28_500_000_000.0, 1.8, None, 3.15, 8.8),
+        ("META", 594.2, 2.95, 8_900_000_000.0, 1.4, None, 1.85, 4.1),
+        ("AMD", 146.2, -4.60, 7_450_000_000.0, 1.7, None, 2.45, 6.9),
+        ("MSFT", 426.1, 1.65, 9_800_000_000.0, 1.0, None, 1.40, 2.8),
+        ("SPY", 604.2, 0.85, 24_100_000_000.0, 0.5, None, 1.15, 1.4),
+        ("PLTR", 66.8, 9.40, 6_200_000_000.0, 2.4, None, 3.60, 11.2),
+    ]
+    hk_seeds = [
+        ("00700.HK", 412.6, 3.45, 9_650_000_000.0, 2.4, None, 2.35, 5.1),
+        ("09988.HK", 88.4, 4.95, 6_420_000_000.0, 2.9, None, 2.80, 6.8),
+        ("03690.HK", 174.2, 6.20, 5_840_000_000.0, 3.1, None, 3.10, 8.2),
+        ("01810.HK", 29.8, 7.60, 7_120_000_000.0, 3.3, None, 3.40, 9.4),
+        ("00981.HK", 26.4, -3.80, 3_250_000_000.0, 3.8, None, 2.55, 7.5),
+        ("01211.HK", 268.0, 2.15, 2_890_000_000.0, 2.7, None, 1.75, 4.3),
+    ]
+
+    mkt = market_id.lower()
+    if mkt == "a_share":
+        return _pack("a_share", "sse_szse", "CNY", ashare_seeds)
+    if mkt == "us_stock":
+        return _pack("us_stock", "nasdaq_nyse", "USD", us_seeds)
+    if mkt == "hk_stock":
+        return _pack("hk_stock", "hkex", "HKD", hk_seeds)
+    if mkt == "all":
+        return (
+            _pack("crypto", "binance", quote_asset or "USDT", crypto_seeds)
+            + _pack("a_share", "sse_szse", "CNY", ashare_seeds)
+            + _pack("us_stock", "nasdaq_nyse", "USD", us_seeds)
+            + _pack("hk_stock", "hkex", "HKD", hk_seeds)
+        )
+    return _pack("crypto", exchange, quote_asset or "USDT", crypto_seeds)
 
 
 class MarketSnapshotService:
@@ -337,7 +390,7 @@ class MarketSnapshotService:
         now_ts = time.time()
         skip_live = (not force_refresh) and (_FAILED_FETCH_UNTIL.get(cache_k, 0.0) > now_ts)
 
-        if (not items or force_refresh) and market_id == "crypto" and not skip_live:
+        if (not items or force_refresh) and market_id in ("crypto", "all") and not skip_live:
             try:
                 live_items = self.fetch_live_crypto_tickers(exchange_id=exchange)
                 if live_items:
@@ -345,7 +398,7 @@ class MarketSnapshotService:
                     mode = "live_exchange"
                     ts = time.time()
                     _FAILED_FETCH_UNTIL.pop(cache_k, None)
-                    self.set_cached_snapshot(items, market_id=market_id, exchange=exchange, source_mode=mode)
+                    self.set_cached_snapshot(items, market_id="crypto", exchange=exchange, source_mode=mode)
                     if db is not None and persist_top_n > 0:
                         self.persist_snapshot(db, items, limit=persist_top_n)
             except Exception as exc:

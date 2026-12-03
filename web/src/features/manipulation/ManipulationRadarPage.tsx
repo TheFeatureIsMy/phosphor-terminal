@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
@@ -8,10 +8,12 @@ import {
   Cpu,
   Crosshair,
   History,
+  MoreHorizontal,
   Plus,
   Radar as RadarIcon,
   Send,
   ShieldAlert,
+  ShieldCheck,
   Sparkles,
   TrendingUp,
 } from "lucide-react";
@@ -42,10 +44,14 @@ import {
   useManipulationSimilarCases,
   useManipulationStrategyImpact,
   useManipulationTrainingStats,
+  usePromoteScannerHit,
   usePushManipulationSignal,
+  useRunMarketScan,
   useScanManipulation,
+  useScannerHits,
   useTrainManipulationModel,
 } from "@/lib/hooks";
+import { useMarketScope } from "@/lib/market";
 import { useToast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { apiUrl } from "@/shared/config";
@@ -510,9 +516,12 @@ function CaseDetailDrawer({ caseId, onClose }: { caseId: string; onClose: () => 
 
 export default function ManipulationRadarPage() {
   const qc = useQueryClient();
+  const navigate = useNavigate();
   const { notify } = useToast();
+  const { market, meta } = useMarketScope();
   const [wsLive, setWsLive] = useState(false);
   const [activeOnly, setActiveOnly] = useState(true);
+  const [showProTools, setShowProTools] = useState(false);
 
   useEffect(() => {
     let ws: WebSocket | null = null;
@@ -559,12 +568,16 @@ export default function ManipulationRadarPage() {
   const { data: alerts } = useManipulationAlerts();
   const { data: signalsData } = useManipulationSignals("conservative");
   const { data: trainingStats } = useManipulationTrainingStats();
+  const { data: marketHitsResp } = useScannerHits(undefined, 20);
+  const runMarketSweep = useRunMarketScan();
+  const promoteHitMut = usePromoteScannerHit();
   const trainMut = useTrainManipulationModel();
 
   const [searchParams, setSearchParams] = useSearchParams();
   const [showCreate, setShowCreate] = useState(() => searchParams.get("create") === "1");
-  const [createSymbol, setCreateSymbol] = useState(() => searchParams.get("symbol") || "BTC/USDT");
+  const [createSymbol, setCreateSymbol] = useState(() => searchParams.get("symbol") || meta.defaultSymbol);
   const [selectedSymbolIdx, setSelectedSymbolIdx] = useState(0);
+  const [lockedMarketSymbol, setLockedMarketSymbol] = useState<string | null>(null);
   const [selectedAxis, setSelectedAxis] = useState("M1");
   const [stageFilter, setStageFilter] = useState<string>("all");
   const [activeCaseId, setActiveCaseId] = useState<string | null>(null);
@@ -609,60 +622,132 @@ export default function ManipulationRadarPage() {
   const leadScorePct = lead ? Math.round(normalizePct(lead.manipulation_score)) : 0;
   const firstSignal = signalsData?.signals?.[0]?.signal;
 
+  const marketHits = useMemo(() => marketHitsResp?.items ?? [], [marketHitsResp]);
+  const marketBlips = useMemo(() => {
+    if (marketHits.length > 0) {
+      return marketHits.slice(0, 12).map((h) => ({
+        symbol: h.symbol,
+        score: h.score,
+        direction: h.direction,
+        tag: h.tags?.[0],
+      }));
+    }
+    return scoreList.slice(0, 10).map((s) => ({
+      symbol: s.symbol,
+      score: normalizePct(s.manipulation_score),
+      direction: normalizePct(s.manipulation_score) >= 65 ? "short" : "long",
+    }));
+  }, [marketHits, scoreList]);
+
+  const activeTargetSymbol = lockedMarketSymbol ?? lead?.symbol ?? marketBlips[0]?.symbol ?? meta.defaultSymbol;
+  const activeMarketHit = marketHits.find((h) => h.symbol === activeTargetSymbol) ?? marketHits[0];
+
+  const handleFullMarketRadarSweep = () => {
+    runMarketSweep.mutate(
+      {
+        preset_id: "composite",
+        market_id: market,
+        quote_asset: meta.quoteAsset,
+        min_24h_volume: 10_000_000,
+        top_k: 12,
+        cooldown_minutes: 0,
+        allow_offline_benchmark: true,
+      },
+      {
+        onSuccess: (res) => {
+          const first = res.hits[0] ?? res.candidates[0];
+          if (first) setLockedMarketSymbol(first.symbol);
+          notify(
+            `全市场雷达扫盘完成 (${meta.shortLabel})`,
+            `扫描 ${res.funnel.total_scanned} 标的 → 捕获 ${res.hits.length || res.candidates.length} 个异动目标打点在盘面`,
+            "bull",
+          );
+        },
+        onError: (e) => notify("全市场雷达扫盘失败", e instanceof Error ? e.message : "请重试", "bear"),
+      },
+    );
+  };
+
   return (
     <div className="mx-auto w-full max-w-[1520px] space-y-3.5 px-5 py-3.5">
       <FadeIn index={0}>
         <PageHeader
-          eyebrow="CRYPTO SPOT & PERP · 5-LAYER RADAR"
-          title="操纵雷达"
-          subtitle="量价 · 盘口 · 链上 · 舆情 · 合约 5 维识庄 · 5 阶段 FSM · 保守避险 / 激进跟庄直推信号中枢"
+          eyebrow={`${meta.shortLabel.toUpperCase()} · MULTI-MARKET RADAR`}
+          title="全市场全景雷达"
+          subtitle={`在「${meta.label}」全域扫盘发现异动标的（避险防骗炮 / 顺势抓突破），并将雷达信号直接写入量化策略。`}
           trailing={
-            <div className="flex flex-wrap items-center gap-2">
-              <span
-                className={cn(
-                  "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-mono text-[11px] font-semibold",
-                  wsLive
-                    ? "border-[#14c878]/35 bg-[#14c878]/10 text-[#14c878]"
-                    : "border-white/[0.08] bg-[#121620] text-[#949ba6]"
-                )}
-              >
-                <StatusMark status={wsLive ? "running" : "done"} size={12} color={wsLive ? "#14c878" : "#949ba6"} />
-                {wsLive ? "WS 实时推送" : "轮询模式"}
-              </span>
-              <WarmTooltip content="使用持久化历史样本训练 LightGBM / GBDT 阶段转移预测模型">
-                <VoltButton
+            <div className="relative flex flex-wrap items-center gap-2">
+              <WarmTooltip content="扫描当前所选市场全部活跃标的，自动识别异常放量与诱多骗炮并打点到雷达盘">
+                <SpecularButton
                   size="sm"
-                  variant="secondary"
-                  disabled={trainMut.isPending}
-                  onClick={() =>
-                    trainMut.mutate(undefined, {
-                      onSuccess: (r) =>
-                        notify(
-                          r.trained ? "ML 模型训练完成" : "样本暂不足训练阈值",
-                          r.trained
-                            ? `${r.model_type} · ${r.sample_count} 样本已上线推理`
-                            : `当前仅 ${r.sample_count}/${r.min_samples} 条样本，继续使用规则推理兜底`,
-                          r.trained ? "bull" : "amber"
-                        ),
-                      onError: (e) => notify("ML 训练失败", e instanceof Error ? e.message : "请求异常", "bear"),
-                    })
-                  }
+                  tint="#e5a93c"
+                  tintOpacity={0.32}
+                  disabled={runMarketSweep.isPending}
+                  onClick={handleFullMarketRadarSweep}
                 >
-                  <Cpu className="size-3.5 text-[#e5a93c]" />
-                  {trainMut.isPending
-                    ? "训练中…"
-                    : `训练 ML (${trainingStats?.total_samples ?? 0}/${trainingStats?.ml_model_status?.min_samples ?? 20})`}
-                </VoltButton>
+                  <RadarIcon className="size-3.5" />
+                  {runMarketSweep.isPending ? "扫盘定位中…" : `扫全市场 · 发现异动 (${meta.shortLabel})`}
+                </SpecularButton>
               </WarmTooltip>
-              <Link
-                to="/research?tab=signals"
-                className="hidden items-center gap-1 rounded-lg border border-white/[0.08] bg-[#121620] px-2.5 py-1.5 font-mono text-[11px] text-[#e5a93c] hover:border-[#e5a93c]/40 sm:inline-flex"
+              <VoltButton size="sm" variant="secondary" icon={<Plus />} onClick={() => setShowCreate(true)}>
+                指定标的精查
+              </VoltButton>
+              <button
+                type="button"
+                onClick={() => setShowProTools((v) => !v)}
+                aria-label="专业工具"
+                className="inline-flex h-8 items-center gap-1 rounded-lg border border-white/[0.08] bg-[#121620] px-2.5 font-mono text-[11px] text-[#949ba6] transition hover:border-white/20 hover:text-white"
               >
-                <Sparkles className="size-3" /> 信号中枢 →
-              </Link>
-              <SpecularButton size="sm" tint="#e5a93c" tintOpacity={0.3} onClick={() => setShowCreate(true)}>
-                <Plus className="size-3.5" /> 新建雷达扫描
-              </SpecularButton>
+                <MoreHorizontal className="size-3.5" />
+                <span>更多</span>
+              </button>
+
+              {showProTools && (
+                <div className="absolute right-0 top-10 z-30 w-64 space-y-2 rounded-xl border border-white/[0.12] bg-[#10141d] p-3 shadow-modal">
+                  <div className="flex items-center justify-between text-[11px] text-text-2">
+                    <span>实时通道</span>
+                    <span className={wsLive ? "text-bull" : "text-text-3"}>
+                      {wsLive ? "WS 实时推送" : "轮询模式"}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={trainMut.isPending}
+                    onClick={() => {
+                      setShowProTools(false);
+                      trainMut.mutate(undefined, {
+                        onSuccess: (r) =>
+                          notify(
+                            r.trained ? "ML 模型训练完成" : "样本暂不足训练阈值",
+                            r.trained
+                              ? `${r.model_type} · ${r.sample_count} 样本已上线推理`
+                              : `当前仅 ${r.sample_count}/${r.min_samples} 条样本，继续使用规则推理兜底`,
+                            r.trained ? "bull" : "amber"
+                          ),
+                        onError: (e) => notify("ML 训练失败", e instanceof Error ? e.message : "请求异常", "bear"),
+                      });
+                    }}
+                    className="flex w-full items-center justify-between rounded-lg border border-white/[0.06] bg-[#141821] px-2.5 py-1.5 text-left font-mono text-[11px] text-[#cbd5e1] hover:border-[#e5a93c]/40"
+                  >
+                    <span className="flex items-center gap-1.5">
+                      <Cpu className="size-3.5 text-[#e5a93c]" /> 训练阶段预测模型
+                    </span>
+                    <span className="text-text-3">
+                      {trainingStats?.total_samples ?? 0}/{trainingStats?.ml_model_status?.min_samples ?? 20}
+                    </span>
+                  </button>
+                  <Link
+                    to="/research?tab=signals"
+                    onClick={() => setShowProTools(false)}
+                    className="flex w-full items-center justify-between rounded-lg border border-white/[0.06] bg-[#141821] px-2.5 py-1.5 font-mono text-[11px] text-[#e5a93c] hover:border-[#e5a93c]/40"
+                  >
+                    <span className="flex items-center gap-1.5">
+                      <Sparkles className="size-3.5" /> 前往信号战绩榜
+                    </span>
+                    <ArrowRight className="size-3" />
+                  </Link>
+                </div>
+              )}
             </div>
           }
         />
@@ -707,157 +792,153 @@ export default function ManipulationRadarPage() {
         </div>
       </FadeIn>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        {/* 左栏：极坐标雷达 + 双策略组裁决 + 5层评分条 */}
-        <FadeIn index={2}>
-          <VoltCard spotlight className="overflow-hidden">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-3.5">
+      <div className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-12">
+        {/* 左栏 7 列：始终渲染的全市场动态雷达 + 策略联动三通道 */}
+        <FadeIn index={2} className="lg:col-span-7">
+          <VoltCard spotlight className="flex h-full flex-col overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-3">
               <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
                 <RadarIcon className="size-4 text-[#e5a93c]" />
-                操纵评分雷达
+                全景扫盘雷达 · {activeTargetSymbol}
               </div>
-              {scoreList.length > 1 && (
-                <RubberSegment
-                  items={scoreList.slice(0, 4).map((s, idx) => ({ value: String(idx), label: s.symbol }))}
-                  value={String(selectedSymbolIdx)}
-                  onChange={(v) => setSelectedSymbolIdx(Number(v))}
-                  size="sm"
-                  trackColor="#141821"
-                  thumbColor="#e5a93c"
-                  textColor="#949ba6"
-                  activeTextColor="#08090c"
-                />
-              )}
+              <span className="font-mono text-[10.5px] text-text-3">
+                {marketBlips.length > 0
+                  ? `盘面已锁定 ${marketBlips.length} 个异动点 · 点击绿/金点位即刻切换`
+                  : "旋转待命中 · 点击右上角扫盘把全市场目标打点上来"}
+              </span>
             </div>
 
-            {!lead ? (
-              <div className="flex flex-col items-center gap-3 py-14">
-                <ShieldAlert className="size-8 text-accent-text" />
-                <div className="text-[14px] font-semibold text-text">暂无扫描评分</div>
-                <div className="text-[12.5px] text-text-3">点击右上「新建雷达扫描」对交易对发起实时 5 层或历史 K 线扫描。</div>
-                <VoltButton size="sm" icon={<Plus />} onClick={() => setShowCreate(true)}>
-                  立即创建扫描
-                </VoltButton>
-              </div>
-            ) : (
-              <div className="divide-y divide-border/50">
-                <div className="flex flex-col items-center gap-4 px-5 py-4">
-                  <div className="flex w-full items-center justify-between text-[11px] text-text-3">
-                    <span>极坐标威胁投影 · {lead.symbol} ({lead.timeframe})</span>
-                    <span className="font-mono">点击外圈轴点筛选 · {selectedAxis}</span>
-                  </div>
-                  <CustomSurveillanceRadar
-                    axes={radarAxes}
-                    overallScore={leadScorePct}
-                    selectedCode={selectedAxis}
-                    onSelectAxis={setSelectedAxis}
-                  />
-                  {/* 双策略组防火墙裁决卡 */}
-                  <div className="grid w-full grid-cols-2 gap-2.5 text-xs">
-                    <GlareHover
-                      width="100%"
-                      height="auto"
-                      borderRadius="10px"
-                      background={leadScorePct >= 70 ? "rgba(239,69,90,0.1)" : "#141821"}
-                      borderColor={leadScorePct >= 70 ? "rgba(239,69,90,0.4)" : "rgba(255,255,255,0.08)"}
-                      glareColor={leadScorePct >= 70 ? "#ef455a" : "#14c878"}
-                      glareOpacity={0.14}
-                    >
-                      <div className="w-full p-3">
-                        <strong className="text-white">保守策略组</strong>
-                        <div className={cn("mt-1 font-mono text-[11px]", leadScorePct >= 70 ? "text-bear" : "text-bull")}>
-                          {firstSignal?.action ? `${firstSignal.action} (${firstSignal.sizing || "standard"})` : leadScorePct >= 70 ? "禁止新开多单 (HARD BLOCK)" : "正常放行 1.0x"}
-                        </div>
-                      </div>
-                    </GlareHover>
-                    <GlareHover
-                      width="100%"
-                      height="auto"
-                      borderRadius="10px"
-                      background={leadScorePct >= 70 ? "rgba(245,158,11,0.1)" : "#141821"}
-                      borderColor={leadScorePct >= 70 ? "rgba(245,158,11,0.4)" : "rgba(255,255,255,0.08)"}
-                      glareColor={leadScorePct >= 70 ? "#f59e0b" : "#14c878"}
-                      glareOpacity={0.14}
-                    >
-                      <div className="w-full p-3">
-                        <strong className="text-white">激进策略组</strong>
-                        <div className={cn("mt-1 font-mono text-[11px]", leadScorePct >= 70 ? "text-warn" : "text-bull")}>
-                          {leadScorePct >= 70 ? "仓位上限锁定 0.5x" : "正常放行 1.0x"}
-                        </div>
-                      </div>
-                    </GlareHover>
-                  </div>
-                </div>
+            <div className="flex flex-1 flex-col gap-4 p-5">
+              <CustomSurveillanceRadar
+                axes={radarAxes}
+                overallScore={leadScorePct}
+                selectedCode={selectedAxis}
+                onSelectAxis={setSelectedAxis}
+                marketBlips={marketBlips}
+                activeSymbol={activeTargetSymbol}
+                scanning={runMarketSweep.isPending}
+                onSelectBlip={(sym) => {
+                  setLockedMarketSymbol(sym);
+                  const idx = scoreList.findIndex((s) => s.symbol === sym);
+                  if (idx >= 0) setSelectedSymbolIdx(idx);
+                }}
+              />
 
-                {scoreList.slice(0, 6).map((s) => (
-                  <div key={s.id} className="space-y-2 px-5 py-4">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-semibold text-text">{s.symbol}</span>
-                      <span className="font-mono text-[11px] text-text-3">{s.timeframe}</span>
-                      {s.data_quality && (
-                        <div className="flex gap-1">
-                          {Object.entries(LAYER_LABELS).map(([k, label]) => {
-                            const key = k.toLowerCase();
-                            const layerKey = key.startsWith("a_") ? "layer_a"
-                              : key.startsWith("b_") ? "layer_b"
-                              : key.startsWith("c_") ? "layer_c"
-                              : key.startsWith("d_") ? "layer_d"
-                              : "layer_e";
-                            const ok = Boolean(s.data_quality?.[layerKey]);
-                            return (
-                              <span
-                                key={k}
-                                className={cn(
-                                  "rounded px-1.5 py-0.5 font-mono text-[9px]",
-                                  ok ? "bg-bull/12 text-bull" : "bg-surface text-text-3"
-                                )}
-                              >
-                                {label.slice(0, 1)}
-                              </span>
-                            );
-                          })}
-                        </div>
-                      )}
-                      <span
-                        className="ml-auto rounded-md px-2 py-0.5 text-[11px] font-semibold"
-                        style={{
-                          color: riskTone(s.risk_level),
-                          background: `color-mix(in srgb, ${riskTone(s.risk_level)} 12%, transparent)`,
-                        }}
-                      >
-                        {s.risk_level}
-                      </span>
-                    </div>
-                    <ScoreBar label="综合操纵" value={s.manipulation_score} />
-                    <ScoreBar label="猎杀止损" value={s.stop_hunt_score} />
-                    <ScoreBar label="拉砸洗盘" value={s.pump_dump_score} />
-                    <ScoreBar label="流动性陷阱" value={s.liquidity_trap_score} />
-                    <ScoreBar label="筹码集中" value={s.holder_concentration_score} />
-                    <ScoreBar label="合约挤兑" value={s.funding_squeeze_score} />
-                    {s.reasoning && (
-                      <p className="font-mono text-[10px] text-text-3">{s.reasoning}</p>
-                    )}
-                  </div>
-                ))}
+              {/* 雷达如何联动我的量化策略：三大明确收益出口 */}
+              <div className="rounded-xl border border-[#e5a93c]/20 bg-[#121620] p-3.5">
+                <div className="mb-2.5 flex items-center justify-between">
+                  <span className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[#e5a93c]">
+                    雷达联动量化策略 · 当前目标 {activeTargetSymbol}
+                  </span>
+                  <span className="text-[11px] text-text-3">操作后直接作用于策略选币与交易护盾</span>
+                </div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/factory?tab=compose&keyword=${encodeURIComponent(activeTargetSymbol)}`)}
+                    className="flex flex-col items-start gap-1 rounded-lg border border-white/[0.07] bg-[#0b0e14] p-2.5 text-left transition hover:border-[#ef455a]/50"
+                  >
+                    <span className="flex items-center gap-1.5 text-[12px] font-semibold text-[#fda4af]">
+                      <ShieldAlert className="size-3.5" /> ① 避险加过滤
+                    </span>
+                    <span className="text-[10.5px] leading-snug text-text-3">
+                      防止策略在诱多/插针标的开仓，自动过滤风险币对
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (activeMarketHit?.id) {
+                        promoteHitMut.mutate(
+                          { hitId: activeMarketHit.id, openPaper: true },
+                          {
+                            onSuccess: (r) => notify("已开启 Paper 跟单", `${r.symbol} 已生成信号并开始 72h 零资金模拟验证`, "bull"),
+                            onError: (e) => notify("触发失败", e instanceof Error ? e.message : "请先扫描生成目标", "bear"),
+                          },
+                        );
+                      } else {
+                        handleFullMarketRadarSweep();
+                      }
+                    }}
+                    className="flex flex-col items-start gap-1 rounded-lg border border-white/[0.07] bg-[#0b0e14] p-2.5 text-left transition hover:border-[#14c878]/50"
+                  >
+                    <span className="flex items-center gap-1.5 text-[12px] font-semibold text-[#14c878]">
+                      <ShieldCheck className="size-3.5" /> ② Paper 零风险跟单
+                    </span>
+                    <span className="text-[10.5px] leading-snug text-text-3">
+                      {activeMarketHit?.id ? "一键按雷达方向开启模拟仓检验真实胜率" : "先扫盘捕捉目标后再开启 Paper 验证"}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => navigate("/factory?tab=backtest")}
+                    className="flex flex-col items-start gap-1 rounded-lg border border-white/[0.07] bg-[#0b0e14] p-2.5 text-left transition hover:border-[#e5a93c]/50"
+                  >
+                    <span className="flex items-center gap-1.5 text-[12px] font-semibold text-[#e5a93c]">
+                      <TrendingUp className="size-3.5" /> ③ 注入全市场回测
+                    </span>
+                    <span className="text-[10.5px] leading-snug text-text-3">
+                      在历史全市场回放该雷达条件，验证盈亏比与回撤
+                    </span>
+                  </button>
+                </div>
               </div>
-            )}
+
+              {/* 双策略组防火墙裁决卡 */}
+              <div className="grid w-full grid-cols-2 gap-2.5 text-xs">
+                <GlareHover
+                  width="100%"
+                  height="auto"
+                  borderRadius="10px"
+                  background={leadScorePct >= 70 ? "rgba(239,69,90,0.1)" : "#141821"}
+                  borderColor={leadScorePct >= 70 ? "rgba(239,69,90,0.4)" : "rgba(255,255,255,0.08)"}
+                  glareColor={leadScorePct >= 70 ? "#ef455a" : "#14c878"}
+                  glareOpacity={0.14}
+                >
+                  <div className="w-full p-3">
+                    <strong className="text-white">保守避险策略组</strong>
+                    <div className={cn("mt-1 font-mono text-[11px]", leadScorePct >= 70 ? "text-bear" : "text-bull")}>
+                      {firstSignal?.action ? `${firstSignal.action} (${firstSignal.sizing || "standard"})` : leadScorePct >= 70 ? "禁止新开多单 (HARD BLOCK)" : "当前市场环境健康 · 1.0x 放行"}
+                    </div>
+                  </div>
+                </GlareHover>
+                <GlareHover
+                  width="100%"
+                  height="auto"
+                  borderRadius="10px"
+                  background={leadScorePct >= 70 ? "rgba(245,158,11,0.1)" : "#141821"}
+                  borderColor={leadScorePct >= 70 ? "rgba(245,158,11,0.4)" : "rgba(255,255,255,0.08)"}
+                  glareColor={leadScorePct >= 70 ? "#f59e0b" : "#14c878"}
+                  glareOpacity={0.14}
+                >
+                  <div className="w-full p-3">
+                    <strong className="text-white">激进趋势策略组</strong>
+                    <div className={cn("mt-1 font-mono text-[11px]", leadScorePct >= 70 ? "text-warn" : "text-bull")}>
+                      {leadScorePct >= 70 ? "仓位上限锁定 0.5x 严防回撤" : "允许追踪量比/相对强弱突破"}
+                    </div>
+                  </div>
+                </GlareHover>
+              </div>
+            </div>
           </VoltCard>
         </FadeIn>
 
-        {/* 右栏：庄家案例库 + 实时威胁告警流 */}
-        <div className="space-y-4">
-          <FadeIn index={3}>
-            <VoltCard spotlight className="overflow-hidden">
+        {/* 右栏 5 列：等高布局（全市场雷达命中列表 + 庄家案例库 + 实时告警流） */}
+        <div className="flex flex-col gap-4 lg:col-span-5">
+          <FadeIn index={3} className="flex-1">
+            <VoltCard spotlight className="flex h-full flex-col overflow-hidden">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-3">
                 <span className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
                   <Crosshair className="size-4 text-[#e5a93c]" />
-                  庄家案例库 ({filteredCases.length})
+                  扫盘目标 &amp; 建案追踪 ({marketHits.length + filteredCases.length})
                 </span>
                 <div className="flex items-center gap-2">
                   <RubberSegment
                     items={[
                       { value: "active", label: "进行中" },
-                      { value: "all", label: "全部/历史" },
+                      { value: "all", label: "全部" },
                     ]}
                     value={activeOnly ? "active" : "all"}
                     onChange={(v) => setActiveOnly(v === "active")}
@@ -867,61 +948,66 @@ export default function ManipulationRadarPage() {
                     textColor="#949ba6"
                     activeTextColor="#08090c"
                   />
-                  <button
-                    type="button"
-                    onClick={() => setShowCreate(true)}
-                    className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-[#e5a93c] hover:underline"
-                  >
-                    <History className="size-3" /> 建案
-                  </button>
                 </div>
               </div>
-              {filteredCases.length === 0 ? (
-                <EmptyState
-                  compact
-                  icon={<Crosshair />}
-                  title="暂无匹配追踪案例"
-                  description="点击右上「新建雷达扫描」运行历史 K 线建案或等待实时引擎捕获嫌疑结构，点击案例可裁决推送信号。"
-                />
-              ) : (
-                <div className="divide-y divide-border/50">
-                  {filteredCases.map((c) => {
-                    const selected = c.id === activeCaseId;
-                    return (
-                      <button
-                        key={c.id}
-                        type="button"
-                        onClick={() => setActiveCaseId(c.id)}
-                        className={cn(
-                          "flex w-full items-center gap-3 px-5 py-3 text-left transition hover:bg-white/[0.03]",
-                          selected && "bg-[#e5a93c]/10"
-                        )}
-                      >
-                        <span className="font-semibold text-text">{c.symbol}</span>
-                        <span className="rounded-md bg-violet/12 px-2 py-0.5 text-[11px] font-semibold text-violet">
-                          {c.manipulation_type}
-                        </span>
-                        <span className="font-mono text-[11px] text-text-3">{c.lifecycle_stage}</span>
-                        {c.trading_signal_action && (
-                          <span className="rounded bg-surface px-1.5 py-0.5 font-mono text-[10px] text-[#e5a93c]">
-                            {c.trading_signal_action}
-                          </span>
-                        )}
-                        <span className="tnum ml-auto font-mono text-[12px] font-semibold text-accent-text">
-                          {normalizePct(c.confidence).toFixed(0)}%
-                        </span>
-                        <ArrowRight className="size-3.5 text-text-3" />
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
+              <div className="flex-1 divide-y divide-border/50 overflow-y-auto">
+                {marketHits.slice(0, 6).map((h) => (
+                  <button
+                    key={h.id ?? h.symbol}
+                    type="button"
+                    onClick={() => setLockedMarketSymbol(h.symbol)}
+                    className={cn(
+                      "flex w-full items-center gap-3 px-5 py-2.5 text-left transition hover:bg-white/[0.03]",
+                      activeTargetSymbol === h.symbol && "bg-[#e5a93c]/10"
+                    )}
+                  >
+                    <span className="font-mono font-semibold text-text">{h.symbol}</span>
+                    <span className={cn("rounded px-1.5 py-0.5 font-mono text-[10px]", h.direction === "short" ? "bg-bear/15 text-bear" : "bg-bull/15 text-bull")}>
+                      {h.direction.toUpperCase()}
+                    </span>
+                    <span className="truncate font-mono text-[10.5px] text-text-3">{(h.tags ?? []).slice(0, 2).join(" · ")}</span>
+                    <span className="tnum ml-auto font-mono text-[12px] font-bold text-[#e5a93c]">{h.score.toFixed(0)}分</span>
+                  </button>
+                ))}
+                {filteredCases.map((c) => {
+                  const selected = c.id === activeCaseId;
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => setActiveCaseId(c.id)}
+                      className={cn(
+                        "flex w-full items-center gap-3 px-5 py-3 text-left transition hover:bg-white/[0.03]",
+                        selected && "bg-[#e5a93c]/10"
+                      )}
+                    >
+                      <span className="font-semibold text-text">{c.symbol}</span>
+                      <span className="rounded-md bg-violet/12 px-2 py-0.5 text-[11px] font-semibold text-violet">
+                        {c.manipulation_type}
+                      </span>
+                      <span className="font-mono text-[11px] text-text-3">{c.lifecycle_stage}</span>
+                      <span className="tnum ml-auto font-mono text-[12px] font-semibold text-accent-text">
+                        {normalizePct(c.confidence).toFixed(0)}%
+                      </span>
+                      <ArrowRight className="size-3.5 text-text-3" />
+                    </button>
+                  );
+                })}
+                {marketHits.length === 0 && filteredCases.length === 0 && (
+                  <EmptyState
+                    compact
+                    icon={<Crosshair />}
+                    title="等待扫盘捕获目标"
+                    description="点击右上「扫全市场 · 发现异动」自动发现高波动/放量/疑似操纵标的。"
+                  />
+                )}
+              </div>
             </VoltCard>
           </FadeIn>
 
           <FadeIn index={4}>
             <VoltCard spotlight className="overflow-hidden">
-              <div className="flex items-center justify-between border-b border-border px-5 py-3.5">
+              <div className="flex items-center justify-between border-b border-border px-5 py-3">
                 <span className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
                   <Activity className="size-4 text-[#e5a93c]" />
                   实时威胁告警流
@@ -929,10 +1015,10 @@ export default function ManipulationRadarPage() {
                 <StatusMark status={(alerts ?? []).length > 0 ? "running" : "done"} size={14} color="#e5a93c" />
               </div>
               {(alerts ?? []).length === 0 ? (
-                <div className="px-5 py-6 text-center text-xs text-text-3">暂无实时操纵告警推送。</div>
+                <div className="px-5 py-5 text-center text-xs text-text-3">当前市场暂无极端操控告警推送。</div>
               ) : (
                 <div className="divide-y divide-border/50">
-                  {alerts!.slice(0, 6).map((a, idx) => (
+                  {alerts!.slice(0, 4).map((a, idx) => (
                     <div key={a.id ?? idx} className="flex items-center justify-between px-5 py-2.5 text-xs">
                       <span className="font-mono font-semibold text-text">{a.symbol}</span>
                       <span className="text-text-2">{a.message ?? a.manipulation_type ?? "异常波动"}</span>

@@ -75,7 +75,11 @@ export interface PromptBarProps {
   menuBackground?: string;
   sparkColor?: string;
   sparkBoost?: number;
-  width?: number;
+  width?: number | 'full';
+  placement?: 'top' | 'bottom';
+  effortTitle?: string;
+  effortFastLabel?: string;
+  effortSmartLabel?: string;
   radius?: number;
   maxRows?: number;
   morphDuration?: number;
@@ -234,6 +238,10 @@ const PromptBar: React.FC<PromptBarProps> = ({
   sparkColor = '#b39dff',
   sparkBoost = 1,
   width = 400,
+  placement = 'top',
+  effortTitle = '推理深度',
+  effortFastLabel = '快速响应',
+  effortSmartLabel = '深度推演',
   radius = 16,
   maxRows = 5,
   morphDuration = 240,
@@ -248,6 +256,7 @@ const PromptBar: React.FC<PromptBarProps> = ({
   const glowRef = useRef<HTMLSpanElement>(null);
   const sparkRef = useRef<HTMLCanvasElement>(null);
   const typing = useRef({ energy: 0, strokes: 0 });
+  const skipFocusClose = useRef(false);
   const boost = useRef(sparkBoost);
   boost.current = sparkBoost;
   const rowRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -287,7 +296,13 @@ const PromptBar: React.FC<PromptBarProps> = ({
   const level = efforts[effortIndex] ?? '';
   const maxed = efforts.length > 1 && effortIndex === efforts.length - 1;
 
-  const focusInput = () => inputRef.current?.focus({ preventScroll: true });
+  const focusInput = () => {
+    skipFocusClose.current = true;
+    inputRef.current?.focus({ preventScroll: true });
+    requestAnimationFrame(() => {
+      skipFocusClose.current = false;
+    });
+  };
   const closeMenus = useCallback(() => {
     setPlusOpen(false);
     setModelOpen(false);
@@ -576,7 +591,7 @@ const PromptBar: React.FC<PromptBarProps> = ({
           '--pb-bg': background,
           '--pb-ink': color,
           '--pb-menu': menuBackground,
-          '--pb-w': `${width}px`,
+          '--pb-w': width === 'full' ? '100%' : `${width}px`,
           '--pb-radius': `${radius}px`,
           '--pb-spark': sparkColor,
           '--pb-press': pressScale
@@ -586,7 +601,11 @@ const PromptBar: React.FC<PromptBarProps> = ({
       <style>{STYLE}</style>
       {open ? (
         <div
-          className="absolute inset-x-0 bottom-[calc(100%+8px)] z-[2] origin-bottom rounded-xl p-1 shadow-[0_10px_30px_-10px_rgba(0,0,0,0.35),0_1px_2px_rgba(0,0,0,0.08)] [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both] [background:var(--pb-menu)] data-[kind=model]:right-auto data-[kind=model]:w-[200px] data-[kind=model]:origin-bottom-left data-[kind=effort]:right-auto data-[kind=effort]:w-[248px] data-[kind=effort]:origin-bottom-left data-[kind=effort]:px-3.5 data-[kind=effort]:pt-3 data-[kind=effort]:pb-3.5 motion-reduce:[animation:none]"
+          className={`absolute inset-x-0 z-40 rounded-xl border border-white/[0.1] p-1 shadow-[0_14px_36px_-10px_rgba(0,0,0,0.65),0_2px_6px_rgba(0,0,0,0.2)] [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both] [background:var(--pb-menu)] max-w-[calc(100vw-2.5rem)] data-[kind=model]:right-auto data-[kind=model]:w-[220px] data-[kind=effort]:right-auto data-[kind=effort]:w-[260px] data-[kind=effort]:px-3.5 data-[kind=effort]:pt-3 data-[kind=effort]:pb-3.5 motion-reduce:[animation:none] ${
+            placement === 'bottom'
+              ? 'top-[calc(100%+8px)] origin-top data-[kind=model]:origin-top-left data-[kind=effort]:origin-top-left'
+              : 'bottom-[calc(100%+8px)] origin-bottom data-[kind=model]:origin-bottom-left data-[kind=effort]:origin-bottom-left'
+          }`}
           role={open === 'effort' ? 'dialog' : 'listbox'}
           aria-label={
             open === 'at' ? 'Sources' : open === 'slash' ? 'Commands' : open === 'model' ? 'Models' : 'Effort'
@@ -596,18 +615,18 @@ const PromptBar: React.FC<PromptBarProps> = ({
           {open === 'effort' ? (
             <>
               <div className="flex items-center gap-2 text-[13px] leading-[18px]">
-                <span className="[color:color-mix(in_srgb,var(--pb-ink)_55%,transparent)]">Effort</span>
-                <span className="font-medium">{level}</span>
+                <span className="[color:color-mix(in_srgb,var(--pb-ink)_55%,transparent)]">{effortTitle}</span>
+                <span className="font-medium text-[#e5a93c]">{level}</span>
                 <span
                   className="ml-auto inline-flex [color:color-mix(in_srgb,var(--pb-ink)_55%,transparent)]"
-                  title="Higher effort thinks longer before answering"
+                  title="更高的推理深度会增加多 Agent 对抗辩论轮次与证据检索范围"
                 >
                   <HugeiconsIcon icon={HelpCircleIcon} size={14} strokeWidth={1.8} />
                 </span>
               </div>
               <div className="mt-3 flex justify-between text-[12px] leading-4 [color:color-mix(in_srgb,var(--pb-ink)_55%,transparent)]">
-                <span>Faster</span>
-                <span>Smarter</span>
+                <span>{effortFastLabel}</span>
+                <span>{effortSmartLabel}</span>
               </div>
               <div
                 className="relative mt-2 h-[22px] cursor-pointer touch-none rounded-[11px] outline-none select-none [background:color-mix(in_srgb,var(--pb-ink)_8%,transparent)]"
@@ -753,7 +772,9 @@ const PromptBar: React.FC<PromptBarProps> = ({
             closeMenus();
             setActive(0);
           }}
-          onFocus={closeMenus}
+          onFocus={() => {
+            if (!skipFocusClose.current) closeMenus();
+          }}
           onKeyDown={onKeyDown}
         />
 

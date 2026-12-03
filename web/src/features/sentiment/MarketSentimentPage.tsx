@@ -7,6 +7,7 @@ import { VoltCard } from "@/components/shell/VoltCard";
 import { EmptyState } from "@/components/shell/EmptyState";
 import { FadeIn } from "@/components/effects/FadeIn";
 import { useAnalyzeSentiment, useSentimentMarket, useSentimentNews, useSentimentSocial } from "@/lib/hooks";
+import { useMarketScope } from "@/lib/market";
 import { useToast } from "@/lib/toast";
 
 const STATE_LABELS: Record<string, { label: string; tone: string; hint: string }> = {
@@ -22,6 +23,7 @@ const REASON_LABELS: Record<string, string> = {
 
 export default function MarketSentimentPage() {
   const { notify } = useToast();
+  const { meta } = useMarketScope();
   const { data } = useSentimentMarket();
   const { data: news } = useSentimentNews();
   const { data: social } = useSentimentSocial();
@@ -65,15 +67,15 @@ export default function MarketSentimentPage() {
                 disabled={analyze.isPending}
                 onClick={() =>
                   analyze.mutate(
-                    { symbol: "BTC/USDT" },
+                    { symbol: meta.defaultSymbol },
                     {
-                      onSuccess: () => notify("情绪聚合已触发", "已完成最新新闻与社交情绪刷新", "bull"),
+                      onSuccess: () => notify("情绪聚合已触发", `已刷新 ${meta.shortLabel} (${meta.defaultSymbol}) 最新新闻与社交情绪`, "bull"),
                       onError: (e) => notify("分析受阻", e instanceof Error ? e.message : "请检查数据源配置", "bear"),
                     }
                   )
                 }
               >
-                <Sparkles className="size-3.5" /> {analyze.isPending ? "分析中…" : "触发实时分析"}
+                <Sparkles className="size-3.5" /> {analyze.isPending ? "分析中…" : `刷新${meta.shortLabel}情绪`}
               </SpecularButton>
             </div>
           }
@@ -149,9 +151,9 @@ export default function MarketSentimentPage() {
       </FadeIn>
 
       {/* 新闻与社交情绪双流 */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <FadeIn index={3}>
-          <VoltCard spotlight className="p-5">
+      <div className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-2">
+        <FadeIn index={3} className="h-full">
+          <VoltCard spotlight className="h-full p-5">
             <div className="mb-3 flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
               <Newspaper className="size-4 text-[#e5a93c]" />
               新闻情报流 ({(news ?? []).length})
@@ -174,8 +176,8 @@ export default function MarketSentimentPage() {
           </VoltCard>
         </FadeIn>
 
-        <FadeIn index={4}>
-          <VoltCard spotlight className="p-5">
+        <FadeIn index={4} className="h-full">
+          <VoltCard spotlight className="h-full p-5">
             <div className="mb-3 flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
               <MessageSquare className="size-4 text-[#e5a93c]" />
               社交情绪流 ({(social ?? []).length})

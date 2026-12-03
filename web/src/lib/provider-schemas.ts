@@ -244,6 +244,31 @@ const MARKET_DATA_PROVIDERS: ProviderSchema[] = [
     ],
     credentialFields: [],
   },
+  {
+    category: "market_data", name: "tushare_cn", label: "沪深 A 股 · Tushare Pro",
+    configFields: [
+      { key: "symbols", label: "基准股票池", type: "text", defaultValue: "600519.SH,300750.SZ,688981.SH", hint: "A 股代码 (.SH / .SZ)" },
+    ],
+    credentialFields: [
+      { key: "token", label: "Tushare Token", type: "password", placeholder: "输入 Tushare Pro Token" },
+    ],
+  },
+  {
+    category: "market_data", name: "polygon_us", label: "美股 · Polygon / Nasdaq",
+    configFields: [
+      { key: "symbols", label: "美股观察池", type: "text", defaultValue: "NVDA,AAPL,MSFT,TSLA,SPY", hint: "US Ticker 列表" },
+    ],
+    credentialFields: [
+      { key: "api_key", label: "API Key", type: "password", placeholder: "Polygon.io API Key" },
+    ],
+  },
+  {
+    category: "market_data", name: "hkex_feed", label: "港股 · HKEX / Yahoo",
+    configFields: [
+      { key: "symbols", label: "港股观察池", type: "text", defaultValue: "00700.HK,09988.HK,03690.HK,01810.HK", hint: "HKEX 代码 (.HK)" },
+    ],
+    credentialFields: [],
+  },
 ];
 
 /* ---------- Onchain ---------- */
@@ -537,8 +562,11 @@ export const CONNECTION_META: Record<string, ConnectionMeta> = {
     href: "https://portal.azure.com/",
     hrefLabel: "打开 Azure 门户",
   },
-  "market_data/kline": { purpose: "记下要看的 K 线标的。健康检查只探 Binance 公开接口。" },
-  "market_data/orderbook": { purpose: "记下要看的订单簿标的。健康检查只探 Binance 公开接口。" },
-  "market_data/funding": { purpose: "记下要看的资金费率标的。健康检查只探 Binance 公开接口。" },
-  "market_data/oi": { purpose: "记下要看的持仓量标的。健康检查只探 Binance 公开接口。" },
+  "market_data/kline": { purpose: "配置 Crypto K线采集池；健康检查探测公开交易所行情接口。" },
+  "market_data/orderbook": { purpose: "订阅实时订单簿深度；解锁操纵雷达 L1 盘口异动校验。" },
+  "market_data/funding": { purpose: "采集永续资金费率；解锁全市场「费率挤压」扫描榜。" },
+  "market_data/oi": { purpose: "监控全网未平仓合约变化，识别主力增减仓趋势。" },
+  "market_data/tushare_cn": { purpose: "接入沪深 A 股日线与财务行情；解锁顶栏「A股」全市场机会扫描与 T+1 回测。" },
+  "market_data/polygon_us": { purpose: "接入 NASDAQ / NYSE 美股实时行情；解锁顶栏「美股」放量突破扫描与策略回测。" },
+  "market_data/hkex_feed": { purpose: "接入港股主板与科技股行情（100股/手、T+0）；解锁顶栏「港股」扫描与 AI 投研。" },
 };

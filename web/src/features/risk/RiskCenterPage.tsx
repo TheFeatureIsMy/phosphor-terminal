@@ -274,9 +274,9 @@ export default function RiskCenterPage() {
 
       {/* 风险水位 + 风险指标 */}
       <FadeIn index={1}>
-        <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-2">
+        <div className="grid grid-cols-1 items-stretch gap-3.5 lg:grid-cols-2">
           {/* 全局风险水位 */}
-          <VoltCard spotlight className="flex items-center justify-between gap-4 p-[22px]">
+          <VoltCard spotlight className="flex h-full items-center justify-between gap-4 p-[22px]">
             <div className="flex-1">
               <span className="inline-flex items-center gap-1.5 rounded-lg bg-surface px-2.5 py-1 font-mono text-[10px] text-text-2">
                 <span className="size-1.5 rounded-full" style={{ background: exposureTone }} />
@@ -316,7 +316,7 @@ export default function RiskCenterPage() {
           </VoltCard>
 
           {/* 风险指标 */}
-          <VoltCard className="p-[22px]">
+          <VoltCard className="h-full p-[22px]">
             <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
               <Shield className="size-4 text-accent-text" />
               风险指标
@@ -385,8 +385,8 @@ export default function RiskCenterPage() {
 
       {/* 拦截事件流 + 门禁参数微调 (ScrubField + Kill Switch) */}
       <FadeIn index={3}>
-        <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-2">
-          <VoltCard className="p-[22px]">
+        <div className="grid grid-cols-1 items-stretch gap-3.5 lg:grid-cols-2">
+          <VoltCard className="h-full p-[22px]">
             <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
               <Zap className="size-4 text-accent-text" />
               风控拦截事件流 · {data?.active_locks.length ?? 0}

@@ -63,7 +63,7 @@ const SOURCE_DISPLAY: Record<string, string> = {
 function sourceLabel(src: string): string {
   return SOURCE_DISPLAY[src.toLowerCase()] ?? src;
 }
-const SYMBOLS = ["全部", "BTC", "ETH", "SOL", "PEPE"];
+const SYMBOLS = ["全部", "BTC", "ETH", "SOL", "NVDA", "600519", "00700"];
 const DIRECTIONS = ["全部", "Long", "Short", "Hold"];
 const STATUSES = ["全部", "active", "pending", "rejected"];
 const SORTS = ["评分 高→低", "置信度 高→低", "有效期 近→远"];
@@ -203,14 +203,18 @@ export default function SignalCenterPage() {
         </div>
       </FadeIn>
 
-      {/* 过滤卡 */}
+      {/* 紧凑 2 列多维过滤卡 */}
       <FadeIn index={2}>
-        <VoltCard className="space-y-3 p-5">
+        <VoltCard className="grid grid-cols-1 gap-x-6 gap-y-3 p-4 xl:grid-cols-2">
           <FilterRow label="来源" options={SOURCES} value={source} onChange={setSource} />
           <FilterRow label="标的" options={SYMBOLS} value={symbol} onChange={setSymbol} />
           <FilterRow label="方向" options={DIRECTIONS} value={direction} onChange={setDirection} />
-          <FilterRow label="状态" options={STATUSES} value={status} onChange={setStatus} />
-          <FilterRow label="排序" options={SORTS} value={sort} onChange={setSort} />
+          <div className="flex flex-wrap items-center gap-4">
+            <FilterRow label="状态" options={STATUSES} value={status} onChange={setStatus} />
+          </div>
+          <div className="xl:col-span-2">
+            <FilterRow label="排序" options={SORTS} value={sort} onChange={setSort} />
+          </div>
         </VoltCard>
       </FadeIn>
 

@@ -1,5 +1,6 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { motion } from "motion/react";
 import {
   Brain,
   Cpu,
@@ -10,6 +11,7 @@ import {
   Shield,
   type LucideIcon,
 } from "lucide-react";
+import ClickSpark from "@/components/reactbits/ClickSpark/ClickSpark";
 import WarmTooltip, { WarmTooltipGroup } from "@/components/WarmTooltip";
 import { useGlobalStatus } from "@/lib/hooks";
 import { useZenMode } from "@/lib/zen";
@@ -22,6 +24,7 @@ export interface DockDomain {
   defaultPath: string;
   paths: string[];
   icon: LucideIcon;
+  hint: string;
 }
 
 export const DOCK_DOMAINS: DockDomain[] = [
@@ -33,6 +36,7 @@ export const DOCK_DOMAINS: DockDomain[] = [
     defaultPath: "/",
     paths: ["/", "/market-structure", "/structure-matrix", "/manipulation"],
     icon: LayoutGrid,
+    hint: "盯盘、扫全市场找机会",
   },
   {
     id: "factory",
@@ -42,6 +46,7 @@ export const DOCK_DOMAINS: DockDomain[] = [
     defaultPath: "/factory",
     paths: ["/factory", "/strategy", "/backtest", "/live-readiness", "/growth", "/failure-clustering", "/optimization"],
     icon: Cpu,
+    hint: "写规则、多标的回测检验",
   },
   {
     id: "trade",
@@ -51,6 +56,7 @@ export const DOCK_DOMAINS: DockDomain[] = [
     defaultPath: "/trade",
     paths: ["/trade", "/execution", "/orders", "/reconciliation", "/risk", "/stop-protection", "/circuit-breakers"],
     icon: Shield,
+    hint: "管持仓、回撤红线与止损",
   },
   {
     id: "research",
@@ -60,6 +66,7 @@ export const DOCK_DOMAINS: DockDomain[] = [
     defaultPath: "/research",
     paths: ["/research", "/signals", "/ai-research", "/agent-platform", "/sentiment"],
     icon: Brain,
+    hint: "AI多席位推理与信号胜率榜",
   },
   {
     id: "settings",
@@ -69,6 +76,7 @@ export const DOCK_DOMAINS: DockDomain[] = [
     defaultPath: "/settings",
     paths: ["/settings", "/connections", "/services", "/data-sources"],
     icon: Settings,
+    hint: "配券商/交易所与通知",
   },
 ];
 
@@ -78,7 +86,12 @@ export function domainByPath(pathname: string): DockDomain {
   );
 }
 
-const EASE_OUT_CUBIC = (t: number) => 1 - Math.pow(1 - t, 3);
+const DOCK_SPRING = {
+  type: "spring" as const,
+  stiffness: 420,
+  damping: 29,
+  mass: 0.72,
+};
 
 export function CommandDock() {
   const { pathname } = useLocation();
@@ -92,13 +105,7 @@ export function CommandDock() {
     DOCK_DOMAINS.findIndex((d) => d.id === activeDomain.id)
   );
 
-  const navRef = useRef<HTMLElement>(null);
-  const linkRefs = useRef<(HTMLAnchorElement | null)[]>([]);
-  const pillRef = useRef<HTMLSpanElement>(null);
-  const pillBoxRef = useRef<{ x: number; w: number } | null>(null);
-  const rafRef = useRef<number>(0);
-
-  // Hotkeys 1-7 and Z (when not focused inside an editable element)
+  // Hotkeys 1-5 and Z (when not focused inside an editable element)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -120,7 +127,7 @@ export function CommandDock() {
         navigate(DOCK_DOMAINS[idx].defaultPath);
         return;
       }
-      if (e.key === "z" || e.key === "Z") {
+      if (e.key.toLowerCase() === "z") {
         e.preventDefault();
         toggleZen();
       }
@@ -129,155 +136,122 @@ export function CommandDock() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [navigate, toggleZen]);
 
-  // Smooth rAF interpolation of floating platinum capsule using getBoundingClientRect relative to navRef
-  useLayoutEffect(() => {
-    const pill = pillRef.current;
-    const nav = navRef.current;
-    const activeLink = linkRefs.current[activeIdx];
-    if (!pill || !nav || !activeLink) return;
-
-    const targetNow = () => {
-      const navRect = nav.getBoundingClientRect();
-      const linkRect = activeLink.getBoundingClientRect();
-      return {
-        x: linkRect.left - navRect.left,
-        w: linkRect.width,
-      };
-    };
-
-    if (!pillBoxRef.current) {
-      const init = targetNow();
-      pillBoxRef.current = init;
-      pill.style.transform = `translate3d(${init.x}px, 0, 0)`;
-      pill.style.width = `${init.w}px`;
-      pill.style.opacity = "1";
-      return;
-    }
-
-    cancelAnimationFrame(rafRef.current);
-    const from = { ...pillBoxRef.current };
-    const duration = 260;
-    const start = performance.now();
-
-    const step = (now: number) => {
-      const raw = Math.min(1, (now - start) / duration);
-      const t = EASE_OUT_CUBIC(raw);
-      const tgt = targetNow();
-      const x = from.x + (tgt.x - from.x) * t;
-      const w = from.w + (tgt.w - from.w) * t;
-      pillBoxRef.current = { x, w };
-      pill.style.transform = `translate3d(${x.toFixed(2)}px, 0, 0)`;
-      pill.style.width = `${w.toFixed(2)}px`;
-      if (raw < 1) {
-        rafRef.current = requestAnimationFrame(step);
-      }
-    };
-
-    rafRef.current = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(rafRef.current);
-  }, [activeIdx]);
-
   const openPositions = status?.open_positions ?? 0;
   const riskWarn =
     status?.risk_state && status.risk_state.toLowerCase() !== "normal";
 
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-3.5 z-40 flex justify-center px-4">
-      <WarmTooltipGroup delay={160} warmWindow={1200} travel={6}>
-        <div className="pointer-events-auto relative flex h-11 items-center gap-1 rounded-full border border-white/[0.13] bg-[#0c0f15]/92 px-1.5 shadow-[0_16px_44px_rgba(0,0,0,0.82),inset_0_1px_0_rgba(255,255,255,0.14)] backdrop-blur-2xl">
-          <nav ref={navRef} aria-label="主工作台切换" className="relative flex items-center gap-1">
-            <span
-              ref={pillRef}
-              aria-hidden="true"
-              className="pointer-events-none absolute left-0 top-0 h-8 rounded-full bg-gradient-to-b from-[#f8fafc] to-[#dce2ec] opacity-0 shadow-[0_2px_12px_rgba(255,255,255,0.2)] will-change-transform"
-            />
-
-            {DOCK_DOMAINS.map((domain, idx) => {
-              const Icon = domain.icon;
-              const active = idx === activeIdx;
-              const showPosDot = domain.id === "trade" && openPositions > 0 && !riskWarn;
-              const showRiskDot = domain.id === "trade" && riskWarn;
-
-              return (
-                <WarmTooltip
-                  key={domain.id}
-                  content={domain.ariaLabel}
-                  shortcut={domain.hotkey}
-                  side="top"
-                  gap={10}
-                  surfaceColor="#161b26"
-                  inkColor="#eef0f3"
-                  size="sm"
-                  disabled={active}
-                >
-                  <Link
-                    ref={(el) => {
-                      linkRefs.current[idx] = el;
-                    }}
-                    to={domain.defaultPath}
-                    aria-label={domain.ariaLabel}
-                    aria-current={active ? "page" : undefined}
-                    style={{ width: active ? 104 : 36 }}
-                    className={`relative z-10 flex h-8 items-center justify-start overflow-hidden rounded-full pl-2.5 transition-[width,color,background-color] duration-[260ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                      active
-                        ? "text-[#090b10]"
-                        : "text-[#7c8596] hover:bg-white/[0.06] hover:text-slate-100"
-                    }`}
-                  >
-                    <Icon
-                      className="size-4 shrink-0"
-                      strokeWidth={active ? 2.15 : 1.75}
-                    />
-
-                    <span
-                      className={`ml-1.5 whitespace-nowrap text-xs font-bold tracking-tight transition-[opacity,transform] duration-[200ms] ease-out ${
-                        active
-                          ? "translate-x-0 opacity-100 delay-[40ms]"
-                          : "-translate-x-1 pointer-events-none opacity-0"
-                      }`}
-                    >
-                      {domain.shortLabel}
-                    </span>
-
-                    {!active && (showPosDot || showRiskDot) && (
-                      <span
-                        className={`absolute right-1.5 top-1.5 size-1.5 rounded-full ${
-                          showRiskDot ? "bg-[#ef455a]" : "bg-[#14c878]"
-                        }`}
-                      />
-                    )}
-                  </Link>
-                </WarmTooltip>
-              );
-            })}
-          </nav>
-
-          <div className="mx-0.5 h-4 w-px bg-white/[0.12]" aria-hidden="true" />
-
-          <WarmTooltip
-            content={zenMode ? "恢复完整视图" : "折叠次要指标，放大画布"}
-            shortcut="Z"
-            side="top"
-            gap={10}
-            surfaceColor="#161b26"
-            inkColor="#eef0f3"
-            size="sm"
+      <WarmTooltipGroup delay={140} warmWindow={1200} travel={6}>
+        <ClickSpark sparkColor="#e5a93c" sparkSize={9} sparkRadius={22} sparkCount={8} duration={360}>
+          <motion.div
+            initial={{ y: 12, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            transition={DOCK_SPRING}
+            className="pointer-events-auto relative flex h-12 items-center gap-1 rounded-full border border-white/[0.14] bg-[#0b0e15]/92 px-2 shadow-[0_18px_46px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.14)] backdrop-blur-2xl"
           >
-            <button
-              type="button"
-              onClick={toggleZen}
-              aria-label={zenMode ? "退出专注盯盘" : "开启专注盯盘"}
-              className={`flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[11px] font-medium transition-colors duration-200 ${
-                zenMode
-                  ? "bg-[#e5a93c]/20 text-[#e5a93c]"
-                  : "text-[#7c8596] hover:bg-white/[0.06] hover:text-slate-100"
-              }`}
+            <nav aria-label="主工作台切换" className="relative flex items-center gap-1">
+              {DOCK_DOMAINS.map((domain, idx) => {
+                const Icon = domain.icon;
+                const active = idx === activeIdx;
+                const showPosDot = domain.id === "trade" && openPositions > 0 && !riskWarn;
+                const showRiskDot = domain.id === "trade" && riskWarn;
+
+                return (
+                  <WarmTooltip
+                    key={domain.id}
+                    content={`${domain.ariaLabel} · ${domain.hint}`}
+                    shortcut={domain.hotkey}
+                    side="top"
+                    gap={12}
+                    surfaceColor="#161b26"
+                    inkColor="#eef0f3"
+                    size="sm"
+                    disabled={active}
+                  >
+                    <motion.div
+                      whileHover={{ y: active ? 0 : -2, scale: active ? 1 : 1.07 }}
+                      whileTap={{ scale: 0.9 }}
+                      transition={DOCK_SPRING}
+                    >
+                      <Link
+                        to={domain.defaultPath}
+                        aria-label={domain.ariaLabel}
+                        aria-current={active ? "page" : undefined}
+                        className={`relative flex h-9 items-center justify-center overflow-hidden rounded-full transition-colors duration-200 ${
+                          active
+                            ? "px-3.5 text-[#f7f8fa]"
+                            : "w-9 text-[#8b94a4] hover:bg-white/[0.07] hover:text-white"
+                        }`}
+                      >
+                        {active && (
+                          <motion.span
+                            layoutId="dockActivePill"
+                            transition={DOCK_SPRING}
+                            className="absolute inset-0 rounded-full border border-[#e5a93c]/55 bg-gradient-to-b from-[#232939] to-[#131722] shadow-[0_0_20px_rgba(229,169,60,0.22),inset_0_1px_0_rgba(255,255,255,0.18)]"
+                          />
+                        )}
+                        <Icon
+                          className={`relative z-10 size-4 shrink-0 transition-transform duration-200 ${
+                            active ? "text-[#e5a93c] scale-105" : ""
+                          }`}
+                          strokeWidth={active ? 2.2 : 1.75}
+                        />
+                        {active && (
+                          <motion.span
+                            initial={{ opacity: 0, width: 0 }}
+                            animate={{ opacity: 1, width: "auto" }}
+                            exit={{ opacity: 0, width: 0 }}
+                            transition={{ duration: 0.18 }}
+                            className="relative z-10 ml-1.5 whitespace-nowrap font-display text-[12px] font-bold tracking-tight text-[#eef0f3]"
+                          >
+                            {domain.shortLabel}
+                          </motion.span>
+                        )}
+                        {!active && (showPosDot || showRiskDot) && (
+                          <span
+                            className={`absolute right-1.5 top-1.5 size-1.5 rounded-full ${
+                              showRiskDot ? "bg-[#ef455a]" : "bg-[#14c878]"
+                            }`}
+                          />
+                        )}
+                      </Link>
+                    </motion.div>
+                  </WarmTooltip>
+                );
+              })}
+            </nav>
+
+            <div className="mx-1 h-4 w-px bg-white/[0.12]" aria-hidden="true" />
+
+            <WarmTooltip
+              content={zenMode ? "恢复完整视图" : "折叠次要指标，放大看盘空间"}
+              shortcut="Z"
+              side="top"
+              gap={12}
+              surfaceColor="#161b26"
+              inkColor="#eef0f3"
+              size="sm"
             >
-              {zenMode ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
-              <span className="hidden sm:inline">{zenMode ? "还原" : "专注"}</span>
-            </button>
-          </WarmTooltip>
-        </div>
+              <motion.button
+                type="button"
+                onClick={toggleZen}
+                whileHover={{ y: -2, scale: 1.05 }}
+                whileTap={{ scale: 0.9 }}
+                transition={DOCK_SPRING}
+                aria-label={zenMode ? "退出专注盯盘" : "开启专注盯盘"}
+                className={`flex h-9 items-center gap-1.5 rounded-full border px-3 text-[11.5px] font-semibold transition-colors duration-200 ${
+                  zenMode
+                    ? "border-[#e5a93c]/55 bg-[#e5a93c]/18 text-[#e5a93c] shadow-[0_0_14px_rgba(229,169,60,0.2)]"
+                    : "border-transparent text-[#8b94a4] hover:border-white/[0.1] hover:bg-white/[0.07] hover:text-white"
+                }`}
+              >
+                {zenMode ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
+                <span className="hidden sm:inline">{zenMode ? "还原" : "专注"}</span>
+              </motion.button>
+            </WarmTooltip>
+          </motion.div>
+        </ClickSpark>
       </WarmTooltipGroup>
     </div>
   );

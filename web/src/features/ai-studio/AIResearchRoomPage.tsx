@@ -24,7 +24,9 @@ import {
   useToggleProvider,
 } from "@/lib/hooks";
 import { useToast } from "@/lib/toast";
+import { useMarketScope } from "@/lib/market";
 import { cn } from "@/lib/utils";
+import { AIReasoningTheater } from "./AIReasoningTheater";
 import { DebateReportPanel } from "./DebateReportPanel";
 import { FactorLabPanel, RagWorkspacePanel } from "./FactorRagSubViews";
 
@@ -42,14 +44,20 @@ function ratingTone(rating: string | null): string {
   return "var(--warn)";
 }
 
-function extractSymbolFromPrompt(text: string): string {
-  const match = text.toUpperCase().match(/([A-Z]{2,10}(?:\/USDT)?)/);
-  if (!match) return "BTC/USDT";
-  return match[1].includes("/") ? match[1] : `${match[1]}/USDT`;
+function extractSymbolFromPrompt(text: string, fallbackSymbol = "BTC/USDT", market = "crypto"): string {
+  const cleaned = text.trim().replace(/^\/[a-z0-9_-]+\s*/i, "");
+  const equityCnHk = cleaned.toUpperCase().match(/(\d{5,6}\.(?:SH|SZ|HK))/);
+  if (equityCnHk) return equityCnHk[1];
+  const pairMatch = cleaned.toUpperCase().match(/([A-Z0-9]{2,10}\/[A-Z]{2,6})/);
+  if (pairMatch) return pairMatch[1];
+  const tickerMatch = cleaned.toUpperCase().match(/(?:@|\b)([A-Z]{2,6})(?:\b)/);
+  if (!tickerMatch) return fallbackSymbol;
+  return market === "crypto" || market === "all" ? `${tickerMatch[1]}/USDT` : tickerMatch[1];
 }
 
 export default function AIResearchRoomPage() {
   const { notify } = useToast();
+  const { market, meta } = useMarketScope();
   const [searchParams] = useSearchParams();
   const urlSymbol = searchParams.get("symbol");
   const { data: runs } = useAIResearchRuns();
@@ -95,14 +103,14 @@ export default function AIResearchRoomPage() {
       return;
     }
 
-    const attachedSym = detail?.attachments?.find((a) => a.includes("/"));
-    const targetSymbol = attachedSym || extractSymbolFromPrompt(trimmed);
+    const attachedSym = detail?.attachments?.find((a) => a.includes("/") || a.includes(".") || /^[A-Z]{2,6}$/.test(a));
+    const targetSymbol = attachedSym || extractSymbolFromPrompt(trimmed, meta.defaultSymbol, market);
     const today = new Date().toISOString().slice(0, 10);
 
     createV2.mutate(
       {
         symbol: targetSymbol,
-        market: "crypto",
+        market: market === "all" ? (targetSymbol.includes("/") ? "crypto" : "equity") : market,
         timeframe,
         analysis_date: today,
         selected_analysts: analysts,
@@ -163,13 +171,17 @@ export default function AIResearchRoomPage() {
 
       {workspaceTab === "debate" && (
         <>
-          {/* Hero PromptBar Studio */}
-          <FadeIn index={1}>
-            <VoltCard voltBorder className="space-y-3 p-5">
+          {/* Hero PromptBar Studio — z-30 + overflow-visible keeps Model/Effort menus unclipped above Theater */}
+          <FadeIn index={1} className="relative z-30">
+            <VoltCard voltBorder className="relative z-30 overflow-visible space-y-3 p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-xs text-[#949ba6]">
+                <div className="flex flex-wrap items-center gap-2 text-xs text-[#949ba6]">
                   <Brain className="size-4 text-[#e5a93c]" />
-                  <span>输入 <code className="rounded bg-white/5 px-1 font-mono text-[#e5a93c]">@</code> 附加标的上下文，或输入 <code className="rounded bg-white/5 px-1 font-mono text-[#e5a93c]">/</code> 切换实验室指令</span>
+                  <span>
+                    当前市场域：<strong className="text-[#eef0f3]">{meta.label}</strong>（{meta.settlement}）· 输入{" "}
+                    <code className="rounded bg-white/5 px-1 font-mono text-[#e5a93c]">@</code> 选择全市场标的，或{" "}
+                    <code className="rounded bg-white/5 px-1 font-mono text-[#e5a93c]">/</code> 切换实验室
+                  </span>
                 </div>
                 <button
                   type="button"
@@ -182,22 +194,30 @@ export default function AIResearchRoomPage() {
               </div>
 
               <PromptBar
-                className="!w-full !max-w-full"
+                width="full"
+                placement="bottom"
                 background="#131721"
                 color="#eef0f3"
                 menuBackground="#181d29"
-                placeholder="输入 @ 选择标的（例如 @BTC/USDT 评估 4H 突破持续性与操纵风险）或直接输入交易对回车发起辩论…"
-                sources={[
-                  { key: "BTC/USDT", name: "BTC/USDT", description: "现货与永续市场结构快照" },
-                  { key: "ETH/USDT", name: "ETH/USDT", description: "资金费率与期权 Skew 上下文" },
-                  { key: "SOL/USDT", name: "SOL/USDT", description: "高波标的与操纵雷达日志" },
-                ]}
+                sparkColor="#e5a93c"
+                placeholder={`输入 @ 附加 ${meta.shortLabel} 标的（例如 @${meta.defaultSymbol} 评估突破持续性与风险边界），回车立即启动多 Agent 推演…`}
+                sources={meta.watchSymbols.map((sym) => ({
+                  key: sym,
+                  name: sym,
+                  description: `${meta.shortLabel} 观察标的 · 结构与风险上下文`,
+                }))}
                 commands={[
-                  { key: "debate", name: "/debate BTC/USDT", description: "对 BTC/USDT 发起 7-Agent 结构化研究" },
+                  { key: "debate", name: `/debate ${meta.defaultSymbol}`, description: `对 ${meta.defaultSymbol} 发起多 Agent 结构化研究` },
                   { key: "factor", name: "/factor", description: "切换到量化因子实验室" },
                   { key: "rag", name: "/rag", description: "切换到 RAG 研报知识库" },
                 ]}
                 models={promptModels}
+                efforts={["极速", "均衡", "深度推演", "极致多轮"]}
+                defaultEffort="均衡"
+                onEffortChange={(lvl) => {
+                  const map: Record<string, number> = { 极速: 1, 均衡: 2, 深度推演: 3, 极致多轮: 5 };
+                  if (map[lvl]) setDebateRounds(map[lvl]);
+                }}
                 busy={busy}
                 onSend={handlePromptSend}
               />
@@ -263,8 +283,22 @@ export default function AIResearchRoomPage() {
             </VoltCard>
           </FadeIn>
 
-          {/* Research Runs Timeline + Inline V2 Report Accordion */}
+          {/* Always-Visible Multi-Agent Reasoning Theater */}
           <FadeIn index={2}>
+            <AIReasoningTheater
+              runs={runs ?? []}
+              activeRunId={expandedRunId}
+              busy={busy}
+              effort={debateRounds >= 4 ? "极致多轮" : debateRounds === 3 ? "深度推演" : debateRounds === 2 ? "均衡" : "极速"}
+              debateRounds={debateRounds}
+              analysts={analysts}
+              onTriggerRun={(sym, promptText) => handlePromptSend(promptText || `@${sym}`)}
+              onExpandRun={(id) => setExpandedRunId(id)}
+            />
+          </FadeIn>
+
+          {/* Research Runs Timeline + Inline V2 Report Accordion */}
+          <FadeIn index={3}>
             {(runs ?? []).length === 0 ? (
               <VoltCard>
                 <EmptyState

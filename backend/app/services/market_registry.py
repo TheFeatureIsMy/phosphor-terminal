@@ -60,7 +60,7 @@ market_registry.register(
 market_registry.register(
     MarketConstraints(
         market_id="us_stock",
-        display_name="US Stocks",
+        display_name="US Stocks (美股)",
         trading_hours=["09:30-16:00 America/New_York"],
         settlement="T+1",
         allow_short=True,
@@ -68,14 +68,14 @@ market_registry.register(
         min_lot_size=1,
         allow_day_trading=False,
         commission_rate=0.0005,
-        enabled=False,
-        adapter="alpaca_disabled",
+        enabled=True,
+        adapter="us_equities_gateway",
     )
 )
 market_registry.register(
     MarketConstraints(
         market_id="a_share",
-        display_name="A-Share",
+        display_name="A-Share (沪深A股)",
         trading_hours=["09:30-11:30 Asia/Shanghai", "13:00-15:00 Asia/Shanghai"],
         settlement="T+1",
         allow_short=False,
@@ -83,7 +83,22 @@ market_registry.register(
         min_lot_size=100,
         allow_day_trading=False,
         commission_rate=0.0003,
-        enabled=False,
-        adapter="joinquant_disabled",
+        enabled=True,
+        adapter="ashare_gateway",
+    )
+)
+market_registry.register(
+    MarketConstraints(
+        market_id="hk_stock",
+        display_name="HK Stocks (港股)",
+        trading_hours=["09:30-12:00 Asia/Hong_Kong", "13:00-16:00 Asia/Hong_Kong"],
+        settlement="T+0",
+        allow_short=False,
+        daily_limit=None,
+        min_lot_size=100,
+        allow_day_trading=True,
+        commission_rate=0.0008,
+        enabled=True,
+        adapter="hkex_gateway",
     )
 )

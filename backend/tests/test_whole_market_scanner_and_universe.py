@@ -301,3 +301,33 @@ def test_scanner_api_end_to_end(client: TestClient, session):
     row = session.get(BacktestRun, bt_data["backtest_run_id"])
     assert row is not None
     assert row.status == "completed"
+
+    # 6. Multi-market (hk_stock / a_share / us_stock / all) support
+    hk_resp = client.post(
+        "/api/v2/scanner/scan",
+        headers=headers,
+        json={
+            "preset_id": "volume_surge",
+            "market_id": "hk_stock",
+            "top_k": 5,
+            "cooldown_minutes": 0,
+            "allow_offline_benchmark": True,
+        },
+    )
+    assert hk_resp.status_code == 200
+    assert any(h["symbol"].endswith(".HK") for h in hk_resp.json()["hits"])
+
+    all_resp = client.post(
+        "/api/v2/scanner/scan",
+        headers=headers,
+        json={
+            "preset_id": "composite",
+            "market_id": "all",
+            "top_k": 25,
+            "cooldown_minutes": 0,
+            "allow_offline_benchmark": True,
+        },
+    )
+    assert all_resp.status_code == 200
+    mkts = {h["market_id"] for h in all_resp.json()["hits"]}
+    assert {"crypto", "a_share", "us_stock", "hk_stock"}.issubset(mkts)

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Bell, EyeOff, OctagonAlert, Search, Settings, ShieldCheck } from "lucide-react";
+import { Bell, EyeOff, Globe, OctagonAlert, Search, Settings, ShieldCheck } from "lucide-react";
 import CallChip from "@/components/CallChip";
 import CountUp from "@/components/CountUp";
 import DecryptedText from "@/components/DecryptedText";
@@ -8,6 +8,7 @@ import GlareHover from "@/components/GlareHover";
 import StarBorder from "@/components/StarBorder";
 import WarmTooltip from "@/components/WarmTooltip";
 import { useDashboard, useGlobalStatus, useLiveReadiness } from "@/lib/hooks";
+import { MARKET_LIST, useMarketScope } from "@/lib/market";
 import { cn } from "@/lib/utils";
 import { useZenMode } from "@/lib/zen";
 import { EmergencyStopDialog } from "./EmergencyStopDialog";
@@ -55,6 +56,7 @@ export function GlobalStatusBar({
   const { data: readiness } = useLiveReadiness();
   const { data: dashboard } = useDashboard();
   const { zenMode, toggleZen } = useZenMode();
+  const { market, setMarket } = useMarketScope();
   const [showEmergency, setShowEmergency] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
 
@@ -65,90 +67,92 @@ export function GlobalStatusBar({
   const checks = readiness?.checks ?? [];
   const passedCount = checks.filter((c) => c.status === "healthy" || c.status === "passed").length;
   const liveReady = Boolean(readiness?.can_start_live_small);
-  const modeLabel = liveReady ? "LIVE READY" : "PAPER";
+  const modeLabel = liveReady ? "LIVE READY" : "模拟测试";
 
   const equity = dashboard?.account?.equity;
   const unreadAlerts = dashboard?.alerts?.length ?? 0;
 
   return (
-    <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-[#0b0e14]/88 px-5 py-2 backdrop-blur-2xl">
-      <div className="mx-auto flex max-w-[1520px] flex-wrap items-center justify-between gap-3">
-        {/* Left: Obsidian Brand + Ignition Drawer Trigger + Live Telemetry */}
+    <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-[#0b0e14]/90 px-5 py-2 backdrop-blur-2xl">
+      <div className="mx-auto flex max-w-[1520px] flex-wrap items-center justify-between gap-2.5">
+        {/* Left: Looping Illuminated AlphaLoop Brand Logo + Multi-Asset Market Switcher */}
         <div className="flex flex-wrap items-center gap-2.5">
-          <Link to="/" className="flex items-center gap-2 no-underline">
-            <GlareHover
-              width="28px"
-              height="28px"
-              borderRadius="7px"
-              background="#141822"
-              borderColor="rgba(229, 169, 60, 0.45)"
-              glareColor="#e5a93c"
-              glareOpacity={0.35}
-              mode="hover"
+          <Link to="/" className="no-underline">
+            <StarBorder
+              as="div"
+              color="#e5a93c"
+              trailColor="#14c878"
+              duration={4.6}
+              radius={10}
+              thickness={1.3}
+              backgroundColor="rgba(16, 20, 29, 0.96)"
+              textColor="#eef0f3"
+              className="!px-2.5 !py-1 transition hover:brightness-110"
             >
-              <div className="grid size-full place-items-center text-xs font-black text-[#e5a93c]">
-                A
+              <div className="flex items-center gap-2">
+                <GlareHover
+                  width="22px"
+                  height="22px"
+                  borderRadius="6px"
+                  background="#181d29"
+                  borderColor="rgba(229, 169, 60, 0.45)"
+                  glareColor="#e5a93c"
+                  glareOpacity={0.45}
+                  mode="hover"
+                >
+                  <div className="grid size-full place-items-center text-[11px] font-black text-[#e5a93c]">
+                    A
+                  </div>
+                </GlareHover>
+                <DecryptedText
+                  text="AlphaLoop"
+                  animateOn="view"
+                  speed={35}
+                  className="font-display text-[13px] font-bold tracking-tight text-white"
+                />
               </div>
-            </GlareHover>
-            <DecryptedText
-              text="AlphaLoop"
-              animateOn="view"
-              speed={35}
-              className="text-sm font-bold tracking-tight text-white"
-            />
+            </StarBorder>
           </Link>
 
-          <WarmTooltip content="点击打开实盘准入检查与点火抽屉">
-            <button
-              type="button"
-              onClick={onOpenIgnition}
-              className="cursor-pointer bg-transparent p-0"
-              aria-label="打开实盘准入抽屉"
-            >
-              <StarBorder
-                as="span"
-                color={liveReady ? "#14c878" : "#e5a93c"}
-                trailColor="#14c878"
-                duration={5.2}
-                radius={8}
-                thickness={1.2}
-                backgroundColor={
-                  liveReady
-                    ? "rgba(20, 200, 120, 0.12)"
-                    : "rgba(229, 169, 60, 0.1)"
-                }
-                textColor={liveReady ? "#14c878" : "#e5a93c"}
-                className="!px-2.5 !py-1 font-mono text-[11px] !font-bold transition hover:brightness-110"
-              >
-                <ShieldCheck className="size-3.5" />
-                <span>
-                  {checks.length > 0
-                    ? `${modeLabel} · 准入 ${passedCount}/${checks.length}`
-                    : `${modeLabel} · 实盘准入`}
-                </span>
-              </StarBorder>
-            </button>
-          </WarmTooltip>
+          {/* Multi-Asset Global Market Selector: All / Crypto / A-Share / US / HK */}
+          <div
+            className="hidden items-center gap-0.5 rounded-lg border border-white/[0.08] bg-[#12151c] p-0.5 font-mono text-[10.5px] sm:flex"
+            role="group"
+            aria-label="全球市场域切换"
+          >
+            <Globe className="mx-1.5 size-3 text-[#6b7280]" />
+            {MARKET_LIST.map((m) => {
+              const active = market === m.id;
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => setMarket(m.id)}
+                  title={m.description}
+                  className={cn(
+                    "rounded-md px-2 py-0.5 transition-all duration-150",
+                    active
+                      ? "bg-[#e5a93c] font-bold text-[#08090c] shadow-[0_0_10px_rgba(229,169,60,0.28)]"
+                      : "text-[#949ba6] hover:bg-white/[0.05] hover:text-white"
+                  )}
+                >
+                  {m.shortLabel}
+                </button>
+              );
+            })}
+          </div>
 
-          <div className="hidden items-center gap-3.5 rounded-lg border border-white/[0.08] bg-[#12151c] px-3 py-1 font-mono text-[11px] xl:flex">
+          {/* Live System Telemetry Strip */}
+          <div className="hidden items-center gap-3 rounded-lg border border-white/[0.08] bg-[#12151c] px-2.5 py-1 font-mono text-[10.5px] xl:flex">
             <StatusItem
-              label="交易所"
-              value={status ? (exchangeOk ? "OK" : "ERR") : "—"}
-              tone={exchangeOk ? "ok" : status ? "bad" : "warn"}
+              label="行情源"
+              value={status ? (exchangeOk ? "OK" : "离线") : "—"}
+              tone={exchangeOk ? "ok" : status ? "warn" : "warn"}
             />
             <StatusItem
-              label="引擎"
-              value={status ? (engineOk ? "OK" : "DOWN") : "—"}
-              tone={engineOk ? "ok" : status ? "bad" : "warn"}
-            />
-            <StatusItem
-              label="Fast"
-              value={
-                status?.fast_track_latency_ms != null && status.fast_track_latency_ms >= 0
-                  ? `${status.fast_track_latency_ms}ms`
-                  : "IDLE"
-              }
-              tone="ok"
+              label="执行"
+              value={status ? (engineOk ? "OK" : "待机") : "—"}
+              tone={engineOk ? "ok" : "warn"}
             />
             <StatusItem
               label="Redis"
@@ -160,20 +164,17 @@ export function GlobalStatusBar({
               tone="ok"
             />
             <StatusItem
-              label="风险"
+              label="风控"
               value={status?.risk_state?.toUpperCase() ?? "—"}
               tone={riskNormal ? "ok" : "warn"}
             />
-            <span className="text-[#949ba6]">
-              持仓 <strong className="text-white">{status?.open_positions ?? 0}</strong>
-            </span>
           </div>
 
           <div className="hidden 2xl:block">
             <CallChip
               icon="terminal"
-              name="PULSE"
-              argument={exchangeOk ? "STREAM OK" : "STANDBY"}
+              name="SCANNER"
+              argument={exchangeOk ? "LIVE" : "STANDBY"}
               status={exchangeOk ? "done" : "idle"}
               size={11}
               color="#949ba6"
@@ -183,7 +184,7 @@ export function GlobalStatusBar({
           </div>
         </div>
 
-        {/* Right: Zen badge + Equity Pill + CommandPalette + Settings + Notifications + E-STOP */}
+        {/* Right: Restrained Ignition Status Pill + Equity + ⌘K + Settings + Notifications + E-STOP */}
         <div className="flex items-center gap-2">
           {zenMode && (
             <button
@@ -195,6 +196,25 @@ export function GlobalStatusBar({
               ZEN · Z
             </button>
           )}
+
+          <WarmTooltip content="点击打开实盘准入门禁检查与切换模拟/实盘模式">
+            <button
+              type="button"
+              onClick={onOpenIgnition}
+              aria-label="打开实盘准入抽屉"
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 font-mono text-[11px] font-semibold transition",
+                liveReady
+                  ? "border-[#14c878]/35 bg-[#14c878]/10 text-[#14c878] hover:border-[#14c878]/60"
+                  : "border-white/[0.1] bg-[#12151c] text-[#cbd5e1] hover:border-[#e5a93c]/45 hover:text-white"
+              )}
+            >
+              <ShieldCheck className={cn("size-3.5", liveReady ? "text-[#14c878]" : "text-[#e5a93c]")} />
+              <span>
+                {checks.length > 0 ? `${modeLabel} · ${passedCount}/${checks.length}` : modeLabel}
+              </span>
+            </button>
+          </WarmTooltip>
 
           {typeof equity === "number" && (
             <div className="hidden items-center gap-2 rounded-lg border border-white/[0.08] bg-[#12151c] px-2.5 py-1 text-xs md:flex">

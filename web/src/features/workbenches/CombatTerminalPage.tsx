@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState, type CSSProperties } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState, type CSSProperties } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";
@@ -9,7 +9,6 @@ import {
   Flame,
   Layers,
   Play,
-  Plus,
   Radar,
   Search,
   ShieldAlert,
@@ -48,7 +47,6 @@ import {
   usePaperSignalPositions,
   usePromoteScannerHit,
   useRunMarketScan,
-  useScanManipulation,
   useScannerHits,
   useScannerPresets,
   useSignals,
@@ -57,6 +55,7 @@ import {
 } from "@/lib/hooks";
 import type { MarketScanResponse } from "@/lib/types";
 import { useToast } from "@/lib/toast";
+import { useMarketScope } from "@/lib/market";
 import { cn } from "@/lib/utils";
 import { useZenMode } from "@/lib/zen";
 import { useUrlTab, WorkbenchTabBar } from "./WorkbenchTabs";
@@ -72,7 +71,6 @@ const StructureMatrixPage = lazy(() =>
 );
 
 const TABS = ["combat", "radar", "structure"] as const;
-const WATCH_SYMBOLS = ["BTC/USDT", "ETH/USDT", "SOL/USDT", "PEPE/USDT", "DOGE/USDT"];
 const TIMEFRAMES = ["5m", "15m", "1h", "4h"];
 
 const STAGE_STYLE: Record<
@@ -105,14 +103,19 @@ export default function CombatTerminalPage() {
   const navigate = useNavigate();
   const { notify } = useToast();
   const { zenMode } = useZenMode();
+  const { market, meta } = useMarketScope();
   const [tab, setTab] = useUrlTab("combat", TABS);
   const [leftFeed, setLeftFeed] = useState<"market" | "radar" | "hotspots">("market");
   const [scanPreset, setScanPreset] = useState<string>("volume_surge");
   const [lastScan, setLastScan] = useState<MarketScanResponse | null>(null);
   const [hotspotSource, setHotspotSource] = useState<"all" | "x_" | "news">("all");
   const [rightTab, setRightTab] = useState<"signals" | "book">("signals");
-  const [symbol, setSymbol] = useState("BTC/USDT");
+  const [symbol, setSymbol] = useState(meta.defaultSymbol);
   const [customPair, setCustomPair] = useState("");
+
+  useEffect(() => {
+    setSymbol(meta.defaultSymbol);
+  }, [market, meta.defaultSymbol]);
   const [timeframe, setTimeframe] = useState("15m");
   const [showStructure, setShowStructure] = useState(true);
   const [showManipMarkers, setShowManipMarkers] = useState(true);
@@ -135,7 +138,6 @@ export default function CombatTerminalPage() {
   const { data: paperResp } = usePaperSignalPositions("open", false);
   const { data: book } = useOrdersPositions();
 
-  const scanMut = useScanManipulation();
   const marketScanMut = useRunMarketScan();
   const promoteHitMut = usePromoteScannerHit();
   const { data: scannerPresetsResp } = useScannerPresets();
@@ -145,16 +147,23 @@ export default function CombatTerminalPage() {
   const closePaperMut = useClosePaperSignal();
 
   const activeMarketHits = useMemo(() => {
-    if (lastScan && lastScan.preset_id === scanPreset) {
-      return lastScan.hits.length > 0 ? lastScan.hits : lastScan.candidates;
-    }
-    return scannerHitsResp?.items ?? [];
-  }, [lastScan, scanPreset, scannerHitsResp]);
+    const raw =
+      lastScan && lastScan.preset_id === scanPreset
+        ? lastScan.hits.length > 0
+          ? lastScan.hits
+          : lastScan.candidates
+        : scannerHitsResp?.items ?? [];
+    if (market === "all") return raw;
+    const scoped = raw.filter((h) => h.market_id === market);
+    return scoped.length > 0 ? scoped : raw;
+  }, [lastScan, scanPreset, scannerHitsResp, market]);
 
   const triggerFullMarketScan = (allowOffline = false) => {
     marketScanMut.mutate(
       {
         preset_id: scanPreset,
+        market_id: market,
+        quote_asset: meta.quoteAsset === "*" ? undefined : meta.quoteAsset,
         top_k: 12,
         cooldown_minutes: 0,
         force_refresh: !allowOffline,
@@ -285,7 +294,11 @@ export default function CombatTerminalPage() {
   const applyCustomPair = () => {
     const clean = customPair.trim().toUpperCase();
     if (!clean) return;
-    setSymbol(clean.includes("/") ? clean : `${clean}/USDT`);
+    if (clean.includes("/") || clean.includes(".") || (market !== "crypto" && market !== "all")) {
+      setSymbol(clean);
+    } else {
+      setSymbol(`${clean}/USDT`);
+    }
     setCustomPair("");
   };
 
@@ -314,34 +327,14 @@ export default function CombatTerminalPage() {
               size="sm"
               tint="#e5a93c"
               tintOpacity={0.28}
-              disabled={scanMut.isPending}
-              onClick={() =>
-                scanMut.mutate(
-                  { symbol, timeframe: "1h" },
-                  {
-                    onSuccess: (res) =>
-                      notify(
-                        "5 层扫描完成",
-                        `${res.symbol} 综合风险 ${normalizeScore(res.manipulation_score).toFixed(0)}`,
-                        "bull"
-                      ),
-                    onError: (e) => notify("扫描失败", e instanceof Error ? e.message : "数据源不可用", "bear"),
-                  }
-                )
-              }
+              disabled={marketScanMut.isPending}
+              onClick={() => triggerFullMarketScan(true)}
             >
               <Radar className="size-3.5" />
-              {scanMut.isPending ? "扫描中…" : `5 层扫描 ${symbol}`}
+              {marketScanMut.isPending ? "扫描中…" : `扫全市场找机会 (${meta.shortLabel})`}
             </SpecularButton>
-            <VoltButton
-              size="sm"
-              variant="secondary"
-              onClick={() => navigate(`/?tab=radar&create=1&symbol=${encodeURIComponent(symbol)}`)}
-            >
-              <Plus className="size-3.5" /> 雷达建案
-            </VoltButton>
             <VoltButton size="sm" onClick={() => navigate("/factory")}>
-              去量化工厂 <ArrowRight className="size-3.5" />
+              进入量化工厂 <ArrowRight className="size-3.5" />
             </VoltButton>
           </div>
         }
@@ -572,9 +565,9 @@ export default function CombatTerminalPage() {
           )}
 
           {/* 三栏主战工作区 */}
-          <div className="grid grid-cols-1 gap-3.5 xl:grid-cols-[296px_minmax(0,1fr)_336px]">
-            {/* 左栏：自由选币 + 庄家异动 / 突发热点&X 双列表 */}
-            <VoltCard spotlight className="flex flex-col overflow-hidden">
+          <div className="grid grid-cols-1 items-stretch gap-3.5 xl:grid-cols-[308px_minmax(0,1fr)_344px]">
+            {/* 左栏：自由选标 + 全市场扫描 / 庄家异动 / 热点&X */}
+            <VoltCard spotlight className="flex min-h-[580px] flex-col overflow-hidden">
               <div className="space-y-2 border-b border-white/[0.06] p-3">
                 <div className="flex items-center gap-1.5">
                   <div className="relative flex-1">
@@ -583,7 +576,7 @@ export default function CombatTerminalPage() {
                       value={customPair}
                       onChange={(e) => setCustomPair(e.target.value)}
                       onKeyDown={(e) => e.key === "Enter" && applyCustomPair()}
-                      placeholder={`切换任意币对 (当前 ${symbol})`}
+                      placeholder={`输入 ${meta.shortLabel} 标的 (如 ${meta.watchSymbols[0]})`}
                       className="w-full rounded-lg border border-white/[0.08] bg-[#141821] py-1 pl-7 pr-2 font-mono text-[11px] text-[#eef0f3] outline-none focus:border-[#e5a93c]/60"
                     />
                   </div>
@@ -594,16 +587,28 @@ export default function CombatTerminalPage() {
                   )}
                 </div>
 
-                <RubberSegment
-                  items={WATCH_SYMBOLS.map((sym) => ({ value: sym, label: sym.replace("/USDT", "") }))}
-                  value={WATCH_SYMBOLS.includes(symbol) ? symbol : ""}
-                  onChange={setSymbol}
-                  size="sm"
-                  trackColor="#141821"
-                  thumbColor="#e5a93c"
-                  textColor="#949ba6"
-                  activeTextColor="#08090c"
-                />
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {meta.watchSymbols.map((sym) => {
+                    const activeSym = symbol === sym;
+                    const shortSym = sym.replace("/USDT", "").replace(/\.(SH|SZ|HK)$/, "");
+                    return (
+                      <button
+                        key={sym}
+                        type="button"
+                        title={sym}
+                        onClick={() => setSymbol(sym)}
+                        className={cn(
+                          "rounded-md border px-2 py-1 font-mono text-[11px] font-semibold transition",
+                          activeSym
+                            ? "border-[#e5a93c]/60 bg-[#e5a93c] text-[#08090c] shadow-[0_0_12px_rgba(229,169,60,0.3)]"
+                            : "border-white/[0.08] bg-[#141821] text-[#949ba6] hover:border-white/[0.18] hover:text-white"
+                        )}
+                      >
+                        {shortSym}
+                      </button>
+                    );
+                  })}
+                </div>
 
                 <RubberSegment
                   items={[

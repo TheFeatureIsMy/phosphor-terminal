@@ -184,12 +184,15 @@ class MarketScannerScheduler:
                 pass
 
     def run_once(self) -> int:
+        from sqlalchemy import inspect
         from app.models.scanner import MarketScannerProfile
         from app.services.market_scanner_service import MarketScannerService
 
         executed = 0
         svc = MarketScannerService()
         with self._session_factory() as db:
+            if not inspect(db.get_bind()).has_table("market_scanner_profiles"):
+                return 0
             profiles = (
                 db.query(MarketScannerProfile)
                 .filter(MarketScannerProfile.enabled.is_(True))

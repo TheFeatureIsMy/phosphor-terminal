@@ -39,6 +39,15 @@ const FALLBACK_PURPOSE: Record<string, string> = {
   llm: "研究用的模型。密钥只在保存时提交。",
 };
 
+const GROUP_BENEFITS: Record<string, string> = {
+  trade: "配置后解锁：实盘/模拟盘自动下单、持仓同步与 L4 交易所硬止损护盾。",
+  market: "配置后解锁：Crypto / 沪深 A 股 / 美股 / 港股全市场扫描与多周期 K 线回测行情。",
+  feed: "配置后解锁：AI 投研宏观情绪检索、X/Twitter 突发热点流与舆情联动信号。",
+  chain: "配置后解锁：巨鲸异动追踪与链上主力资金净流入预警。",
+  notify: "配置后解锁：策略命中、风控熔断与雷达异动的秒级推送。",
+  model: "配置后解锁：多 Agent 辩论引擎、自然语言转 Rule DSL 策略与 AI 研报生成。",
+};
+
 export default function ConnectionsPage() {
   const { data: providers, isError } = useAdminProviders();
   const [params, setParams] = useSearchParams();
@@ -64,10 +73,16 @@ export default function ConnectionsPage() {
   return (
     <div className="mx-auto w-full max-w-[980px] px-7 py-6">
       <PageHeader
-        eyebrow="CONNECTIONS"
-        title="连接"
-        subtitle="外部账号只在这一页填写。本机进程看服务管理，主题和告警看系统设置。密钥保存后不再显示。"
+        eyebrow="CONNECTIONS · 多市场连接中心"
+        title="连接与多资产数据源"
+        subtitle="统一接入 Crypto 交易所、沪深 A 股 / 美股 / 港股行情源、AI 大模型与告警通道。密钥加密存储，保存后不再回显。"
       />
+
+      {GROUP_BENEFITS[group] && (
+        <div className="mt-4 rounded-xl border border-[#e5a93c]/20 bg-[#e5a93c]/[0.06] px-4 py-2.5 text-[12px] text-[#f3c368]">
+          {GROUP_BENEFITS[group]}
+        </div>
+      )}
 
       <div className="mt-6 flex flex-wrap items-center gap-3">
         <RubberSegment
