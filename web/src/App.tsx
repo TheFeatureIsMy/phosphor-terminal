@@ -35,6 +35,9 @@ const ResearchStatsPage = lazy(() =>
 const SettingsHubPage = lazy(() =>
   import("@/features/workbenches").then((m) => ({ default: m.SettingsHubPage }))
 );
+const ManipulationRadarPage = lazy(() =>
+  import("@/features/manipulation").then((m) => ({ default: m.ManipulationRadarPage }))
+);
 
 function PageLoader() {
   return (
@@ -64,7 +67,7 @@ const LEGACY_REDIRECTS: Array<[string, string]> = [
   ["/optimization", "/factory?tab=evolve"],
   ["/market-structure", "/?tab=structure"],
   ["/structure-matrix", "/?tab=structure"],
-  ["/manipulation", "/?tab=radar"],
+  ["/manipulation", "/radar"],
   ["/execution", "/trade?tab=execution"],
   ["/orders", "/trade?tab=execution"],
   ["/reconciliation", "/trade?tab=reconcile"],
@@ -78,6 +81,7 @@ const LEGACY_REDIRECTS: Array<[string, string]> = [
 ];
 
 const EXTRA_ROUTES: Record<string, ComponentType> = {
+  radar: ManipulationRadarPage,
   quantFactory: QuantFactoryPage,
   tradeRisk: TradeRiskPage,
   researchStats: ResearchStatsPage,

@@ -51,12 +51,11 @@ import {
   useScannerHits,
   useTrainManipulationModel,
 } from "@/lib/hooks";
-import { useMarketScope } from "@/lib/market";
+import { inferMarketFromSymbol, symbolMatchesMarket, useMarketScope } from "@/lib/market";
 import { useToast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { apiUrl } from "@/shared/config";
 
-const QUICK_SYMBOLS = ["BTC/USDT", "ETH/USDT", "SOL/USDT", "DOGE/USDT", "PEPE/USDT"];
 const TIMEFRAMES = ["5m", "15m", "1h", "4h"];
 const LAYER_LABELS: Record<string, string> = {
   A_price: "A 量价",
@@ -106,10 +105,11 @@ function ScoreBar({ label, value }: { label: string; value: number }) {
 
 function RadarCreateModal({ onClose, initialSymbol = "BTC/USDT" }: { onClose: () => void; initialSymbol?: string }) {
   const { notify } = useToast();
+  const { market, meta } = useMarketScope();
   const scanRealtime = useScanManipulation();
   const scanHistorical = useHistoricalScanManipulation();
   const [mode, setMode] = useState<"realtime" | "historical">("realtime");
-  const [symbol, setSymbol] = useState(initialSymbol);
+  const [symbol, setSymbol] = useState(initialSymbol || meta.defaultSymbol);
   const [timeframe, setTimeframe] = useState("1h");
   const [candleLimit, setCandleLimit] = useState(500);
   const [errorMsg, setErrorMsg] = useState("");
@@ -148,7 +148,11 @@ function RadarCreateModal({ onClose, initialSymbol = "BTC/USDT" }: { onClose: ()
     }
 
     scanHistorical.mutate(
-      { symbol: cleanSym, market: "crypto", limit: candleLimit },
+      {
+        symbol: cleanSym,
+        market: market === "all" ? inferMarketFromSymbol(cleanSym) : market,
+        limit: candleLimit,
+      },
       {
         onSuccess: (res) => {
           notify(
@@ -216,11 +220,11 @@ function RadarCreateModal({ onClose, initialSymbol = "BTC/USDT" }: { onClose: ()
           <input
             value={symbol}
             onChange={(e) => setSymbol(e.target.value)}
-            placeholder="BTC/USDT"
+            placeholder={meta.defaultSymbol}
             className="w-full rounded-lg border border-white/10 bg-[#141821] px-3 py-2 font-mono text-[13px] text-[#eef0f3] outline-none focus:border-[#e5a93c]/60"
           />
           <div className="mt-2 flex flex-wrap gap-1.5">
-            {QUICK_SYMBOLS.map((s) => (
+            {meta.watchSymbols.map((s) => (
               <button
                 key={s}
                 type="button"
@@ -568,7 +572,7 @@ export default function ManipulationRadarPage() {
   const { data: alerts } = useManipulationAlerts();
   const { data: signalsData } = useManipulationSignals("conservative");
   const { data: trainingStats } = useManipulationTrainingStats();
-  const { data: marketHitsResp } = useScannerHits(undefined, 20);
+  const { data: marketHitsResp } = useScannerHits(undefined, 20, market);
   const runMarketSweep = useRunMarketScan();
   const promoteHitMut = usePromoteScannerHit();
   const trainMut = useTrainManipulationModel();
@@ -583,6 +587,12 @@ export default function ManipulationRadarPage() {
   const [activeCaseId, setActiveCaseId] = useState<string | null>(null);
 
   useEffect(() => {
+    setCreateSymbol(meta.defaultSymbol);
+    setLockedMarketSymbol(null);
+    setSelectedSymbolIdx(0);
+  }, [market, meta.defaultSymbol]);
+
+  useEffect(() => {
     if (searchParams.get("create") === "1") {
       const sym = searchParams.get("symbol");
       if (sym) setCreateSymbol(sym);
@@ -594,35 +604,31 @@ export default function ManipulationRadarPage() {
     }
   }, [searchParams, setSearchParams]);
 
-  const scoreList = scores ?? [];
-  const lead = scoreList[selectedSymbolIdx] ?? scoreList[0];
-
-  const radarAxes = useMemo(
-    () =>
-      lead
-        ? [
-            { code: "M1", layer: "L1", label: "猎杀止损", score: Math.round(normalizePct(lead.stop_hunt_score)) },
-            { code: "M2", layer: "L1", label: "拉砸洗盘", score: Math.round(normalizePct(lead.pump_dump_score)) },
-            { code: "M3", layer: "L2", label: "流陷阱", score: Math.round(normalizePct(lead.liquidity_trap_score)) },
-            { code: "M4", layer: "L3", label: "持仓集中", score: Math.round(normalizePct(lead.holder_concentration_score ?? 0)) },
-            { code: "M5", layer: "L4", label: "费率挤压", score: Math.round(normalizePct(lead.funding_squeeze_score ?? 0)) },
-            { code: "M6", layer: "L5", label: "综合指标", score: Math.round(normalizePct(lead.manipulation_score)) },
-          ]
-        : [],
-    [lead]
+  const scoreList = useMemo(
+    () => (scores ?? []).filter((s) => market === "all" || symbolMatchesMarket(s.symbol, market)),
+    [scores, market]
+  );
+  const marketHits = useMemo(
+    () => (marketHitsResp?.items ?? []).filter((h) => market === "all" || h.market_id === market || symbolMatchesMarket(h.symbol, market)),
+    [marketHitsResp, market]
+  );
+  const scopedCases = useMemo(
+    () => (cases ?? []).filter((c) => market === "all" || symbolMatchesMarket(c.symbol, market)),
+    [cases, market]
+  );
+  const scopedAlerts = useMemo(
+    () => (alerts ?? []).filter((a) => market === "all" || symbolMatchesMarket(a.symbol, market)),
+    [alerts, market]
   );
 
   const filteredCases = useMemo(() => {
-    const all = cases ?? [];
-    if (stageFilter === "all") return all;
-    return all.filter((c) => c.lifecycle_stage.toLowerCase() === stageFilter);
-  }, [cases, stageFilter]);
+    if (stageFilter === "all") return scopedCases;
+    return scopedCases.filter((c) => c.lifecycle_stage.toLowerCase() === stageFilter);
+  }, [scopedCases, stageFilter]);
 
   const byStage = radarOverview?.by_stage ?? {};
-  const leadScorePct = lead ? Math.round(normalizePct(lead.manipulation_score)) : 0;
   const firstSignal = signalsData?.signals?.[0]?.signal;
 
-  const marketHits = useMemo(() => marketHitsResp?.items ?? [], [marketHitsResp]);
   const marketBlips = useMemo(() => {
     if (marketHits.length > 0) {
       return marketHits.slice(0, 12).map((h) => ({
@@ -639,7 +645,25 @@ export default function ManipulationRadarPage() {
     }));
   }, [marketHits, scoreList]);
 
-  const activeTargetSymbol = lockedMarketSymbol ?? lead?.symbol ?? marketBlips[0]?.symbol ?? meta.defaultSymbol;
+  const activeTargetSymbol = lockedMarketSymbol ?? scoreList[selectedSymbolIdx]?.symbol ?? marketBlips[0]?.symbol ?? meta.defaultSymbol;
+  const lead = scoreList.find((s) => s.symbol === activeTargetSymbol) ?? scoreList[selectedSymbolIdx] ?? scoreList[0];
+  const leadScorePct = lead ? Math.round(normalizePct(lead.manipulation_score)) : 0;
+
+  const radarAxes = useMemo(
+    () =>
+      lead
+        ? [
+            { code: "M1", layer: "L1", label: "猎杀止损", score: Math.round(normalizePct(lead.stop_hunt_score)) },
+            { code: "M2", layer: "L1", label: "拉砸洗盘", score: Math.round(normalizePct(lead.pump_dump_score)) },
+            { code: "M3", layer: "L2", label: "流陷阱", score: Math.round(normalizePct(lead.liquidity_trap_score)) },
+            { code: "M4", layer: "L3", label: "持仓集中", score: Math.round(normalizePct(lead.holder_concentration_score ?? 0)) },
+            { code: "M5", layer: "L4", label: "费率挤压", score: Math.round(normalizePct(lead.funding_squeeze_score ?? 0)) },
+            { code: "M6", layer: "L5", label: "综合指标", score: Math.round(normalizePct(lead.manipulation_score)) },
+          ]
+        : [],
+    [lead]
+  );
+
   const activeMarketHit = marketHits.find((h) => h.symbol === activeTargetSymbol) ?? marketHits[0];
 
   const handleFullMarketRadarSweep = () => {
@@ -766,7 +790,7 @@ export default function ManipulationRadarPage() {
                 : "border-white/[0.07] bg-[#141720] text-[#949ba6] hover:text-white"
             )}
           >
-            全部 ({(cases ?? []).length})
+            全部 ({scopedCases.length})
           </button>
           {FSM_STAGES.map((st) => {
             const count = Number(byStage[st.key] ?? 0);
@@ -883,6 +907,46 @@ export default function ManipulationRadarPage() {
                       在历史全市场回放该雷达条件，验证盈亏比与回撤
                     </span>
                   </button>
+                </div>
+              </div>
+
+              {/* 6 维 A-E 操纵分分解 (恢复五层细节指标条) */}
+              <div className="rounded-xl border border-white/[0.08] bg-[#121620] p-3.5">
+                <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[#eef0f3]">
+                    5 层 6 维反庄分解 · {activeTargetSymbol}
+                  </span>
+                  <div className="flex items-center gap-2 font-mono text-[10.5px]">
+                    <span
+                      className="rounded px-2 py-0.5 font-semibold"
+                      style={{
+                        color: lead ? riskTone(lead.risk_level) : "#949ba6",
+                        background: lead ? "rgba(229,169,60,0.12)" : "rgba(255,255,255,0.05)",
+                      }}
+                    >
+                      {lead ? `${lead.risk_level.toUpperCase()} · ${leadScorePct}/100` : `${meta.shortLabel} 待扫盘评分`}
+                    </span>
+                    {!lead && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCreateSymbol(activeTargetSymbol);
+                          setShowCreate(true);
+                        }}
+                        className="text-[#e5a93c] hover:underline"
+                      >
+                        立即审计 →
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 gap-x-5 gap-y-2 sm:grid-cols-2">
+                  <ScoreBar label="L1 猎杀止损" value={lead?.stop_hunt_score ?? 0} />
+                  <ScoreBar label="L1 拉砸洗盘" value={lead?.pump_dump_score ?? 0} />
+                  <ScoreBar label="L2 流陷阱" value={lead?.liquidity_trap_score ?? 0} />
+                  <ScoreBar label="L3 持仓集中" value={lead?.holder_concentration_score ?? 0} />
+                  <ScoreBar label="L4 费率挤压" value={lead?.funding_squeeze_score ?? 0} />
+                  <ScoreBar label="L5 综合操纵" value={lead?.manipulation_score ?? 0} />
                 </div>
               </div>
 
@@ -1012,13 +1076,13 @@ export default function ManipulationRadarPage() {
                   <Activity className="size-4 text-[#e5a93c]" />
                   实时威胁告警流
                 </span>
-                <StatusMark status={(alerts ?? []).length > 0 ? "running" : "done"} size={14} color="#e5a93c" />
+                <StatusMark status={scopedAlerts.length > 0 ? "running" : "done"} size={14} color="#e5a93c" />
               </div>
-              {(alerts ?? []).length === 0 ? (
+              {scopedAlerts.length === 0 ? (
                 <div className="px-5 py-5 text-center text-xs text-text-3">当前市场暂无极端操控告警推送。</div>
               ) : (
                 <div className="divide-y divide-border/50">
-                  {alerts!.slice(0, 4).map((a, idx) => (
+                  {scopedAlerts.slice(0, 4).map((a, idx) => (
                     <div key={a.id ?? idx} className="flex items-center justify-between px-5 py-2.5 text-xs">
                       <span className="font-mono font-semibold text-text">{a.symbol}</span>
                       <span className="text-text-2">{a.message ?? a.manipulation_type ?? "异常波动"}</span>

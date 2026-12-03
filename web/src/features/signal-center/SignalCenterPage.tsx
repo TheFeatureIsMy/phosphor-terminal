@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, Archive, ArrowRight, Eye, Radio } from "lucide-react";
 import BorderGlow from "@/components/BorderGlow";
 import CometDial from "@/components/CometDial";
@@ -21,6 +21,7 @@ import {
   useSignalTransition,
 } from "@/lib/hooks";
 import type { SignalSummary } from "@/lib/types";
+import { symbolMatchesMarket, useMarketScope } from "@/lib/market";
 import { cn } from "@/lib/utils";
 
 /* 币种色(对齐 Swift signalSymbolColor) */
@@ -63,7 +64,6 @@ const SOURCE_DISPLAY: Record<string, string> = {
 function sourceLabel(src: string): string {
   return SOURCE_DISPLAY[src.toLowerCase()] ?? src;
 }
-const SYMBOLS = ["全部", "BTC", "ETH", "SOL", "NVDA", "600519", "00700"];
 const DIRECTIONS = ["全部", "Long", "Short", "Hold"];
 const STATUSES = ["全部", "active", "pending", "rejected"];
 const SORTS = ["评分 高→低", "置信度 高→低", "有效期 近→远"];
@@ -119,6 +119,7 @@ function FilterRow({
 }
 
 export default function SignalCenterPage() {
+  const { market, meta } = useMarketScope();
   const { data: signals } = useSignals();
   const [source, setSource] = useState("全部");
   const [symbol, setSymbol] = useState("全部");
@@ -127,7 +128,19 @@ export default function SignalCenterPage() {
   const [sort, setSort] = useState(SORTS[0]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
-  const all = signals ?? [];
+  useEffect(() => {
+    setSymbol("全部");
+  }, [market]);
+
+  const symbolOptions = useMemo(
+    () => ["全部", ...new Set(meta.watchSymbols.map((s) => s.split("/")[0].replace(/\.(SH|SZ|HK)$/, "")))],
+    [meta.watchSymbols]
+  );
+
+  const all = useMemo(
+    () => (signals ?? []).filter((s) => market === "all" || symbolMatchesMarket(s.symbol, market)),
+    [signals, market]
+  );
   const stats = useMemo(() => {
     const count = (pred: (s: SignalSummary) => boolean) => all.filter(pred).length;
     return {
@@ -207,7 +220,7 @@ export default function SignalCenterPage() {
       <FadeIn index={2}>
         <VoltCard className="grid grid-cols-1 gap-x-6 gap-y-3 p-4 xl:grid-cols-2">
           <FilterRow label="来源" options={SOURCES} value={source} onChange={setSource} />
-          <FilterRow label="标的" options={SYMBOLS} value={symbol} onChange={setSymbol} />
+          <FilterRow label="标的" options={symbolOptions} value={symbol} onChange={setSymbol} />
           <FilterRow label="方向" options={DIRECTIONS} value={direction} onChange={setDirection} />
           <div className="flex flex-wrap items-center gap-4">
             <FilterRow label="状态" options={STATUSES} value={status} onChange={setStatus} />

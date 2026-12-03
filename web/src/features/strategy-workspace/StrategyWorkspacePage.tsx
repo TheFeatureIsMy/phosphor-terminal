@@ -25,6 +25,7 @@ import { VoltCard } from "@/components/shell/VoltCard";
 import RubberSegment from "@/components/RubberSegment";
 import SpecularButton from "@/components/SpecularButton";
 import { useCreateVersion, useStrategyWorkspace, useValidateDSL } from "@/lib/hooks";
+import { useMarketScope } from "@/lib/market";
 import { cn } from "@/lib/utils";
 import { statusTone } from "@/lib/statusTone";
 
@@ -125,6 +126,7 @@ const TABS: { id: TabId; label: string; icon: typeof Cpu }[] = [
 export default function StrategyWorkspacePage() {
   const [searchParams] = useSearchParams();
   const keywordHint = searchParams.get("keyword");
+  const { meta } = useMarketScope();
   const { data: strategiesRaw } = useQuery({
     queryKey: ["strategies", "list"],
     queryFn: () => api.get<StrategyBrief[]>("/api/v2/strategies"),
@@ -151,9 +153,17 @@ export default function StrategyWorkspacePage() {
     mutationFn: async (name: string) => {
       const tpl = STARTER_TEMPLATES.find((t) => t.id === templateId) ?? STARTER_TEMPLATES[0];
       const dsl = structuredClone(tpl.dsl);
-      if (keywordHint && templateId === "hotspot_x") {
-        (dsl as { symbols?: string[] }).symbols = [`${keywordHint}/USDT`];
-      }
+      const targetSymbols =
+        keywordHint
+          ? [
+              keywordHint.includes("/") || keywordHint.includes(".") || /^[A-Z]{2,6}$/.test(keywordHint.trim())
+                ? keywordHint.trim()
+                : `${keywordHint.trim()}/USDT`,
+            ]
+          : templateId === "smc_radar"
+          ? meta.watchSymbols.slice(0, 2)
+          : [meta.defaultSymbol];
+      (dsl as { symbols?: string[] }).symbols = targetSymbols;
       const created = await api.post<{ id: string }>("/api/v2/strategies", { name, strategy_type: "rule_dsl", source_type: "manual" });
       await api.post(`/api/v2/strategies/${created.id}/versions`, { rule_dsl: dsl, created_by: "web" });
       return created;
@@ -583,11 +593,12 @@ function BacktestPanel({
   latestVersionId: string;
   dsl: Record<string, unknown> | null;
 }) {
+  const { meta } = useMarketScope();
   const [starting, setStarting] = useState(false);
   const [message, setMessage] = useState("");
   const symbols = Array.isArray(dsl?.symbols)
     ? (dsl.symbols as unknown[]).map(String)
-    : ["BTC/USDT"];
+    : [meta.defaultSymbol];
 
   const start = async () => {
     if (!latestVersionId || !dsl) return;

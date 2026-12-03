@@ -3,9 +3,9 @@ import { useNavigate } from "react-router-dom";
 import {
   Activity,
   Bot,
-  Brain,
-  CheckCircle2,
-  FlaskConical,
+  ChevronRight,
+  Code2,
+  Cpu,
   Radar,
   Scale,
   ShieldAlert,
@@ -16,15 +16,20 @@ import {
 import CallChip from "@/components/CallChip";
 import CometDial from "@/components/CometDial";
 import StatusMark from "@/components/StatusMark";
-import Stepper, { Step } from "@/components/Stepper";
 import ThoughtLine from "@/components/ThoughtLine";
 import TextType from "@/components/reactbits/TextType/TextType";
+import SpecularButton from "@/components/SpecularButton";
 import { VoltButton } from "@/components/shell/VoltButton";
 import { VoltCard } from "@/components/shell/VoltCard";
 import { useResearchReport, useScannerHits } from "@/lib/hooks";
-import { useMarketScope } from "@/lib/market";
+import { symbolMatchesMarket, useMarketScope } from "@/lib/market";
 import type { AIResearchRun } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import {
+  AgentExecutionGraph,
+  type AgentNodeId,
+  type AgentNodeStatus,
+} from "./AgentExecutionGraph";
 
 interface AIReasoningTheaterProps {
   runs: AIResearchRun[];
@@ -37,14 +42,51 @@ interface AIReasoningTheaterProps {
   onExpandRun: (runId: number) => void;
 }
 
-const STAGE_LABELS = [
-  { key: 1, title: "行情盘口取证", sub: "L0/L1 结构快照" },
-  { key: 2, title: "宏观与情绪检索", sub: "新闻 · 资金费率 · RAG" },
-  { key: 3, title: "多头分析师立论", sub: "Bull Case" },
-  { key: 4, title: "空头与异动质疑", sub: "Bear & Manipulation" },
-  { key: 5, title: "多轮对抗辩论", sub: "Confidence Calibration" },
-  { key: 6, title: "风控裁决与策略导出", sub: "JSON DSL / 信号" },
-];
+const NODE_META: Record<
+  AgentNodeId,
+  { title: string; role: string; desc: string }
+> = {
+  market: {
+    title: "行情与结构分析师",
+    role: "Market Analyst · L0 Snapshot",
+    desc: "读取目标周期 K 线、ATR 波动率分位、Order Block / FVG 结构位及全市场相对强弱位置。",
+  },
+  news: {
+    title: "新闻热点 & RAG 检索官",
+    role: "News & RAG Memory · L1 Catalyst",
+    desc: "关联突发财报/公告/ETF 催化事件，并在本地历史研报 RAG 向量库匹配同类行情剧本。",
+  },
+  social: {
+    title: "X 舆情与情绪席位",
+    role: "Social Sentiment · L2 Crowd",
+    desc: "采集社媒讨论热度、多空拥挤度斜率与情绪拐点，辨别散户追高 vs 聪明钱提前建仓。",
+  },
+  radar: {
+    title: "5维识庄 & 防骗炮护卫",
+    role: "Manipulation Guard · L3 Audit",
+    desc: "调用 5 层操纵检测矩阵，审计是否存在插针猎杀止损、假突破流动性陷阱与极端费率挤压。",
+  },
+  bull: {
+    title: "Bull 多头研究员",
+    role: "Bull Case · Adversarial Round",
+    desc: "综合动量、结构支撑与催化因素构造正向赔率假设，计算顺势盈亏比与加仓验证条件。",
+  },
+  bear: {
+    title: "Bear 空头风控研究员",
+    role: "Bear Thesis · Stress Challenge",
+    desc: "逐条质疑多头假设，模拟流动性枯竭、相关性同步回撤与诱多砸盘下的最大止损敞口。",
+  },
+  judge: {
+    title: "主理裁决官 Judge",
+    role: "Arbiter · Multi-Round Synthesis",
+    desc: "加权双方在多轮辩论后的置信证据，给出冷静、可证伪的评级（BUY / HOLD / SELL）与校准置信度。",
+  },
+  dsl: {
+    title: "四层隔离研报 + DSL 输出",
+    role: "Executable Draft · v2.5 Schema",
+    desc: "严格隔离「客观事实 / 模型解读 / 交易含义 / 风险警示」，生成可直接导入策略工坊回测的 Rule DSL。",
+  },
+};
 
 export function AIReasoningTheater({
   runs,
@@ -58,85 +100,237 @@ export function AIReasoningTheater({
 }: AIReasoningTheaterProps) {
   const navigate = useNavigate();
   const { market, meta } = useMarketScope();
-  const { data: hitsData } = useScannerHits(undefined, 6);
+  const { data: hitsData } = useScannerHits(undefined, 8, market);
+
+  const scopedRuns = useMemo(
+    () =>
+      [...runs]
+        .filter((r) => market === "all" || symbolMatchesMarket(r.symbol, market))
+        .sort((a, b) => b.id - a.id),
+    [runs, market]
+  );
 
   const focusedRun = useMemo(() => {
     if (activeRunId != null) {
       const found = runs.find((r) => r.id === activeRunId);
       if (found) return found;
     }
-    return runs[0] ?? null;
-  }, [runs, activeRunId]);
-
-  const { data: report } = useResearchReport(focusedRun?.id ?? 0);
+    return scopedRuns[0] ?? null;
+  }, [runs, scopedRuns, activeRunId]);
 
   const isRunWorking =
     busy || focusedRun?.status === "running" || focusedRun?.status === "pending";
 
-  const [step, setStep] = useState<number>(focusedRun?.status === "completed" ? 6 : 1);
+  const { data: report } = useResearchReport(
+    focusedRun && focusedRun.status === "completed" ? focusedRun.id : null
+  );
+
+  const [selectedNodeId, setSelectedNodeId] = useState<AgentNodeId>("judge");
+  const [liveTick, setLiveTick] = useState(0);
 
   useEffect(() => {
-    if (isRunWorking) {
-      setStep(2);
-      const timer = window.setInterval(() => {
-        setStep((s) => (s < 5 ? s + 1 : 5));
-      }, 1500);
-      return () => window.clearInterval(timer);
+    if (!isRunWorking) {
+      setLiveTick(focusedRun?.status === "completed" ? 4 : 0);
+      if (focusedRun?.status === "completed") setSelectedNodeId("judge");
+      return;
     }
-    if (focusedRun?.status === "completed") {
-      setStep(6);
-    }
-  }, [isRunWorking, focusedRun?.status, focusedRun?.id]);
+    setLiveTick(1);
+    const id = window.setInterval(() => {
+      setLiveTick((prev) => {
+        const next = prev >= 4 ? 4 : prev + 1;
+        if (next === 1) setSelectedNodeId("market");
+        else if (next === 2) setSelectedNodeId("bull");
+        else if (next === 3) setSelectedNodeId("bear");
+        else setSelectedNodeId("judge");
+        return next;
+      });
+    }, 1100);
+    return () => window.clearInterval(id);
+  }, [isRunWorking, focusedRun?.status]);
 
-  const topScannerHit = useMemo(() => {
-    const items = hitsData?.items ?? [];
-    if (market === "all") return items[0] ?? null;
-    return items.find((h) => h.market_id === market) ?? items[0] ?? null;
-  }, [hitsData?.items, market]);
+  const scopedHits = useMemo(
+    () =>
+      (hitsData?.items ?? []).filter(
+        (h) => market === "all" || h.market_id === market || symbolMatchesMarket(h.symbol, market)
+      ),
+    [hitsData, market]
+  );
+  const topScannerHit = scopedHits[0];
+  const activeSymbol = focusedRun?.symbol ?? topScannerHit?.symbol ?? meta.defaultSymbol;
 
-  const activeSymbol = focusedRun?.symbol || topScannerHit?.symbol || meta.defaultSymbol;
-  const opinions = Object.entries(report?.agent_opinions ?? {});
-
+  const opinions = useMemo(
+    () => Object.entries(report?.agent_opinions ?? {}),
+    [report]
+  );
   const bullOp = opinions.find(
-    ([role, op]) => role.toLowerCase().includes("bull") || String(op.stance).toLowerCase().includes("bull")
+    ([role, op]) =>
+      role.toLowerCase().includes("bull") ||
+      String(op.stance).toLowerCase().includes("bull")
   );
   const bearOp = opinions.find(
-    ([role, op]) => role.toLowerCase().includes("bear") || String(op.stance).toLowerCase().includes("bear")
+    ([role, op]) =>
+      role.toLowerCase().includes("bear") ||
+      String(op.stance).toLowerCase().includes("bear")
   );
+
+  const confPct = report
+    ? Math.round((report.confidence ?? 0) * 100)
+    : Math.round((focusedRun?.confidence ?? 0) * 100);
+
+  const nodeSummaries = useMemo<
+    Record<AgentNodeId, { status: AgentNodeStatus; metric: string }>
+  >(() => {
+    const isCompleted = focusedRun?.status === "completed";
+    const isFailed = focusedRun?.status === "failed";
+    const enabled = (key: string) => analysts.includes(key);
+
+    const resolve = (
+      activeAt: number,
+      doneAt: number,
+      agentKey?: string
+    ): AgentNodeStatus => {
+      if (agentKey && !enabled(agentKey)) return "muted";
+      if (isFailed) return "error";
+      if (isCompleted) return "done";
+      if (isRunWorking) {
+        if (liveTick >= doneAt) return "done";
+        if (liveTick >= activeAt) return "running";
+        return "standby";
+      }
+      return "standby";
+    };
+
+    const bullConf = bullOp ? `${Math.round((bullOp[1].confidence ?? 0.65) * 100)}%` : "Standby";
+    const bearConf = bearOp ? `${Math.round((bearOp[1].confidence ?? 0.55) * 100)}%` : "Standby";
+    const verdictRating = report?.rating || focusedRun?.rating || "WAIT";
+
+    return {
+      market: {
+        status: resolve(1, 2, "market"),
+        metric: report?.facts?.[0]?.slice(0, 26) || `${activeSymbol} · 结构/ATR 快照`,
+      },
+      news: {
+        status: resolve(1, 2, "news"),
+        metric: report?.evidence?.[0]?.slice(0, 26) || `${meta.shortLabel} 事件与 RAG 历史比对`,
+      },
+      social: {
+        status: resolve(1, 2, "social"),
+        metric: enabled("social") ? "X 舆情与拥挤度斜率跟踪" : "未勾选社交席位",
+      },
+      radar: {
+        status: resolve(1, 2, "fundamentals"),
+        metric: report?.risk_level ? `风险评级: ${report.risk_level}` : "5层操纵防骗炮扫描门禁",
+      },
+      bull: {
+        status: resolve(2, 3),
+        metric: bullOp ? `多头信念 ${bullConf} · 顺势论据` : `待验证顺势盈亏比 (${activeSymbol})`,
+      },
+      bear: {
+        status: resolve(2, 3),
+        metric: bearOp ? `空头挑战 ${bearConf} · 防御审视` : "流动性枯竭与回撤边界质询",
+      },
+      judge: {
+        status: resolve(3, 4),
+        metric: isCompleted
+          ? `${verdictRating} · 校准置信 ${confPct}%`
+          : `${debateRounds} 轮对抗辩论综合仲裁`,
+      },
+      dsl: {
+        status: resolve(4, 5),
+        metric: report?.direction
+          ? `信号 ${report.direction.toUpperCase()} · 可导出回测`
+          : "四层隔离研报 & Rule DSL 草案",
+      },
+    };
+  }, [
+    focusedRun,
+    analysts,
+    isRunWorking,
+    liveTick,
+    bullOp,
+    bearOp,
+    report,
+    activeSymbol,
+    meta.shortLabel,
+    confPct,
+    debateRounds,
+  ]);
 
   const traceSteps = useMemo(() => {
     if (isRunWorking) {
       return [
-        `[Tool] 拉取 ${activeSymbol} (${meta.shortLabel}) 多周期K线与L0流动性过滤指标…`,
-        `[Analysts] 调度 ${analysts.length} 席分析师并行评估（推理深度：${effort} · 对抗 ${debateRounds} 轮）…`,
-        `[Debate] 多空双方交叉质询假设前提与最大回撤边界…`,
-        `[Risk Guard] 校验 L4 交易所保护止损与单笔风险敞口上限…`,
+        `[DAG Step 1] 并行唤醒 ${analysts.length} 席分析师抽取 ${activeSymbol} (${meta.shortLabel}) 多维证据…`,
+        `[DAG Step 2] Bull vs Bear 开启 ${debateRounds} 轮交叉辩论（深度: ${effort}）…`,
+        `[DAG Step 3] Judge 仲裁校准置信度，并同步生成四层隔离研报与 DSL 草案…`,
       ];
     }
     if (report) {
-      const list = [
-        `[事实基线] ${report.facts?.[0] || `完成 ${report.symbol} ${report.timeframe} 行情结构与成交量检验`}`,
-        `[模型解读] ${(report.model_interpretation || report.summary || "多智能体已完成结构化归因").slice(0, 120)}`,
-        `[交易含义] ${(report.trading_implication || report.strategy_impact || "生成可验证入场与防守区间").slice(0, 120)}`,
-        `[风控裁决] 评级 ${report.rating} · 置信 ${Math.round((report.confidence ?? 0) * 100)}% · 风险等级 ${report.risk_level}`,
+      return [
+        `[事实基线] ${report.facts?.[0] || `完成 ${report.symbol} ${report.timeframe} 行情检验`}`,
+        `[模型解读] ${(report.model_interpretation || report.summary || "多智能体结构化归因完成").slice(0, 110)}`,
+        `[风控裁决] 评级 ${report.rating} · 置信 ${confPct}% · 风险等级 ${report.risk_level}`,
       ];
-      return list;
     }
     return [
-      `当前引擎就绪：选中 ${meta.label} (${meta.settlement})，可对 ${activeSymbol} 发起 7-Agent 结构化辩论`,
-      `推理深度「${effort}」将执行 ${debateRounds} 轮多空对抗，并严格隔离客观事实与风控警示`,
-      `完成后可一键「转为策略草稿」，直接带入量化工厂进行单标的或全市场回测`,
+      `DAG 执行图已就绪：点击左侧任意智能体节点可预览其职责与输入边界（当前域：${meta.label} · ${activeSymbol}）。`,
+      `推理深度「${effort}」将驱动 ${analysts.length} 席并行取证 + ${debateRounds} 轮多空对抗 + Judge 仲裁。`,
     ];
-  }, [isRunWorking, report, activeSymbol, meta.shortLabel, meta.label, meta.settlement, analysts.length, effort, debateRounds]);
+  }, [isRunWorking, analysts.length, activeSymbol, meta.shortLabel, meta.label, debateRounds, effort, report, confPct]);
 
-  const toolStatus = (doneAtStep: number) => {
+  const selectedDetailText = useMemo(() => {
+    switch (selectedNodeId) {
+      case "market":
+        return (
+          report?.facts?.[0] ||
+          `检查 ${activeSymbol} 在 ${meta.label} 的关键 Order Block / FVG 结构位、ATR 波动分位及流动性深度，形成无偏客观事实底座。`
+        );
+      case "news":
+        return (
+          report?.evidence?.[0] ||
+          `检索 ${meta.shortLabel} 板块近期突发新闻催化，并在 RAG 向量库比对历史上类似波动区间后的胜率分布。`
+        );
+      case "social":
+        return (
+          report?.evidence?.[1] ||
+          `追踪 X/社媒对该标的的情绪极性与讨论斜率，区分早期温和建仓信号与尾部FOMO过热噪音。`
+        );
+      case "radar":
+        return (
+          report?.risk_warning ||
+          `串联「全景雷达」A–E 5维特征，拦截存在假突破插针、盘口虚假挂单墙及资金费率极端拥挤的高危标的。`
+        );
+      case "bull":
+        return (
+          bullOp?.[1]?.reasoning ||
+          `主张 ${activeSymbol} 顺势多头/突破收益空间，梳理突破确认位、分批止盈目标与最优盈亏比路径。`
+        );
+      case "bear":
+        return (
+          bearOp?.[1]?.reasoning ||
+          `针对多头论据发起反证：核验失效止损距、突发黑天鹅相关性共振与 ${meta.settlement} 约束下的流动性折价。`
+        );
+      case "judge":
+        return (
+          report?.model_interpretation ||
+          focusedRun?.final_decision ||
+          `综合 ${debateRounds} 轮正反辩论得分后由主理裁决官仲裁，避免单一视角盲区，校准最终评级与置信区间。`
+        );
+      case "dsl":
+        return (
+          report?.trading_implication ||
+          `输出严格隔离的四层结构化研报，并生成可点击「导入回测」的 JSON DSL 规则草案，人工确认后方可进场。`
+        );
+    }
+  }, [selectedNodeId, report, activeSymbol, meta.label, meta.shortLabel, meta.settlement, bullOp, bearOp, focusedRun?.final_decision, debateRounds]);
+
+  const toolStatus = (threshold: number) => {
     if (!focusedRun && !isRunWorking) return "idle" as const;
-    if (isRunWorking && step < doneAtStep) return "running" as const;
     if (focusedRun?.status === "failed") return "error" as const;
-    return "done" as const;
+    if (focusedRun?.status === "completed") return "done" as const;
+    return liveTick >= threshold ? ("done" as const) : ("running" as const);
   };
 
-  const confPct = report ? Math.round((report.confidence ?? 0) * 100) : Math.round((focusedRun?.confidence ?? 0) * 100);
+  const selectedMeta = NODE_META[selectedNodeId];
 
   return (
     <VoltCard className="overflow-hidden border-[#e5a93c]/25 bg-[#0d1017] p-5">
@@ -150,18 +344,22 @@ export function AIReasoningTheater({
             <span
               className={cn(
                 "relative inline-flex h-2 w-2 rounded-full",
-                isRunWorking ? "bg-[#e5a93c]" : focusedRun?.status === "completed" ? "bg-[#14c878]" : "bg-[#60a5fa]"
+                isRunWorking
+                  ? "bg-[#e5a93c]"
+                  : focusedRun?.status === "completed"
+                  ? "bg-[#14c878]"
+                  : "bg-[#60a5fa]"
               )}
             />
           </span>
           <span className="font-mono text-[11px] font-bold uppercase tracking-[0.1em] text-white">
-            AI 多智能体推理链路剧场
+            Multi-Agent 拓扑推理执行图 (Live DAG)
           </span>
           <span className="rounded-md border border-[#e5a93c]/30 bg-[#e5a93c]/10 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-[#f3c368]">
             {meta.shortLabel} · {activeSymbol}
           </span>
           <span className="rounded-md border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 font-mono text-[10.5px] text-[#949ba6]">
-            深度: {effort} · {debateRounds}轮辩论
+            {effort} · {debateRounds}轮辩论 · 点击节点检视详情
           </span>
           <StatusMark
             status={isRunWorking ? "running" : focusedRun?.status === "failed" ? "failed" : "done"}
@@ -184,247 +382,237 @@ export function AIReasoningTheater({
               className="inline-flex items-center gap-1.5 rounded-lg border border-[#14c878]/35 bg-[#14c878]/10 px-3 py-1.5 font-mono text-[11px] font-semibold text-[#14c878] transition hover:bg-[#14c878]/20 disabled:opacity-50"
             >
               <Radar className="size-3.5" />
-              辩论雷达Top异动 ({topScannerHit.symbol})
+              辩论雷达Top ({topScannerHit.symbol})
             </button>
           )}
-          <VoltButton
+          <SpecularButton
             size="sm"
-            variant="secondary"
+            tint="#e5a93c"
+            tintOpacity={0.28}
             disabled={busy}
             onClick={() =>
               onTriggerRun(
                 activeSymbol,
-                `@${activeSymbol} 基于 ${meta.label} 市场规则与近期结构，完成多空辩论并给出可执行 DSL 方案`
+                `@${activeSymbol} 基于 ${meta.label} 规则与当前结构，启动多 Agent 交叉辩论并输出 DSL 策略`
               )
             }
           >
-            <Sparkles className="size-3.5 text-[#e5a93c]" />
+            <Sparkles className="size-3.5" />
             立即推演 {activeSymbol}
-          </VoltButton>
+          </SpecularButton>
         </div>
       </div>
 
-      {/* Live ThoughtLine + Evidence CallChips */}
-      <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-12">
-        <div className="space-y-3 xl:col-span-8">
-          <div className="rounded-xl border border-white/[0.07] bg-[#090b10] px-4 py-3">
-            <ThoughtLine
-              working={isRunWorking}
-              label={`正在协同 ${analysts.length} 位分析师推演 ${activeSymbol} 市场结构与风险边界…`}
-              doneLabel={focusedRun ? `已完成 #${focusedRun.id} ${focusedRun.symbol} 结构化推理` : "多智能体推理链就绪"}
-              steps={traceSteps}
-              collapseOnSettle={false}
-              color="#eef0f3"
-              glyphColor="#e5a93c"
-              fontSize={13.5}
-              showTimer
-            />
-          </div>
+      {/* Live ThoughtLine Strip */}
+      <div className="mt-3.5 rounded-xl border border-white/[0.07] bg-[#090b10] px-4 py-2.5">
+        <ThoughtLine
+          working={isRunWorking}
+          label={`多智能体 DAG 并行协同：${analysts.length} 席取证 → 多空辩论 → 主理裁决 (${activeSymbol})…`}
+          doneLabel={
+            focusedRun
+              ? `已完成 #${focusedRun.id} ${focusedRun.symbol} 多智能体 DAG 推理`
+              : "Multi-Agent DAG 拓扑链路就绪"
+          }
+          steps={traceSteps}
+          collapseOnSettle={false}
+          color="#eef0f3"
+          glyphColor="#e5a93c"
+          fontSize={13}
+          showTimer
+        />
+      </div>
 
-          {/* Interactive 6-Stage Stepper */}
-          <div className="rounded-xl border border-white/[0.07] bg-[#0a0d13] p-3">
-            <Stepper
-              step={step}
-              onStepChange={setStep}
-              indicator="bars"
-              orientation="horizontal"
-              theme="dark"
-              accentColor="#e5a93c"
-              frame={false}
-              linear={false}
-              showFooter={false}
-              width="100%"
-            >
-              {STAGE_LABELS.map((st) => (
-                <Step key={st.key} title={st.title} description={st.sub}>
-                  <div className="mt-1 grid grid-cols-1 gap-3 md:grid-cols-12">
-                    <div className="rounded-xl border border-white/[0.06] bg-[#10141d] p-3.5 md:col-span-8">
-                      <div className="flex items-center gap-2 font-mono text-[10.5px] uppercase tracking-[0.08em] text-[#e5a93c]">
-                        <Bot className="size-3.5" />
-                        阶段 {st.key}/6 · {st.title}
-                      </div>
-                      <div className="mt-2 min-h-[44px] text-[13px] leading-relaxed text-[#cbd5e1]">
-                        {st.key === 1 && (
-                          <TextType
-                            text={
-                              report?.facts?.[0] ||
-                              `提取 ${activeSymbol} (${meta.label}) 量价结构、波动率分位与 L0 流动性深度校验。`
-                            }
-                            typingSpeed={18}
-                            loop={false}
-                            showCursor={false}
-                          />
-                        )}
-                        {st.key === 2 && (
-                          <p>
-                            {report?.evidence?.[0] ||
-                              `检索 ${meta.shortLabel} 板块资金流、宏观事件日历及本地 RAG 历史复盘经验库（${analysts.join(" / ")}）。`}
-                          </p>
-                        )}
-                        {st.key === 3 && (
-                          <p className="text-[#86efac]">
-                            {bullOp?.[1]?.reasoning ||
-                              `多头立论：检验 ${activeSymbol} 动量延续性、突破回踩承接力与顺风盈亏比（目标 >= 2.2:1）。`}
-                          </p>
-                        )}
-                        {st.key === 4 && (
-                          <p className="text-[#fda4af]">
-                            {bearOp?.[1]?.reasoning ||
-                              `空头质疑：核查是否存在插针扫损/流动性诱多、相关性集中及极端滑点风险。`}
-                          </p>
-                        )}
-                        {st.key === 5 && (
-                          <p>
-                            {report?.model_interpretation ||
-                              `经历 ${debateRounds} 轮 Bull vs Bear 对抗质询后，统一裁定信号有效期与失效条件。`}
-                          </p>
-                        )}
-                        {st.key === 6 && (
-                          <p>
-                            {report?.trading_implication ||
-                              focusedRun?.final_decision ||
-                              `输出四层隔离研报（客观事实 / 模型解读 / 交易含义 / 风险警示）并生成可校验 Rule DSL 策略草稿。`}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="flex flex-col justify-between rounded-xl border border-white/[0.06] bg-[#10141d] p-3.5 md:col-span-4">
-                      <div className="flex items-center justify-between">
-                        <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#949ba6]">
-                          裁决状态
-                        </span>
-                        <span className="font-mono text-[11px] font-bold text-[#e5a93c]">
-                          {report?.rating || focusedRun?.rating || "STANDBY"}
-                        </span>
-                      </div>
-                      <div className="my-2 flex items-center gap-3">
-                        <CometDial
-                          value={confPct || 68}
-                          min={0}
-                          max={100}
-                          size={72}
-                          thickness={6}
-                          accent="#14c878"
-                          ink="#eef0f3"
-                          unit="%"
-                          label="置信"
-                          disabled
-                        />
-                        <div className="text-[11px] leading-snug text-[#949ba6]">
-                          <div>置信度评估</div>
-                          <div className="mt-0.5 text-[#eef0f3]">
-                            {focusedRun ? `研究 #${focusedRun.id}` : "等待真实触发"}
-                          </div>
-                        </div>
-                      </div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {focusedRun && (
-                          <button
-                            type="button"
-                            onClick={() => onExpandRun(focusedRun.id)}
-                            className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg bg-[#e5a93c]/15 px-2.5 py-1.5 font-mono text-[10.5px] font-semibold text-[#f3c368] hover:bg-[#e5a93c]/25"
-                          >
-                            <CheckCircle2 className="size-3" /> 展开研报
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => navigate(`/factory?symbol=${encodeURIComponent(activeSymbol)}`)}
-                          className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg border border-white/[0.1] bg-white/[0.04] px-2.5 py-1.5 font-mono text-[10.5px] font-semibold text-[#cbd5e1] hover:border-[#e5a93c]/40"
-                        >
-                          <FlaskConical className="size-3" /> 去回测策略
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                </Step>
-              ))}
-            </Stepper>
-          </div>
-        </div>
-
-        {/* Right Side: Live Agent Tool Calls & Bull vs Bear Duel Cards */}
-        <div className="flex flex-col justify-between gap-3 xl:col-span-4">
-          <div className="space-y-2 rounded-xl border border-white/[0.07] bg-[#090b10] p-3.5">
-            <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.1em] text-[#949ba6]">
-              <span className="flex items-center gap-1.5">
-                <Activity className="size-3.5 text-[#e5a93c]" /> 工具链调用证据 (Tool Evidence)
-              </span>
-              <span>{focusedRun ? `#${focusedRun.id}` : "READY"}</span>
-            </div>
-            <div className="flex flex-wrap gap-1.5 pt-1">
+      {/* Main 12-Col Layout: 7-Col @xyflow/react DAG + 5-Col Synchronized Agent Inspector */}
+      <div className="mt-3.5 grid grid-cols-1 gap-4 xl:grid-cols-12">
+        <div className="space-y-2.5 xl:col-span-7">
+          <AgentExecutionGraph
+            selectedNodeId={selectedNodeId}
+            onSelectNode={setSelectedNodeId}
+            nodeSummaries={nodeSummaries}
+          />
+          <div className="flex flex-wrap items-center justify-between gap-2 px-1 font-mono text-[10.5px] text-[#949ba6]">
+            <span className="flex items-center gap-1.5">
+              <Cpu className="size-3.5 text-[#e5a93c]" />
+              实时工具遥测：
+            </span>
+            <div className="flex flex-wrap gap-1.5">
               <CallChip
                 icon="search"
                 name="market_snapshot"
                 argument={`${meta.shortLabel}:${activeSymbol}`}
-                status={toolStatus(2)}
+                status={toolStatus(1)}
                 expectedMs={900}
-                size={28}
+                size={24}
                 surfaceColor="#141821"
                 color="#cbd5e1"
               />
               <CallChip
                 icon="terminal"
                 name="manipulation_guard"
-                argument="L1-spoof-check"
-                status={toolStatus(4)}
+                argument="L1-L5-audit"
+                status={toolStatus(2)}
                 expectedMs={1200}
-                size={28}
+                size={24}
                 surfaceColor="#141821"
                 color="#cbd5e1"
               />
               <CallChip
                 icon="file"
                 name="rag_memory"
-                argument={`debate:${debateRounds}r`}
-                status={toolStatus(5)}
+                argument={`rounds:${debateRounds}`}
+                status={toolStatus(3)}
                 expectedMs={1400}
-                size={28}
+                size={24}
                 surfaceColor="#141821"
                 color="#cbd5e1"
               />
             </div>
           </div>
+        </div>
 
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-1">
-            <div className="rounded-xl border border-[#14c878]/25 bg-[#09120e] p-3">
-              <div className="flex items-center justify-between text-[11px] font-semibold text-[#14c878]">
-                <span className="flex items-center gap-1.5">
-                  <TrendingUp className="size-3.5" /> 多头视角 (Bull Thesis)
-                </span>
-                <span className="font-mono text-[10px]">
-                  {bullOp ? `${Math.round((bullOp[1].confidence ?? 0.6) * 100)}%` : "WAIT"}
-                </span>
+        {/* Synchronized Right 5-Col Agent Inspector */}
+        <div className="flex flex-col justify-between gap-3 rounded-xl border border-white/[0.08] bg-[#0a0d13] p-4 xl:col-span-5">
+          <div className="space-y-3">
+            <div className="flex items-start justify-between gap-2 border-b border-white/[0.06] pb-3">
+              <div>
+                <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-[#e5a93c]">
+                  <Bot className="size-3.5" />
+                  NODE INSPECTOR · 节点详情检验
+                </div>
+                <div className="mt-1 font-display text-[17px] font-bold text-white">
+                  {selectedMeta.title}
+                </div>
+                <div className="font-mono text-[10.5px] text-[#949ba6]">
+                  {selectedMeta.role}
+                </div>
               </div>
-              <p className="mt-1.5 line-clamp-2 text-[11.5px] leading-relaxed text-[#b8c4be]">
-                {bullOp?.[1]?.reasoning || `验证 ${activeSymbol} 放量突破与多周期共振支撑，触发高盈亏比顺势机会。`}
+              <span className="rounded-md border border-white/[0.1] bg-[#141821] px-2.5 py-1 font-mono text-[10.5px] font-semibold text-[#e5a93c]">
+                {nodeSummaries[selectedNodeId].status === "done"
+                  ? "已产出结论"
+                  : nodeSummaries[selectedNodeId].status === "running"
+                  ? "推理运行中"
+                  : nodeSummaries[selectedNodeId].status === "muted"
+                  ? "席位未启用"
+                  : "待命就绪"}
+              </span>
+            </div>
+
+            <div className="rounded-xl border border-white/[0.07] bg-[#10141d] p-3.5">
+              <div className="mb-1.5 flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-[#949ba6]">
+                <Activity className="size-3.5 text-[#e5a93c]" />
+                当前节点推演依据 &amp; 结论摘要
+              </div>
+              <div className="min-h-[68px] text-[13px] leading-relaxed text-[#e2e8f0]">
+                <TextType
+                  key={`${selectedNodeId}-${focusedRun?.id ?? "idle"}`}
+                  text={selectedDetailText}
+                  typingSpeed={14}
+                  loop={false}
+                  showCursor={false}
+                />
+              </div>
+              <p className="mt-2.5 border-t border-white/[0.05] pt-2 text-[11px] leading-snug text-[#949ba6]">
+                {selectedMeta.desc}
               </p>
             </div>
 
-            <div className="rounded-xl border border-[#ef455a]/25 bg-[#130a0d] p-3">
-              <div className="flex items-center justify-between text-[11px] font-semibold text-[#ef455a]">
-                <span className="flex items-center gap-1.5">
-                  <TrendingDown className="size-3.5" /> 空头/风控反驳 (Bear & Risk)
-                </span>
-                <span className="font-mono text-[10px]">
-                  {bearOp ? `${Math.round((bearOp[1].confidence ?? 0.5) * 100)}%` : "GUARD"}
-                </span>
-              </div>
-              <p className="mt-1.5 line-clamp-2 text-[11.5px] leading-relaxed text-[#cbb6ba]">
-                {bearOp?.[1]?.reasoning ||
-                  report?.risk_warning ||
-                  `监测 ${meta.settlement} 约束下的流动性萎缩、关联资产同步回撤与 L4 保护止损距离。`}
-              </p>
+            {/* Compact Dual Stance Strip */}
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setSelectedNodeId("bull")}
+                className={cn(
+                  "rounded-lg border p-2.5 text-left transition",
+                  selectedNodeId === "bull"
+                    ? "border-[#14c878]/60 bg-[#0d1914]"
+                    : "border-[#14c878]/20 bg-[#09120e] hover:border-[#14c878]/45"
+                )}
+              >
+                <div className="flex items-center justify-between font-mono text-[10.5px] font-semibold text-[#14c878]">
+                  <span className="flex items-center gap-1">
+                    <TrendingUp className="size-3" /> BULL 多头
+                  </span>
+                  <span>
+                    {bullOp ? `${Math.round((bullOp[1].confidence ?? 0.65) * 100)}%` : "WAIT"}
+                  </span>
+                </div>
+                <div className="mt-1 truncate text-[11px] text-[#b8c4be]">
+                  {bullOp?.[1]?.reasoning || "顺势突破与赔率评估"}
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setSelectedNodeId("bear")}
+                className={cn(
+                  "rounded-lg border p-2.5 text-left transition",
+                  selectedNodeId === "bear"
+                    ? "border-[#ef455a]/60 bg-[#1c0c12]"
+                    : "border-[#ef455a]/20 bg-[#130a0d] hover:border-[#ef455a]/45"
+                )}
+              >
+                <div className="flex items-center justify-between font-mono text-[10.5px] font-semibold text-[#ef455a]">
+                  <span className="flex items-center gap-1">
+                    <TrendingDown className="size-3" /> BEAR 空头
+                  </span>
+                  <span>
+                    {bearOp ? `${Math.round((bearOp[1].confidence ?? 0.55) * 100)}%` : "GUARD"}
+                  </span>
+                </div>
+                <div className="mt-1 truncate text-[11px] text-[#cbb6ba]">
+                  {bearOp?.[1]?.reasoning || "回撤边界与骗炮质疑"}
+                </div>
+              </button>
             </div>
           </div>
 
-          <div className="flex items-center justify-between rounded-xl border border-white/[0.06] bg-[#10141d] px-3.5 py-2.5 text-[11px] text-[#949ba6]">
-            <span className="flex items-center gap-1.5">
-              <Scale className="size-3.5 text-[#e5a93c]" />
-              AI 产出需人工确认才能进入量化工厂
-            </span>
-            <ShieldAlert className="size-3.5 text-[#6b7280]" />
+          {/* Verdict & Action Footer */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#e5a93c]/20 bg-[#121620] p-3">
+            <div className="flex items-center gap-3">
+              <CometDial
+                value={confPct || 68}
+                min={0}
+                max={100}
+                size={60}
+                thickness={5}
+                accent="#14c878"
+                ink="#eef0f3"
+                unit="%"
+                label="置信"
+                disabled
+              />
+              <div>
+                <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-[#949ba6]">
+                  <Scale className="size-3 text-[#e5a93c]" /> 最终仲裁
+                </div>
+                <div className="mt-0.5 font-display text-[17px] font-bold text-[#e5a93c]">
+                  {report?.rating || focusedRun?.rating || "STANDBY"}
+                </div>
+                <div className="font-mono text-[10px] text-[#949ba6]">
+                  {focusedRun ? `Run #${focusedRun.id} · ${focusedRun.symbol}` : `待推演 · ${activeSymbol}`}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              {focusedRun && (
+                <VoltButton size="sm" variant="primary" onClick={() => onExpandRun(focusedRun.id)}>
+                  展开四层研报 <ChevronRight className="size-3.5" />
+                </VoltButton>
+              )}
+              <VoltButton
+                size="sm"
+                variant="secondary"
+                onClick={() => navigate(`/factory?tab=compose&keyword=${encodeURIComponent(activeSymbol)}`)}
+              >
+                <Code2 className="size-3.5" /> 转为 DSL 回测
+              </VoltButton>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between text-[10.5px] text-[#6b7280]">
+            <span>AI 输出严格隔离事实与观点，需人工核验后入仓</span>
+            <ShieldAlert className="size-3.5" />
           </div>
         </div>
       </div>

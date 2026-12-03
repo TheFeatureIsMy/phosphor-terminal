@@ -81,7 +81,9 @@ export interface PromptBarProps {
   effortFastLabel?: string;
   effortSmartLabel?: string;
   radius?: number;
+  minRows?: number;
   maxRows?: number;
+  externalDraft?: { text: string; seq: number } | null;
   morphDuration?: number;
   squash?: number;
   tilt?: number;
@@ -243,7 +245,9 @@ const PromptBar: React.FC<PromptBarProps> = ({
   effortFastLabel = '快速响应',
   effortSmartLabel = '深度推演',
   radius = 16,
-  maxRows = 5,
+  minRows = 1,
+  maxRows = 6,
+  externalDraft = null,
   morphDuration = 240,
   squash = 0.12,
   tilt = 8,
@@ -345,10 +349,19 @@ const PromptBar: React.FC<PromptBarProps> = ({
     const el = inputRef.current;
     if (!el) return;
     el.style.height = '0px';
-    const max = LINE * maxRows;
-    el.style.height = `${Math.min(el.scrollHeight, max)}px`;
+    const min = LINE * Math.max(1, minRows);
+    const max = LINE * Math.max(minRows, maxRows);
+    el.style.height = `${Math.min(Math.max(el.scrollHeight, min), max)}px`;
     el.style.overflowY = el.scrollHeight > max ? 'auto' : 'hidden';
-  }, [draft, maxRows]);
+  }, [draft, minRows, maxRows]);
+
+  useEffect(() => {
+    if (!externalDraft || !externalDraft.text) return;
+    setDraft(externalDraft.text);
+    requestAnimationFrame(() => {
+      inputRef.current?.focus({ preventScroll: true });
+    });
+  }, [externalDraft?.seq]);
 
   useEffect(
     () => () => {
@@ -760,7 +773,7 @@ const PromptBar: React.FC<PromptBarProps> = ({
         <textarea
           ref={inputRef}
           className="block w-full resize-none border-0 bg-transparent p-0 text-[14px] leading-[22px] text-inherit outline-none [font:inherit] [overflow-wrap:anywhere] placeholder:[color:color-mix(in_srgb,var(--pb-ink)_45%,transparent)] [@media(pointer:coarse)]:text-[16px]"
-          rows={1}
+          rows={minRows}
           value={draft}
           placeholder={listening ? 'Listening…' : placeholder}
           aria-label="Prompt"

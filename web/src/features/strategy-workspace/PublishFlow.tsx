@@ -2,6 +2,7 @@ import { useState } from "react";
 import { CheckCircle2, Circle, Loader2, Lock, Rocket } from "lucide-react";
 import { VoltButton } from "@/components/shell/VoltButton";
 import { useStartPaper } from "@/lib/hooks";
+import { defaultExchangeForMarket, useMarketScope } from "@/lib/market";
 import { cn } from "@/lib/utils";
 
 export interface PublishVersion {
@@ -31,6 +32,7 @@ export function PublishFlow({
   version: PublishVersion | null;
   onGoto: (tab: "validation" | "backtest") => void;
 }) {
+  const { market, meta } = useMarketScope();
   const startPaper = useStartPaper();
   const [msg, setMsg] = useState("");
   const status = version?.status ?? "draft";
@@ -42,11 +44,11 @@ export function PublishFlow({
     startPaper.mutate(
       {
         strategy_version_id: version.id,
-        symbols: ["BTC/USDT"],
+        symbols: [meta.defaultSymbol],
         stake_amount: 100,
         initial_wallet: 10000,
         max_open_trades: 3,
-        exchange: "binance",
+        exchange: defaultExchangeForMarket(market),
       },
       {
         onSuccess: () => setMsg("已提交 dry-run 启动命令,执行引擎处理中"),

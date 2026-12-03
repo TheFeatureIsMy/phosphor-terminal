@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Table2 } from "lucide-react";
 import RubberSegment from "@/components/RubberSegment";
 import WarmTooltip from "@/components/WarmTooltip";
@@ -7,10 +7,9 @@ import { EmptyState } from "@/components/shell/EmptyState";
 import { VoltCard } from "@/components/shell/VoltCard";
 import { FadeIn } from "@/components/effects/FadeIn";
 import { useShadowWindows, useStructureMatrix } from "@/lib/hooks";
+import { useMarketScope } from "@/lib/market";
 import type { MatrixCell } from "@/lib/types";
 import { cn } from "@/lib/utils";
-
-const SYMBOLS = ["BTC/USDT", "ETH/USDT", "SOL/USDT"];
 
 function cellTone(status: string): { bg: string; text: string } {
   const k = status.toLowerCase();
@@ -38,9 +37,15 @@ function Cell({ cell }: { cell?: MatrixCell }) {
 }
 
 export default function StructureMatrixPage() {
-  const [symbol, setSymbol] = useState("BTC/USDT");
+  const { market, meta } = useMarketScope();
+  const symbols = meta.watchSymbols;
+  const [symbol, setSymbol] = useState(meta.defaultSymbol);
   const { data } = useStructureMatrix(symbol);
   const { data: shadowWindows } = useShadowWindows(symbol);
+
+  useEffect(() => {
+    setSymbol(meta.defaultSymbol);
+  }, [market, meta.defaultSymbol]);
   const rows = data?.rows ?? [];
   const zoneTypes = [...new Set(rows.flatMap((r) => Object.keys(r.cells)))];
 
@@ -53,7 +58,7 @@ export default function StructureMatrixPage() {
           subtitle={`${data?.symbol ?? symbol} · 多周期结构强度矩阵 · 基准 ${data?.base_timeframe ?? "5m"}`}
           trailing={
             <RubberSegment
-              items={SYMBOLS}
+              items={symbols}
               value={symbol}
               onChange={setSymbol}
               size="sm"

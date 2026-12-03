@@ -104,6 +104,41 @@ export function MarketScopeProvider({ children }: { children: ReactNode }) {
   );
 }
 
+export function inferMarketFromSymbol(symbol: string): MarketScopeId {
+  const s = symbol.trim().toUpperCase();
+  if (!s) return "crypto";
+  if (s.endsWith(".SH") || s.endsWith(".SZ") || /^\d{6}$/.test(s)) return "a_share";
+  if (s.endsWith(".HK") || /^\d{5}(\.HK)?$/.test(s)) return "hk_stock";
+  if (s.includes("/") || s.endsWith("USDT") || s.endsWith("BUSD") || s.endsWith("USDC")) return "crypto";
+  return "us_stock";
+}
+
+export function symbolMatchesMarket(symbol: string, market: MarketScopeId): boolean {
+  if (market === "all") return true;
+  return inferMarketFromSymbol(symbol) === market;
+}
+
+export function defaultExchangeForMarket(market: MarketScopeId, symbol?: string): string {
+  const resolved = market === "all" && symbol ? inferMarketFromSymbol(symbol) : market;
+  switch (resolved) {
+    case "a_share":
+      return "eastmoney";
+    case "us_stock":
+      return "alpaca";
+    case "hk_stock":
+      return "hkex";
+    default:
+      return "binance";
+  }
+}
+
+export function currencyPrefixForSymbol(symbol: string): string {
+  const m = inferMarketFromSymbol(symbol);
+  if (m === "a_share") return "¥";
+  if (m === "hk_stock") return "HK$";
+  return "$";
+}
+
 export function useMarketScope() {
   return useContext(MarketScopeContext);
 }

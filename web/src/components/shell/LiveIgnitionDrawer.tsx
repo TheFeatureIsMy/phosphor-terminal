@@ -14,6 +14,7 @@ import {
   useStartLiveSmall,
   useStartPaper,
 } from "@/lib/hooks";
+import { defaultExchangeForMarket, useMarketScope } from "@/lib/market";
 import { useToast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
@@ -35,6 +36,7 @@ export function LiveIgnitionDrawer({
   onClose: () => void;
 }) {
   const { notify } = useToast();
+  const { market, meta } = useMarketScope();
   const { data: readiness } = useLiveReadiness();
   const { data: exec } = useExecutionCenter();
   const startPaper = useStartPaper();
@@ -49,7 +51,7 @@ export function LiveIgnitionDrawer({
 
   const strategyId = readiness?.selected_strategy_id || "";
   const poolId = readiness?.selected_capital_pool_id || "default";
-  const exchange = readiness?.selected_exchange || "binance";
+  const exchange = readiness?.selected_exchange || defaultExchangeForMarket(market);
 
   return (
     <ObsidianDrawer
@@ -104,7 +106,7 @@ export function LiveIgnitionDrawer({
                   startPaper.mutate(
                     {
                       strategy_version_id: strategyId,
-                      symbols: ["BTC/USDT"],
+                      symbols: [meta.defaultSymbol],
                       stake_amount: 100,
                       initial_wallet: 1000,
                       max_open_trades: 3,

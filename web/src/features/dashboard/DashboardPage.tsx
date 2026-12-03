@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import BorderGlow from "@/components/BorderGlow";
@@ -9,6 +9,7 @@ import { PageHeader } from "@/components/shell/PageHeader";
 import { VoltCard } from "@/components/shell/VoltCard";
 import { api } from "@/lib/api";
 import { useLiveReadiness, useOrdersPositions } from "@/lib/hooks";
+import { currencyPrefixForSymbol, useMarketScope } from "@/lib/market";
 import { useZenMode } from "@/lib/zen";
 
 interface DemoProcess {
@@ -65,15 +66,28 @@ function Stat({ label, value }: { label: string; value: string }) {
 }
 
 export default function DashboardPage() {
+  const { market, meta } = useMarketScope();
+  const [symbol, setSymbol] = useState(meta.defaultSymbol);
   const [timeframe, setTimeframe] = useState("15m");
+
+  useEffect(() => {
+    setSymbol(meta.defaultSymbol);
+  }, [market, meta.defaultSymbol]);
+
   const candles = useQuery({
-    queryKey: ["desk", "candles", timeframe],
-    queryFn: () => api.get<{ candles: DeskCandle[] }>(`/api/v2/trace/candles?timeframe=${timeframe}`),
+    queryKey: ["desk", "candles", symbol, timeframe],
+    queryFn: () =>
+      api.get<{ candles: DeskCandle[] }>(
+        `/api/v2/trace/candles?symbol=${encodeURIComponent(symbol)}&timeframe=${encodeURIComponent(timeframe)}`
+      ),
     refetchInterval: 30_000,
   });
   const tick = useQuery({
-    queryKey: ["desk", "tick", timeframe],
-    queryFn: () => api.get<{ price: number; now: number }>(`/api/v2/trace/tick?timeframe=${timeframe}`),
+    queryKey: ["desk", "tick", symbol, timeframe],
+    queryFn: () =>
+      api.get<{ price: number; now: number }>(
+        `/api/v2/trace/tick?symbol=${encodeURIComponent(symbol)}&timeframe=${encodeURIComponent(timeframe)}`
+      ),
     refetchInterval: 2_000,
   });
   const process = useQuery({
@@ -126,11 +140,16 @@ export default function DashboardPage() {
           <div className="flex items-end justify-between gap-4 border-b border-white/[0.08] px-5 py-4">
             <div>
               <div className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-3">
-                BTC/USDT · {timeframe} · 币安公开行情
+                {symbol} · {timeframe} · {meta.label}公开行情
               </div>
               <div className="mt-1 flex items-baseline gap-3">
                 <span className="tnum font-display text-[32px] font-black leading-none text-text">
-                  {price == null ? "—" : <CountUp to={price} from={price} decimals={2} />}
+                  {price == null ? "—" : (
+                    <>
+                      {currencyPrefixForSymbol(symbol)}
+                      <CountUp to={price} from={price} decimals={2} />
+                    </>
+                  )}
                 </span>
                 <span className={`tnum font-mono text-[13px] font-semibold ${change == null ? "text-text-3" : change >= 0 ? "text-bull" : "text-bear"}`}>
                   {change == null ? "等待报价" : `${change >= 0 ? "+" : ""}${change.toFixed(2)}`}

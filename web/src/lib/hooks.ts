@@ -1262,11 +1262,12 @@ export function useScannerPresets() {
   });
 }
 
-export function useScannerHits(presetId?: string, limit = 30) {
+export function useScannerHits(presetId?: string, limit = 30, marketId?: string) {
   const qs = new URLSearchParams({ limit: String(limit) });
   if (presetId) qs.set("preset_id", presetId);
+  if (marketId && marketId !== "all") qs.set("market_id", marketId);
   return useQuery({
-    queryKey: ["scanner", "hits", presetId ?? "all", limit],
+    queryKey: ["scanner", "hits", presetId ?? "all", marketId ?? "all", limit],
     queryFn: () => api.get<{ items: import("./types").ScannerHitItem[] }>(`/api/v2/scanner/hits?${qs.toString()}`),
     refetchInterval: 20_000,
   });

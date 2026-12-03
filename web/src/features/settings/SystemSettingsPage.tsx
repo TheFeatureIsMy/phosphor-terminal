@@ -24,6 +24,7 @@ import {
   useUpdateSystemSetting,
 } from "@/lib/hooks";
 import { useTheme } from "@/theme/ThemeProvider";
+import { useMarketScope } from "@/lib/market";
 import { api, getAuthToken } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
@@ -1089,6 +1090,7 @@ function severityTone(s: string): string {
 }
 
 function AlertRulesSection() {
+  const { market, meta } = useMarketScope();
   const { data } = useAlertRules();
   const createRule = useCreateAlertRule();
   const deleteRule = useDeleteAlertRule();
@@ -1099,9 +1101,13 @@ function AlertRulesSection() {
   // New rule form
   const [name, setName] = useState("");
   const [condType, setCondType] = useState("price_above");
-  const [symbol, setSymbol] = useState("BTC/USDT");
+  const [symbol, setSymbol] = useState(meta.defaultSymbol);
   const [threshold, setThreshold] = useState("");
   const [severity, setSeverity] = useState("medium");
+
+  useEffect(() => {
+    setSymbol(meta.defaultSymbol);
+  }, [market, meta.defaultSymbol]);
 
   const rules = (data?.rules ?? []) as Record<string, unknown>[];
 

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { History, PlayCircle, Plus, Radar, RefreshCcw, TrendingDown, TrendingUp } from "lucide-react";
@@ -24,6 +24,7 @@ import {
   useStrategyRuns,
   useSyncDryRun,
 } from "@/lib/hooks";
+import { useMarketScope } from "@/lib/market";
 import { useToast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
@@ -101,16 +102,21 @@ const RUN_LABEL: Record<string, string> = {
 
 /** 新建运行弹窗(有策略→表单;无策略→引导) */
 function NewRunDialog({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
+  const { market, meta } = useMarketScope();
   const { data: strategies } = useQuery({
     queryKey: ["strategies", "list"],
     queryFn: () => api.get<StrategyBrief[]>("/api/v2/strategies"),
     select: (d) => (Array.isArray(d) ? d : []),
   });
   const [strategyId, setStrategyId] = useState("");
-  const [symbol, setSymbol] = useState("BTC/USDT");
+  const [symbol, setSymbol] = useState(meta.defaultSymbol);
   const [capital, setCapital] = useState("10000");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setSymbol(meta.defaultSymbol);
+  }, [market, meta.defaultSymbol]);
 
   const hasStrategies = (strategies ?? []).length > 0;
 
@@ -179,12 +185,32 @@ function NewRunDialog({ onClose, onCreated }: { onClose: () => void; onCreated: 
             />
           </div>
           <div>
-            <div className="mb-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-text-3">标的</div>
+            <div className="mb-1.5 flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.08em] text-text-3">
+              <span>标的 ({meta.shortLabel})</span>
+              <span>{meta.settlement}</span>
+            </div>
             <input
               value={symbol}
               onChange={(e) => setSymbol(e.target.value)}
               className="w-full rounded-lg border border-white/10 bg-[#141821] px-3 py-2.5 font-mono text-[13px] font-semibold text-text outline-none focus:border-[#e5a93c]/60"
             />
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {meta.watchSymbols.map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  onClick={() => setSymbol(s)}
+                  className={cn(
+                    "rounded-md border px-2 py-0.5 font-mono text-[10.5px] transition",
+                    symbol === s
+                      ? "border-[#e5a93c]/60 bg-[#e5a93c]/15 text-[#e5a93c]"
+                      : "border-white/[0.08] bg-[#141821] text-[#949ba6] hover:text-white"
+                  )}
+                >
+                  {s}
+                </button>
+              ))}
+            </div>
           </div>
           <div>
             <div className="mb-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-text-3">初始资金 (USDT)</div>

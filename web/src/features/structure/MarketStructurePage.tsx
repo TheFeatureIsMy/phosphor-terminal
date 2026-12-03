@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Waves, Layers } from "lucide-react";
 import CometDial from "@/components/CometDial";
@@ -11,9 +11,9 @@ import { MetricTileGrid } from "@/components/shell/MetricTile";
 import { FadeIn } from "@/components/effects/FadeIn";
 import { api } from "@/lib/api";
 import { useManipulationCases, useMarketStructure } from "@/lib/hooks";
+import { useMarketScope } from "@/lib/market";
 import { cn } from "@/lib/utils";
 
-const SYMBOLS = ["BTC/USDT", "ETH/USDT", "SOL/USDT"];
 const TIMEFRAMES = ["5m", "15m", "1h", "4h"];
 
 const REGIME_LABELS: Record<string, string> = {
@@ -47,10 +47,16 @@ const STAGE_MARKERS: Record<string, { label: string; color: string; position: De
 };
 
 export default function MarketStructurePage() {
-  const [symbol, setSymbol] = useState("BTC/USDT");
+  const { market, meta } = useMarketScope();
+  const symbols = meta.watchSymbols;
+  const [symbol, setSymbol] = useState(meta.defaultSymbol);
   const [tf, setTf] = useState("5m");
   const { data } = useMarketStructure(symbol, tf);
   const { data: manipCases } = useManipulationCases(false);
+
+  useEffect(() => {
+    setSymbol(meta.defaultSymbol);
+  }, [market, meta.defaultSymbol]);
   const score = Math.round(data?.structure_score ?? 0);
 
   const candlesQ = useQuery({
@@ -120,7 +126,7 @@ export default function MarketStructurePage() {
           trailing={
             <div className="flex flex-wrap items-center gap-2.5">
               <RubberSegment
-                items={SYMBOLS}
+                items={symbols}
                 value={symbol}
                 onChange={setSymbol}
                 size="sm"

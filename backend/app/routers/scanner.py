@@ -235,6 +235,7 @@ def run_market_scan(
 @router.get("/hits")
 def list_scanner_hits(
     preset_id: Optional[str] = Query(default=None),
+    market_id: Optional[str] = Query(default=None),
     limit: int = Query(default=50, ge=1, le=200),
     db: Session = Depends(get_db),
     tenant_raw: str | None = Depends(get_current_tenant_id),
@@ -245,6 +246,8 @@ def list_scanner_hits(
         q = q.filter((MarketScannerHit.tenant_id == tid) | (MarketScannerHit.tenant_id.is_(None)))
     if preset_id:
         q = q.filter(MarketScannerHit.preset_id == preset_id)
+    if market_id and market_id != "all":
+        q = q.filter(MarketScannerHit.market_id == market_id)
     rows = q.order_by(MarketScannerHit.detected_at.desc()).limit(limit).all()
     return {"items": [MarketScannerService.serialize_hit(r) for r in rows]}
 

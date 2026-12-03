@@ -55,7 +55,7 @@ import {
 } from "@/lib/hooks";
 import type { MarketScanResponse } from "@/lib/types";
 import { useToast } from "@/lib/toast";
-import { useMarketScope } from "@/lib/market";
+import { currencyPrefixForSymbol, symbolMatchesMarket, useMarketScope } from "@/lib/market";
 import { cn } from "@/lib/utils";
 import { useZenMode } from "@/lib/zen";
 import { useUrlTab, WorkbenchTabBar } from "./WorkbenchTabs";
@@ -115,6 +115,7 @@ export default function CombatTerminalPage() {
 
   useEffect(() => {
     setSymbol(meta.defaultSymbol);
+    setLastScan(null);
   }, [market, meta.defaultSymbol]);
   const [timeframe, setTimeframe] = useState("15m");
   const [showStructure, setShowStructure] = useState(true);
@@ -141,22 +142,31 @@ export default function CombatTerminalPage() {
   const marketScanMut = useRunMarketScan();
   const promoteHitMut = usePromoteScannerHit();
   const { data: scannerPresetsResp } = useScannerPresets();
-  const { data: scannerHitsResp } = useScannerHits(scanPreset, 20);
+  const { data: scannerHitsResp } = useScannerHits(scanPreset, 20, market);
   const observeMut = useObservePaper();
   const transitionMut = useSignalTransition();
   const closePaperMut = useClosePaperSignal();
 
   const activeMarketHits = useMemo(() => {
     const raw =
-      lastScan && lastScan.preset_id === scanPreset
+      lastScan && lastScan.preset_id === scanPreset && lastScan.market_id === market
         ? lastScan.hits.length > 0
           ? lastScan.hits
           : lastScan.candidates
         : scannerHitsResp?.items ?? [];
     if (market === "all") return raw;
-    const scoped = raw.filter((h) => h.market_id === market);
-    return scoped.length > 0 ? scoped : raw;
+    return raw.filter((h) => h.market_id === market || symbolMatchesMarket(h.symbol, market));
   }, [lastScan, scanPreset, scannerHitsResp, market]);
+
+  const scopedScores = useMemo(
+    () => (scores ?? []).filter((s) => market === "all" || symbolMatchesMarket(s.symbol, market)),
+    [scores, market]
+  );
+
+  const scopedManipCases = useMemo(
+    () => (manipCases ?? []).filter((c) => market === "all" || symbolMatchesMarket(c.symbol, market)),
+    [manipCases, market]
+  );
 
   const triggerFullMarketScan = (allowOffline = false) => {
     marketScanMut.mutate(
@@ -194,6 +204,7 @@ export default function CombatTerminalPage() {
       api.get<{ candles: DeskCandle[] }>(
         `/api/v2/trace/candles?symbol=${encodeURIComponent(symbol)}&timeframe=${encodeURIComponent(timeframe)}`
       ),
+    retry: false,
     refetchInterval: 30_000,
   });
 
@@ -254,10 +265,16 @@ export default function CombatTerminalPage() {
   }, [showManipMarkers, candles, manipCases, symbol]);
 
   const actionableSignals = useMemo(
-    () => (signals ?? []).filter((s) => s.status === "pending" || s.status === "active").slice(0, 10),
-    [signals]
+    () =>
+      (signals ?? [])
+        .filter((s) => (s.status === "pending" || s.status === "active") && (market === "all" || symbolMatchesMarket(s.symbol, market)))
+        .slice(0, 10),
+    [signals, market]
   );
-  const openPapers = paperResp?.positions ?? [];
+  const openPapers = useMemo(
+    () => (paperResp?.positions ?? []).filter((p) => market === "all" || symbolMatchesMarket(p.symbol, market)),
+    [paperResp, market]
+  );
   const blocking = (readiness.data?.checks ?? []).filter((c) => c.status === "failed" || c.status === "warning");
   const isReady = readiness.data?.state === "READY";
 
@@ -265,7 +282,7 @@ export default function CombatTerminalPage() {
   const totalPnl = kpis?.total_pnl ?? 0;
   const sharpe = kpis?.sharpe_ratio ?? 0;
   const maxDd = kpis?.max_drawdown ?? 0;
-  const activeSymbolScore = (scores ?? []).find((s) => s.symbol === symbol) ?? scores?.[0];
+  const activeSymbolScore = scopedScores.find((s) => s.symbol === symbol);
   const manipValue = activeSymbolScore ? normalizeScore(activeSymbolScore.manipulation_score) : 0;
   const manipLabel = activeSymbolScore ? activeSymbolScore.risk_level.toUpperCase() : "STANDBY";
   const activeZonesCount = (structure?.zones ?? []).filter((z) => z.status === "active").length;
@@ -474,9 +491,7 @@ export default function CombatTerminalPage() {
                           <CountUp to={manipValue} from={0} suffix="/100" />
                         </div>
                         <div className="mt-1 font-mono text-[10.5px] text-[#949ba6]">
-                          {(casesCountText => `${casesCountText} · 5 维识庄`)(
-                            `${manipCases?.length ?? 0} 持久化案例`
-                          )}
+                          {scopedManipCases.length} 持久化案例 · 5 维识庄
                         </div>
                       </div>
                       <SplitFlapText
@@ -769,13 +784,17 @@ export default function CombatTerminalPage() {
                             </div>
                             <div className="flex items-center justify-between font-mono text-[10.5px]">
                               <span className="text-[#eef0f3]">
-                                ${h.price < 1 ? h.price.toFixed(5) : h.price.toLocaleString("en-US", { maximumFractionDigits: 2 })}
+                                {currencyPrefixForSymbol(h.symbol)}
+                                {h.price < 1 ? h.price.toFixed(5) : h.price.toLocaleString("en-US", { maximumFractionDigits: 2 })}
                               </span>
                               <span className={bull ? "text-bull" : "text-bear"}>
                                 {bull ? "+" : ""}
                                 {h.change_24h_pct.toFixed(2)}%
                               </span>
-                              <span className="text-text-3">${(h.quote_volume_24h / 1e6).toFixed(0)}M</span>
+                              <span className="text-text-3">
+                                {currencyPrefixForSymbol(h.symbol)}
+                                {(h.quote_volume_24h / 1e6).toFixed(0)}M
+                              </span>
                             </div>
                             <div className="flex flex-wrap items-center justify-between gap-1 pt-0.5 font-mono text-[9.5px]">
                               <div className="flex flex-wrap gap-1">
@@ -823,17 +842,17 @@ export default function CombatTerminalPage() {
                     />
                   )
                 ) : leftFeed === "radar" ? (
-                  (scores ?? []).length === 0 ? (
+                  scopedScores.length === 0 ? (
                     <div className="flex flex-col items-center gap-2.5 p-6 text-center text-[12px] text-text-3">
                       <ShieldAlert className="size-6 text-[#e5a93c]" />
-                      <span>暂无实时操纵评分</span>
+                      <span>{meta.shortLabel} 暂无实时操纵评分</span>
                       <SpecularButton
                         size="sm"
                         tint="#e5a93c"
                         tintOpacity={0.25}
-                        onClick={() => navigate(`/?tab=radar&create=1&symbol=${encodeURIComponent(symbol)}`)}
+                        onClick={() => navigate(`/radar?create=1&symbol=${encodeURIComponent(symbol)}`)}
                       >
-                        打开雷达建案台
+                        打开全景雷达建案
                       </SpecularButton>
                     </div>
                   ) : (
@@ -843,14 +862,14 @@ export default function CombatTerminalPage() {
                       maxHeight={490}
                       animation="slide"
                       gap={6}
-                      items={(scores ?? []).slice(0, 12).map((s) => ({ id: s.id || s.symbol, title: s.symbol }))}
+                      items={scopedScores.slice(0, 12).map((s) => ({ id: s.id || s.symbol, title: s.symbol }))}
                       style={{
                         "--al-frame": "transparent",
                         "--al-tile": "#121620",
                         "--al-tile-edge": "rgba(255,255,255,0.07)",
                       } as CSSProperties}
                       renderItem={(_, idx) => {
-                        const s = scores![idx];
+                        const s = scopedScores[idx];
                         const val = normalizeScore(s.manipulation_score);
                         const active = symbol === s.symbol;
                         return (
@@ -973,7 +992,8 @@ export default function CombatTerminalPage() {
                   <span className="font-mono text-[14px] font-bold text-text">{symbol}</span>
                   {lastBar && (
                     <span className="tnum font-mono text-[12px] text-[#eef0f3]">
-                      ${lastBar.close.toLocaleString("en-US", { maximumFractionDigits: 4 })}
+                      {currencyPrefixForSymbol(symbol)}
+                      {lastBar.close.toLocaleString("en-US", { maximumFractionDigits: 4 })}
                       {rangePct != null && (
                         <span className={cn("ml-1.5 text-[11px]", rangePct >= 0 ? "text-bull" : "text-bear")}>
                           {rangePct >= 0 ? "+" : ""}

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { BookOpen, FlaskConical, Search, Sparkles } from "lucide-react";
 import GlareHover from "@/components/GlareHover";
 import LatticeLoader from "@/components/LatticeLoader";
@@ -13,16 +13,22 @@ import {
   useRagSearch,
   useRunFactorResearch,
 } from "@/lib/hooks";
+import { useMarketScope } from "@/lib/market";
 import { useToast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
 export function FactorLabPanel() {
   const { notify } = useToast();
+  const { market, meta } = useMarketScope();
   const { data: factors, isLoading } = useFactorList();
   const runFactor = useRunFactorResearch();
   const [selectedFactor, setSelectedFactor] = useState<string>("");
-  const [universe, setUniverse] = useState("BTC/USDT,ETH/USDT,SOL/USDT");
+  const [universe, setUniverse] = useState(() => meta.watchSymbols.slice(0, 4).join(","));
   const [result, setResult] = useState<Record<string, unknown> | null>(null);
+
+  useEffect(() => {
+    setUniverse(meta.watchSymbols.slice(0, 4).join(","));
+  }, [market, meta.watchSymbols]);
 
   const list = factors ?? [];
   const activeFactor = selectedFactor || list[0]?.name || "momentum";
