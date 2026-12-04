@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useTheme } from '@/theme/ThemeProvider';
 import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react';
 import {
   CodeIcon,
@@ -186,7 +187,7 @@ const AnimatedList = ({
   fadeSize = 56,
   displayScrollbar = true,
   frame = true,
-  theme = 'dark',
+  theme,
   accentColor,
   radius = 14,
   gap = 8,
@@ -196,6 +197,8 @@ const AnimatedList = ({
   itemClassName = '',
   style
 }: AnimatedListProps) => {
+  const { theme: appTheme } = useTheme();
+  const effectiveTheme = theme ?? appTheme;
   const rootRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
@@ -546,7 +549,7 @@ const AnimatedList = ({
       data-animated={animation !== 'none' ? '' : undefined}
       style={
         {
-          ...(THEMES[theme] ?? THEMES.dark),
+          ...(THEMES[effectiveTheme] ?? THEMES.dark),
           '--al-radius': `${Math.max(0, radius)}px`,
           '--al-gap': `${Math.max(0, gap)}px`,
           '--al-width': size(width),

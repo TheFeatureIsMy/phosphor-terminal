@@ -293,7 +293,7 @@ a:focus-visible {
   position: absolute;
   inset: 0 12px auto 12px;
   height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.14), transparent);
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--text) 12%, transparent), transparent);
   pointer-events: none;
 }
 

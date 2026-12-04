@@ -328,10 +328,10 @@ export function RadarReplayStage({
                 <EmptyState
                   compact
                   icon={<RadarIcon />}
-                  title={candlesQ.isLoading ? `正在拉取 ${symbol} (${timeframe}) 实时 K 线…` : `暂无 ${symbol} (${timeframe}) 行情 K 线`}
+                  title={candlesQ.isLoading ? `正在拉取 ${symbol} (${timeframe}) 实时 K 线…` : candlesQ.isError ? `${symbol} 实时行情通道暂不可用` : `暂无 ${symbol} (${timeframe}) 行情 K 线`}
                   description={
                     candlesQ.isError
-                      ? "后端行情通道未连接或尚未配置交易所数据源，K 线回放将在接入行情后自动激活。"
+                      ? "当前免费/交易所公开行情未返回该标的 K 线，可点击上方其他声波峰值切换标的，或前往设置配置数据源。"
                       : "可点击右侧「指定标的精查」发起实时或历史 K 线建案扫描。"
                   }
                 />

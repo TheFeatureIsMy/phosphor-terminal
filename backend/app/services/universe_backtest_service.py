@@ -282,8 +282,10 @@ class UniverseBacktestService:
 
         aligned: dict[str, pd.DataFrame] = {}
         for sym, df in candles_by_symbol.items():
-            re = df.reindex(common_index).ffill().dropna()
-            if len(re) >= 25:
+            # Preserve exact common_index length so positional index `i` stays synchronized across all assets;
+            # leading NaNs before an asset's first bar represent pre-listing periods (no bfill lookahead bias).
+            re = df.reindex(common_index).ffill()
+            if int(re["close"].notna().sum()) >= 25:
                 aligned[sym] = re
         all_symbols = sorted(aligned.keys())
         if not all_symbols:
@@ -356,6 +358,9 @@ class UniverseBacktestService:
             if (i - 20) % reb_bars == 0:
                 scored_pairs: list[tuple[str, float]] = []
                 for sym in all_symbols:
+                    c_val = aligned[sym]["close"].iloc[i]
+                    if pd.isna(c_val) or float(c_val) <= 0:
+                        continue
                     vr_val = float(vol_ratios[sym].iloc[i])
                     mom_val = float(mom_scores[sym].iloc[i])
                     if rank_by == "oversold_reversal":
@@ -430,6 +435,9 @@ class UniverseBacktestService:
             for sym in entry_pool:
                 if sym in open_positions:
                     continue
+                c_val = aligned[sym]["close"].iloc[i]
+                if pd.isna(c_val) or float(c_val) <= 0:
+                    continue
                 if bool(signals_entry[sym].iloc[i]):
                     signals_triggered += 1
                     candidates_bar.append((sym, float(vol_ratios[sym].iloc[i])))
@@ -501,8 +509,9 @@ class UniverseBacktestService:
         # BTC benchmark over same span
         btc_sym = next((s for s in all_symbols if s.startswith("BTC/")), all_symbols[0])
         btc_df = aligned[btc_sym]
-        btc_start = float(btc_df["close"].iloc[20])
-        btc_end = float(btc_df["close"].iloc[-1])
+        btc_valid = btc_df["close"].iloc[20:].dropna()
+        btc_start = float(btc_valid.iloc[0]) if len(btc_valid) > 0 else 0.0
+        btc_end = float(btc_valid.iloc[-1]) if len(btc_valid) > 0 else 0.0
         benchmark_return_pct = ((btc_end - btc_start) / btc_start * 100.0) if btc_start > 0 else 0.0
         alpha_pct = total_return_pct - benchmark_return_pct
 

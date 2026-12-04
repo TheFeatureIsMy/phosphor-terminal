@@ -240,9 +240,17 @@ export function CommandDock() {
                   return {
                     id: domain.id,
                     label: domain.shortLabel,
+                    ariaLabel:
+                      domain.id === "factory"
+                        ? `${domain.shortLabel} 量化工厂`
+                        : domain.ariaLabel,
+                    href: domain.defaultPath,
                     color: active ? "#e5a93c" : tints[idx % tints.length],
                     icon: renderDomainIcon(domain, active),
-                    onClick: () => navigate(domain.defaultPath),
+                    onClick: (e) => {
+                      e.preventDefault();
+                      navigate(domain.defaultPath);
+                    },
                   };
                 })}
                 size={38}

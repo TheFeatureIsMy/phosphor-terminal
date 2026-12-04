@@ -155,6 +155,7 @@ app.include_router(attribution.router)
 app.include_router(sentiment.router)
 app.include_router(sentiment.legacy_router)  # deprecated /sentiment alias
 app.include_router(rag.router)
+app.include_router(rag.router, prefix="/api")
 app.include_router(markets.router)
 app.include_router(ai_research.router)
 app.include_router(ai_research.cache_router)  # PRD §9.1 /api/ai-risk-cache

@@ -56,25 +56,25 @@ export function ObsidianDrawer({
             exit={reduce ? { opacity: 0 } : { x: 32, opacity: 0 }}
             transition={{ duration: reduce ? 0.05 : 0.24, ease: EASE_OUT_EXPO }}
             className={cn(
-              "obsidian-hairline flex h-full w-full flex-col border-l border-white/[0.12] bg-[#0b0e14]/98 text-text shadow-2xl outline-none",
+              "obsidian-hairline flex h-full w-full flex-col border-l border-border bg-card/98 text-text shadow-2xl outline-none",
               maxWidth
             )}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-start justify-between gap-3 border-b border-white/[0.08] px-6 py-4">
+            <div className="flex items-start justify-between gap-3 border-b border-border px-6 py-4">
               <div className="min-w-0">
                 {eyebrow && (
-                  <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#e5a93c]">
+                  <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-accent-text">
                     {eyebrow}
                   </div>
                 )}
                 {title && (
-                  <div id={titleId} className="mt-0.5 font-display text-[17px] font-bold text-[#eef0f3]">
+                  <div id={titleId} className="mt-0.5 font-display text-[17px] font-bold text-text">
                     {title}
                   </div>
                 )}
                 {subtitle && (
-                  <div className="mt-0.5 text-[12px] text-[#949ba6]">{subtitle}</div>
+                  <div className="mt-0.5 text-[12px] text-text-2">{subtitle}</div>
                 )}
               </div>
               <WarmTooltip content="关闭 (ESC)">
@@ -82,7 +82,7 @@ export function ObsidianDrawer({
                   type="button"
                   onClick={onClose}
                   aria-label="关闭抽屉"
-                  className="cursor-pointer rounded-lg border border-white/[0.08] bg-[#141821] p-1.5 text-[#949ba6] transition hover:border-white/20 hover:text-white"
+                  className="cursor-pointer rounded-lg border border-border bg-surface p-1.5 text-text-2 transition hover:border-border-hover hover:text-text"
                 >
                   <X className="size-4" />
                 </button>
@@ -92,7 +92,7 @@ export function ObsidianDrawer({
             <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">{children}</div>
 
             {footer && (
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.08] bg-[#090b10] px-6 py-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-bg px-6 py-4">
                 {footer}
               </div>
             )}

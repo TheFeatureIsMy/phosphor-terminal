@@ -1,12 +1,13 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "./api";
+import { api, getAuthToken } from "./api";
+import { apiUrl } from "@/shared/config";
 
-/** 列表响应解包:兼容裸数组与包装对象({items}/{results}/{data}/自定义键),杜绝 xxx.map is not a function */
+/** 列表响应解包:兼容裸数组与包装对象({items}/{results}/{data}/{documents}/自定义键),杜绝 xxx.map is not a function */
 function unwrapList<T>(data: unknown): T[] {
   if (Array.isArray(data)) return data as T[];
   if (data && typeof data === "object") {
     const o = data as Record<string, unknown>;
-    for (const k of ["items", "results", "data", "list", "agents", "providers", "runs", "signals", "reports", "candidates", "scores", "cases", "strategies"]) {
+    for (const k of ["items", "results", "data", "documents", "list", "agents", "providers", "runs", "signals", "reports", "candidates", "scores", "cases", "strategies"]) {
       if (Array.isArray(o[k])) return o[k] as T[];
     }
   }
@@ -1096,6 +1097,30 @@ export function useRunFactorResearch() {
   });
 }
 
+export function useUploadRagDocument() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (file: File) => {
+      const form = new FormData();
+      form.append("file", file);
+      const token = getAuthToken();
+      const headers: Record<string, string> = {};
+      if (token) headers.Authorization = `Bearer ${token}`;
+      const res = await fetch(apiUrl("/api/rag/upload"), {
+        method: "POST",
+        headers,
+        body: form,
+      });
+      if (!res.ok) {
+        const text = await res.text().catch(() => "");
+        throw new Error(text || `上传失败 (${res.status})`);
+      }
+      return (await res.json()) as Record<string, unknown>;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["rag", "knowledge"] }),
+  });
+}
+
 export function useRagKnowledge() {
   return useQuery({
     queryKey: ["rag", "knowledge"],
@@ -1307,7 +1332,7 @@ export function useCancelAgentTask() {
 export function useSyncDryRun() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (dryrunId: number) => api.post(`/api/dryrun/${dryrunId}/sync`),
+    mutationFn: (dryrunId: number) => api.post(`/api/v2/dryrun/${dryrunId}/sync`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["strategy-runs"] }),
   });
 }
@@ -1315,7 +1340,7 @@ export function useSyncDryRun() {
 export function useStopDryRun() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (dryrunId: number) => api.post(`/api/dryrun/${dryrunId}/stop`),
+    mutationFn: (dryrunId: number) => api.post(`/api/v2/dryrun/${dryrunId}/stop`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["strategy-runs"] }),
   });
 }

@@ -750,6 +750,7 @@ export default function CombatTerminalPage() {
                   ) : (
                     <AnimatedList
                       frame={false}
+                      showGradients={false}
                       width="100%"
                       maxHeight={480}
                       animation="slide"
@@ -757,8 +758,10 @@ export default function CombatTerminalPage() {
                       items={activeMarketHits.slice(0, 15).map((h, i) => ({ id: h.id || `${h.symbol}-${i}`, title: h.symbol }))}
                       style={{
                         "--al-frame": "transparent",
-                        "--al-tile": "#121620",
-                        "--al-tile-edge": "rgba(255,255,255,0.07)",
+                        "--al-tile": "var(--card)",
+                        "--al-tile-edge": "var(--border)",
+                        "--al-tile-highlight": "transparent",
+                        "--al-tile-shadow": "none",
                       } as CSSProperties}
                       renderItem={(_, idx) => {
                         const h = activeMarketHits[idx];
@@ -866,6 +869,7 @@ export default function CombatTerminalPage() {
                   ) : (
                     <AnimatedList
                       frame={false}
+                      showGradients={false}
                       width="100%"
                       maxHeight={490}
                       animation="slide"
@@ -873,8 +877,10 @@ export default function CombatTerminalPage() {
                       items={scopedScores.slice(0, 12).map((s) => ({ id: s.id || s.symbol, title: s.symbol }))}
                       style={{
                         "--al-frame": "transparent",
-                        "--al-tile": "#121620",
-                        "--al-tile-edge": "rgba(255,255,255,0.07)",
+                        "--al-tile": "var(--card)",
+                        "--al-tile-edge": "var(--border)",
+                        "--al-tile-highlight": "transparent",
+                        "--al-tile-shadow": "none",
                       } as CSSProperties}
                       renderItem={(_, idx) => {
                         const s = scopedScores[idx];
@@ -919,6 +925,7 @@ export default function CombatTerminalPage() {
                 ) : (
                   <AnimatedList
                     frame={false}
+                    showGradients={false}
                     width="100%"
                     maxHeight={490}
                     animation="slide"
@@ -926,8 +933,10 @@ export default function CombatTerminalPage() {
                     items={filteredHotspots.slice(0, 14).map((h) => ({ id: h.id, title: h.title }))}
                     style={{
                       "--al-frame": "transparent",
-                      "--al-tile": "#121620",
-                      "--al-tile-edge": "rgba(255,255,255,0.07)",
+                      "--al-tile": "var(--card)",
+                      "--al-tile-edge": "var(--border)",
+                      "--al-tile-highlight": "transparent",
+                      "--al-tile-shadow": "none",
                     } as CSSProperties}
                     renderItem={(_, idx) => {
                       const h = filteredHotspots[idx];

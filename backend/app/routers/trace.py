@@ -87,9 +87,12 @@ _BARS = {
 _kline_cache: dict[str, tuple[float, list]] = {}
 
 
-def _curl_json(url: str):
+def _curl_json(url: str, timeout: float = 2.0):
     import subprocess
-    out = subprocess.check_output(["curl", "-fsS", "--max-time", "4", url], timeout=5)
+    out = subprocess.check_output(
+        ["curl", "-fsS", "--connect-timeout", "1.2", "--max-time", str(timeout), url],
+        timeout=timeout + 0.8,
+    )
     return json.loads(out)
 
 
@@ -336,8 +339,56 @@ def _is_equity_symbol(sym_upper: str) -> bool:
     )
 
 
+def _fetch_tencent_klines(sym_upper: str) -> list[dict]:
+    """Fast free fallback klines via Tencent Finance (supports A-share, HK, US tickers)."""
+    if sym_upper.endswith(".SH"):
+        codes = [f"sh{sym_upper[:-3]}"]
+    elif sym_upper.endswith(".SZ"):
+        codes = [f"sz{sym_upper[:-3]}"]
+    elif sym_upper.endswith(".HK"):
+        codes = [f"hk{sym_upper[:-3].zfill(5)}"]
+    else:
+        ticker = sym_upper.split(".")[0]
+        codes = [f"us{ticker}.OQ", f"us{ticker}.N", f"us{ticker}"]
+
+    for code in codes:
+        try:
+            url = f"https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={code},day,,,160,qfq"
+            payload = _curl_json(url, timeout=2.5)
+            item = ((payload or {}).get("data") or {}).get(code)
+            if not isinstance(item, dict):
+                continue
+            rows = item.get("qfqday") or item.get("day") or []
+            bars: list[dict] = []
+            for row in rows:
+                if not isinstance(row, list) or len(row) < 5:
+                    continue
+                bars.append(
+                    {
+                        "time": _parse_em_time(str(row[0])),
+                        "open": float(row[1]),
+                        "close": float(row[2]),
+                        "high": float(row[3]),
+                        "low": float(row[4]),
+                        "volume": float(row[5]) if len(row) > 5 and row[5] is not None else 0.0,
+                    }
+                )
+            if bars:
+                return bars
+        except Exception:
+            continue
+    return []
+
+
 def _fetch_equity_klines(sym_upper: str, timeframe: str) -> list[dict]:
     import urllib.parse
+    is_cn_hk = sym_upper.endswith((".SH", ".SZ", ".HK"))
+    # For US equities, Tencent Finance resolves reliably in <0.4s; try it first, then Eastmoney.
+    if not is_cn_hk:
+        bars = _fetch_tencent_klines(sym_upper)
+        if bars:
+            return bars
+
     klt = _EASTMONEY_KLT.get(timeframe, "15")
     if sym_upper.endswith(".SH"):
         secids = [f"1.{sym_upper[:-3]}"]
@@ -366,7 +417,7 @@ def _fetch_equity_klines(sym_upper: str, timeframe: str) -> list[dict]:
                     }
                 )
             )
-            payload = _curl_json(url)
+            payload = _curl_json(url, timeout=2.0)
             klines = ((payload or {}).get("data") or {}).get("klines")
             if isinstance(klines, list) and klines:
                 bars = []
@@ -387,8 +438,10 @@ def _fetch_equity_klines(sym_upper: str, timeframe: str) -> list[dict]:
                 if bars:
                     return bars
         except Exception:
+            if not is_cn_hk:
+                break
             continue
-    return []
+    return _fetch_tencent_klines(sym_upper) if is_cn_hk else []
 
 
 @router.get("/candles")

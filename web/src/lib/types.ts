@@ -919,7 +919,10 @@ export interface RagDocument {
   id: number | string;
   filename: string;
   source?: string;
+  chunks?: number;
+  concepts?: number;
   chunks_count?: number;
+  persisted?: boolean;
   created_at?: string;
 }
 

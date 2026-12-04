@@ -76,14 +76,14 @@ const CHARSETS: Record<string, string> = {
 
 const styles = `
 .split-flap-text{gap:var(--split-flap-gap,6px);font-family:'SFMono-Regular','Roboto Mono','Cascadia Code','Liberation Mono',Menlo,monospace;font-size:var(--split-flap-font-size,52px);font-weight:760;line-height:1;letter-spacing:.035em;font-variant-numeric:tabular-nums}
-.split-flap-text__tile{position:relative;flex:none;width:.78em;height:1.08em;overflow:hidden;border-radius:var(--split-flap-radius,8px);background:radial-gradient(circle at 50% 0%,rgba(255,255,255,.16),transparent 44%),linear-gradient(180deg,color-mix(in srgb,var(--split-flap-tile-color,#111827) 82%,white),var(--split-flap-tile-color,#111827));box-shadow:0 .035em .08em rgba(255,255,255,.08) inset,0 -.05em .1em rgba(0,0,0,.38) inset,0 calc(.16em * var(--split-flap-lift,1)) calc(.38em * var(--split-flap-lift,1)) rgba(0,0,0,var(--split-flap-drop,.28));perspective:10em;transform-style:preserve-3d;isolation:isolate}
-.split-flap-text__tile::before{content:'';position:absolute;z-index:8;top:calc(50% - var(--split-flap-hinge,1px) / 2);left:0;width:100%;height:var(--split-flap-hinge,1px);background:linear-gradient(90deg,transparent,rgba(255,255,255,.18) 18%,rgba(0,0,0,var(--split-flap-hinge-shade,.64)) 50%,rgba(255,255,255,.14) 82%,transparent);box-shadow:0 -1px 0 rgba(255,255,255,.08),0 1px 0 rgba(0,0,0,.5);pointer-events:none}
-.split-flap-text__tile::after{content:'';position:absolute;inset:0;z-index:9;border:1px solid rgba(255,255,255,.08);border-radius:inherit;box-shadow:0 0 0 1px rgba(0,0,0,.2) inset;pointer-events:none}
-.split-flap-text__half,.split-flap-text__flap{position:absolute;left:0;width:100%;height:50%;overflow:hidden;background:linear-gradient(180deg,rgba(255,255,255,.07),transparent 34%),var(--split-flap-tile-color,#111827);backface-visibility:hidden}
+.split-flap-text__tile{position:relative;flex:none;width:.78em;height:1.08em;overflow:hidden;border-radius:var(--split-flap-radius,8px);background:var(--split-flap-tile-bg,linear-gradient(180deg,color-mix(in srgb,var(--split-flap-tile-color,#111827) 82%,white),var(--split-flap-tile-color,#111827)));box-shadow:var(--split-flap-tile-shadow,0 .035em .08em rgba(255,255,255,.08) inset,0 -.05em .1em rgba(0,0,0,.38) inset,0 calc(.16em * var(--split-flap-lift,1)) calc(.38em * var(--split-flap-lift,1)) rgba(0,0,0,var(--split-flap-drop,.28)));perspective:10em;transform-style:preserve-3d;isolation:isolate}
+.split-flap-text__tile::before{content:'';position:absolute;z-index:8;top:calc(50% - var(--split-flap-hinge,1px) / 2);left:0;width:100%;height:var(--split-flap-hinge,1px);background:var(--split-flap-hinge-bg,linear-gradient(90deg,transparent,rgba(255,255,255,.18) 18%,rgba(0,0,0,var(--split-flap-hinge-shade,.64)) 50%,rgba(255,255,255,.14) 82%,transparent));box-shadow:var(--split-flap-hinge-shadow,0 -1px 0 rgba(255,255,255,.08),0 1px 0 rgba(0,0,0,.5));pointer-events:none}
+.split-flap-text__tile::after{content:'';position:absolute;inset:0;z-index:9;border:1px solid var(--split-flap-tile-border,rgba(255,255,255,.08));border-radius:inherit;box-shadow:var(--split-flap-inner-border,0 0 0 1px rgba(0,0,0,.2) inset);pointer-events:none}
+.split-flap-text__half,.split-flap-text__flap{position:absolute;left:0;width:100%;height:50%;overflow:hidden;background:var(--split-flap-half-top-bg,linear-gradient(180deg,rgba(255,255,255,.07),transparent 34%),var(--split-flap-tile-color,#111827));backface-visibility:hidden}
 .split-flap-text__half--top,.split-flap-text__flap--front{top:0}
 .split-flap-text__half--bottom,.split-flap-text__flap--back{bottom:0}
-.split-flap-text__half--bottom,.split-flap-text__flap--back{background:linear-gradient(0deg,rgba(255,255,255,.06),transparent 38%),color-mix(in srgb,var(--split-flap-tile-color,#111827) 92%,black)}
-.split-flap-text__char{position:absolute;left:0;width:100%;height:200%;display:flex;align-items:center;justify-content:center;color:var(--split-flap-text-color,#f8fafc);text-shadow:0 .025em 0 rgba(255,255,255,.16),0 .09em .16em rgba(0,0,0,.42)}
+.split-flap-text__half--bottom,.split-flap-text__flap--back{background:var(--split-flap-half-bottom-bg,linear-gradient(0deg,rgba(255,255,255,.06),transparent 38%),color-mix(in srgb,var(--split-flap-tile-color,#111827) 92%,black))}
+.split-flap-text__char{position:absolute;left:0;width:100%;height:200%;display:flex;align-items:center;justify-content:center;color:var(--split-flap-text-color,#f8fafc);text-shadow:var(--split-flap-char-shadow,0 .025em 0 rgba(255,255,255,.16),0 .09em .16em rgba(0,0,0,.42))}
 .split-flap-text__half--top .split-flap-text__char,.split-flap-text__flap--front .split-flap-text__char{top:0}
 .split-flap-text__half--bottom .split-flap-text__char,.split-flap-text__flap--back .split-flap-text__char{bottom:0}
 .split-flap-text__flap{z-index:6;will-change:transform,filter;transform-style:preserve-3d}
@@ -452,9 +452,28 @@ const SplitFlapText = ({
     : !isDark && String(textColor).trim().toLowerCase() === '#14c878'
       ? '#047857'
       : resolveThemeColor(textColor, 'var(--text)');
+  const isCompactBadge = typeof fontSize === 'number' ? fontSize <= 18 : false;
   const componentStyle: CSSProperties & Record<string, string | number | undefined> = {
     '--split-flap-tile-color': resolvedTileColor,
     '--split-flap-text-color': resolvedTextColor,
+    ...(isDark
+      ? isCompactBadge
+        ? {
+            '--split-flap-char-shadow': 'none',
+            '--split-flap-tile-shadow': '0 1px 2px rgba(0,0,0,.35)',
+          }
+        : {}
+      : {
+          '--split-flap-tile-bg': '#f1f5f9',
+          '--split-flap-tile-shadow': '0 1px 2px rgba(15,23,42,0.08)',
+          '--split-flap-tile-border': 'rgba(15,23,42,0.12)',
+          '--split-flap-inner-border': 'none',
+          '--split-flap-half-top-bg': '#ffffff',
+          '--split-flap-half-bottom-bg': '#f1f5f9',
+          '--split-flap-hinge-bg': 'rgba(15,23,42,0.12)',
+          '--split-flap-hinge-shadow': 'none',
+          '--split-flap-char-shadow': 'none',
+        }),
     '--split-flap-radius': toCssUnit(tileRadius),
     '--split-flap-gap': toCssUnit(gap),
     '--split-flap-font-size': toCssUnit(fontSize),

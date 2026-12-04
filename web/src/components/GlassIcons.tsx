@@ -17,6 +17,7 @@ const useIsomorphicLayoutEffect = typeof window === 'undefined' ? useEffect : us
 export interface GlassIconsItem {
   icon: ReactNode;
   label?: string;
+  ariaLabel?: string;
   color?: string;
   href?: string;
   target?: string;
@@ -1077,7 +1078,7 @@ const GlassIcons = ({
             key={item.id ?? index}
             className={`${ICON}${item.className ? ` ${item.className}` : ''}`}
             data-glass-icon=""
-            aria-label={item.label}
+            aria-label={item.ariaLabel ?? item.label}
             {...(item.href
               ? { href: item.href, target: item.target, rel: item.target === '_blank' ? 'noreferrer' : undefined }
               : { type: 'button' })}

@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { BookOpen, FlaskConical, Search, Sparkles } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { BookOpen, FlaskConical, Search, Sparkles, Upload } from "lucide-react";
 import GlareHover from "@/components/GlareHover";
 import LatticeLoader from "@/components/LatticeLoader";
 import SpecularButton from "@/components/SpecularButton";
@@ -12,6 +12,7 @@ import {
   useRagKnowledge,
   useRagSearch,
   useRunFactorResearch,
+  useUploadRagDocument,
 } from "@/lib/hooks";
 import { useMarketScope } from "@/lib/market";
 import { useToast } from "@/lib/toast";
@@ -140,9 +141,12 @@ export function FactorLabPanel() {
 
 export function RagWorkspacePanel() {
   const { notify } = useToast();
+  const { market } = useMarketScope();
   const { data: docs, isLoading } = useRagKnowledge();
+  const uploadDoc = useUploadRagDocument();
   const search = useRagSearch();
   const generate = useRagGenerate();
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [query, setQuery] = useState("");
   const [prompt, setPrompt] = useState("");
@@ -152,10 +156,36 @@ export function RagWorkspacePanel() {
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       <VoltCard spotlight className="space-y-4 p-5">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#949ba6]">
             <BookOpen className="size-4 text-[#e5a93c]" />
             投研知识库文档 ({(docs ?? []).length})
+          </div>
+          <div>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".txt,.md,.pdf,.csv,.json"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                uploadDoc.mutate(file, {
+                  onSuccess: () => notify("研报已入库", `${file.name} 已切分索引进知识库`, "bull"),
+                  onError: (err) => notify("上传失败", err instanceof Error ? err.message : "请重试", "bear"),
+                });
+                e.target.value = "";
+              }}
+            />
+            <VoltButton
+              size="sm"
+              variant="secondary"
+              disabled={uploadDoc.isPending}
+              onClick={() => fileInputRef.current?.click()}
+            >
+              <Upload className="size-3.5" />
+              {uploadDoc.isPending ? "上传索引中…" : "上传研报"}
+            </VoltButton>
           </div>
         </div>
 
@@ -209,7 +239,9 @@ export function RagWorkspacePanel() {
             {docs!.map((d) => (
               <div key={String(d.id)} className="flex items-center justify-between px-4 py-2.5 text-xs">
                 <span className="font-medium text-white">{d.filename}</span>
-                <span className="font-mono text-[10.5px] text-[#949ba6]">{d.chunks_count ?? 0} chunks</span>
+                <span className="font-mono text-[10.5px] text-[#949ba6]">
+                  {d.chunks ?? d.chunks_count ?? d.concepts ?? 0} chunks
+                </span>
               </div>
             ))}
           </div>
@@ -236,7 +268,7 @@ export function RagWorkspacePanel() {
           disabled={!prompt.trim() || generate.isPending}
           onClick={() =>
             generate.mutate(
-              { prompt: prompt.trim(), risk_level: "medium", market: "crypto" },
+              { prompt: prompt.trim(), risk_level: "medium", market: market === "all" ? "crypto" : market },
               {
                 onSuccess: (res) => {
                   setGenerated(res);

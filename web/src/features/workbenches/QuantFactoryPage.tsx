@@ -123,8 +123,8 @@ export default function QuantFactoryPage() {
                   width="100%"
                   height="auto"
                   borderRadius="10px"
-                  background={active ? "rgba(229,169,60,0.12)" : "#0f1218"}
-                  borderColor={active ? "rgba(229,169,60,0.5)" : "rgba(255,255,255,0.07)"}
+                  background={active ? "var(--accent-soft)" : "var(--card)"}
+                  borderColor={active ? "var(--accent)" : "var(--border)"}
                   glareColor="#e5a93c"
                   glareOpacity={active ? 0.16 : 0.08}
                 >

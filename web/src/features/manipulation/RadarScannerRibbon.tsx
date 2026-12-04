@@ -4,6 +4,7 @@ import BorderGlow from "@/components/BorderGlow";
 import ShinyText from "@/components/ShinyText";
 import StatusMark from "@/components/StatusMark";
 import type { ManipulationCaseSummary, ManipulationScore, ScannerHitItem } from "@/lib/types";
+import { useTheme } from "@/theme/ThemeProvider";
 
 interface RibbonSlot {
   label: string;
@@ -54,6 +55,7 @@ export function RadarScannerRibbon({
   scanning: boolean;
   onSelectSymbol: (symbol: string) => void;
 }) {
+  const { isDark } = useTheme();
   const [paused, setPaused] = useState(false);
   const [scanIdx, setScanIdx] = useState(0);
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
@@ -156,7 +158,7 @@ export function RadarScannerRibbon({
       const slotW = plotW / n;
       const beamX = padX + (scanIdx + 0.5) * slotW;
 
-      ctx.strokeStyle = "rgba(255,255,255,0.08)";
+      ctx.strokeStyle = isDark ? "rgba(255,255,255,0.08)" : "rgba(15,23,42,0.12)";
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(padX, baseY);
@@ -166,7 +168,7 @@ export function RadarScannerRibbon({
       if (!paused && !reduce) {
         const grad = ctx.createLinearGradient(beamX - 48, 0, beamX + 16, 0);
         grad.addColorStop(0, "rgba(229,169,60,0)");
-        grad.addColorStop(0.75, "rgba(229,169,60,0.16)");
+        grad.addColorStop(0.75, isDark ? "rgba(229,169,60,0.16)" : "rgba(217,119,6,0.18)");
         grad.addColorStop(1, "rgba(229,169,60,0)");
         ctx.fillStyle = grad;
         ctx.fillRect(beamX - 48, 4, 64, baseY - 4);
@@ -183,15 +185,15 @@ export function RadarScannerRibbon({
 
         const col = !slot.hasSignal
           ? isBeam
-            ? "#e5a93c"
-            : "rgba(255,255,255,0.22)"
+            ? isDark ? "#e5a93c" : "#b45309"
+            : isDark ? "rgba(255,255,255,0.22)" : "rgba(15,23,42,0.18)"
           : slot.score >= 70
-          ? "#ef455a"
+          ? isDark ? "#ef455a" : "#dc2626"
           : slot.score >= 45
-          ? "#e5a93c"
-          : "#14c878";
+          ? isDark ? "#e5a93c" : "#d97706"
+          : isDark ? "#14c878" : "#059669";
 
-        ctx.strokeStyle = isSel ? "#e5a93c" : col;
+        ctx.strokeStyle = isSel ? (isDark ? "#e5a93c" : "#b45309") : col;
         ctx.lineWidth = isSel ? 2.5 : slot.hasSignal ? 1.8 : 1.1;
         ctx.beginPath();
         ctx.moveTo(cx, baseY);
@@ -199,13 +201,19 @@ export function RadarScannerRibbon({
         ctx.stroke();
 
         if (slot.hasSignal || isBeam || isHov) {
-          ctx.fillStyle = isSel ? "#ffffff" : col;
+          ctx.fillStyle = isSel ? (isDark ? "#ffffff" : "#0f172a") : col;
           ctx.fillRect(cx - 2, topY - 2, 4, 4);
         }
 
         ctx.font = isSel || slot.hasSignal ? "700 9.5px monospace" : "500 9px monospace";
         ctx.textAlign = "center";
-        ctx.fillStyle = isSel ? "#e5a93c" : slot.hasSignal ? "#eef0f3" : isBeam ? "#e5a93c" : "#6b7280";
+        ctx.fillStyle = isSel
+          ? isDark ? "#e5a93c" : "#b45309"
+          : slot.hasSignal
+          ? isDark ? "#eef0f3" : "#0f172a"
+          : isBeam
+          ? isDark ? "#e5a93c" : "#b45309"
+          : isDark ? "#6b7280" : "#64748b";
         ctx.fillText(slot.label, cx, 64);
       });
 
@@ -217,7 +225,7 @@ export function RadarScannerRibbon({
       cancelAnimationFrame(raf);
       window.removeEventListener("resize", resize);
     };
-  }, [slots, scanIdx, activeSymbol, hoveredIdx, paused, scanning]);
+  }, [slots, scanIdx, activeSymbol, hoveredIdx, paused, scanning, isDark]);
 
   const slotAtX = (clientX: number): number | null => {
     const canvas = canvasRef.current;
@@ -256,8 +264,8 @@ export function RadarScannerRibbon({
           <div className="flex items-center gap-2">
             <ShinyText
               text={wsLive ? "WS STREAM LIVE" : paused ? "PAUSED" : "POLLING ACTIVE"}
-              color={wsLive ? "#14c878" : "#e5a93c"}
-              shineColor="#ffffff"
+              color={wsLive ? (isDark ? "#14c878" : "#059669") : isDark ? "#e5a93c" : "#b45309"}
+              shineColor={isDark ? "#ffffff" : "#f59e0b"}
             />
             <button
               type="button"
