@@ -2,6 +2,7 @@
 
 import React, { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { animate, motion, useMotionValue, useReducedMotion, useTransform, type MotionValue } from 'motion/react';
+import { resolveThemeColor } from '@/theme/resolveToken';
 
 export type RubberSegmentSize = 'sm' | 'md' | 'lg';
 export type RubberSegmentItem = string | { value: string; label: ReactNode; icon?: ReactNode };
@@ -363,9 +364,9 @@ const RubberSegment: React.FC<RubberSegmentProps> = ({
       className={`group relative inline-grid grid-flow-col auto-cols-auto align-middle select-none touch-pan-y [font-family:inherit] [-webkit-tap-highlight-color:transparent] [-webkit-touch-callout:none] p-[var(--rs-inset)] rounded-[var(--rs-radius)] [background:var(--rs-track)] data-[equal]:auto-cols-[minmax(0,1fr)] data-[held]:cursor-grabbing aria-disabled:pointer-events-none aria-disabled:opacity-50${className ? ` ${className}` : ''}`}
       style={
         {
-          '--rs-track': trackColor,
+          '--rs-track': resolveThemeColor(trackColor, 'var(--surface)'),
           '--rs-thumb': thumbColor,
-          '--rs-ink': textColor,
+          '--rs-ink': resolveThemeColor(textColor, 'var(--text-2)'),
           '--rs-ink-active': activeTextColor,
           '--rs-radius': `${radius}px`,
           '--rs-inset': `${inset}px`,

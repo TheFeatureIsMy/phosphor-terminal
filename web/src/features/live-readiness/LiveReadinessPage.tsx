@@ -36,9 +36,9 @@ const BLOCKING_GUIDE: Record<string, { title: string; guide: string; to?: string
   },
   validation_failed: {
     title: "策略规则验证未通过",
-    guide: "策略的 DSL 规则存在错误,需要前往策略工作台检查并修复",
+    guide: "策略规则存在错误,需要前往策略工坊检查并修复",
     to: "/strategy",
-    actionLabel: "去工作台",
+    actionLabel: "去策略工坊",
   },
   no_backtest: {
     title: "缺少回测记录",
@@ -170,7 +170,7 @@ export default function LiveReadinessPage() {
   const contextChecks = checks.filter((c) => c.group === "system" || c.group === "execution");
 
   return (
-    <div className="mx-auto w-full max-w-[1520px] space-y-3.5 px-5 py-3.5">
+    <div className="w-full space-y-3.5 px-5 py-3.5 xl:px-7 2xl:px-8">
       <FadeIn index={0}>
         <PageHeader
           eyebrow="OVERVIEW"

@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from app.services.providers.base import (
     HealthCheckResult, ProviderCategory, ProviderStatus, RateLimitInfo,
 )
+from app.services.providers.categories.llm._openai_compat import OpenAICompatibleChatMixin
 from app.services.providers.runtime import RateLimitParser
 
 
@@ -18,7 +19,7 @@ class GroqConfig(BaseModel):
     timeout_s: float = Field(default=10.0)
 
 
-class GroqProvider:
+class GroqProvider(OpenAICompatibleChatMixin):
     category = ProviderCategory.LLM
     provider_name = "groq"
     is_multi_instance = True

@@ -4,10 +4,14 @@ Handles JSON parsing, validation, and degraded fallback.
 """
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
+import logging
+import re
 import uuid
 from datetime import datetime, timezone
+from typing import Any, Callable
 
 import aiohttp
 
@@ -19,6 +23,8 @@ from app.services.research.prompt_templates import (
     RESEARCH_USER_PROMPT,
 )
 from app.services.system_trust import client_ssl_context
+
+logger = logging.getLogger(__name__)
 
 
 VALID_RATINGS = {"Buy", "Overweight", "Hold", "Underweight", "Sell"}
@@ -52,8 +58,22 @@ def _build_degraded_report(symbol: str, market: str, timeframe: str, error: str)
     )
 
 
+def _extract_json_text(raw: str) -> str:
+    """Strip <think> tags, markdown code fences, or surrounding prose around JSON."""
+    cleaned = re.sub(r"<think>[\s\S]*?</think>", "", raw or "", flags=re.IGNORECASE).strip()
+    fence_match = re.search(r"```(?:json)?\s*([\s\S]*?)```", cleaned, flags=re.IGNORECASE)
+    if fence_match:
+        cleaned = fence_match.group(1).strip()
+    if not cleaned.startswith("{"):
+        start_idx = cleaned.find("{")
+        end_idx = cleaned.rfind("}")
+        if start_idx != -1 and end_idx > start_idx:
+            cleaned = cleaned[start_idx : end_idx + 1]
+    return cleaned
+
+
 def _parse_report_json(raw: str, symbol: str, market: str, timeframe: str) -> ResearchReportData:
-    data = json.loads(raw)
+    data = json.loads(_extract_json_text(raw))
 
     rating = data.get("rating", "Hold")
     if rating not in VALID_RATINGS:
@@ -134,8 +154,68 @@ def _kline_interval(timeframe: str) -> str:
     return timeframe if timeframe in allowed else "1d"
 
 
+def _is_a_share(symbol: str) -> bool:
+    s = symbol.strip().upper()
+    return s.endswith((".SH", ".SZ", ".BJ")) or bool(re.fullmatch(r"\d{6}", s))
+
+
+def _is_hk_stock(symbol: str) -> bool:
+    s = symbol.strip().upper()
+    return s.endswith(".HK") or bool(re.fullmatch(r"\d{5}", s))
+
+
+def _is_equity(symbol: str) -> bool:
+    s = symbol.strip().upper()
+    if _is_a_share(s) or _is_hk_stock(s):
+        return True
+    return "/" not in s and not s.endswith(("USDT", "USDC", "BUSD"))
+
+
+def _gtimg_code(symbol: str) -> str:
+    s = symbol.strip().upper()
+    if s.endswith(".SH"):
+        return f"sh{s[:-3]}"
+    if s.endswith(".SZ"):
+        return f"sz{s[:-3]}"
+    if s.endswith(".BJ"):
+        return f"bj{s[:-3]}"
+    if re.fullmatch(r"\d{6}", s):
+        return f"{'sh' if s.startswith(('5', '6', '9')) else 'bj' if s.startswith(('4', '8')) else 'sz'}{s}"
+    if s.endswith(".HK"):
+        return f"hk{s[:-3].zfill(5)}"
+    if re.fullmatch(r"\d{5}", s):
+        return f"hk{s}"
+    return f"us{s.split('.')[0]}"
+
+
+async def _fetch_equity_gtimg_klines(symbol: str) -> list:
+    """Fetch last 30 daily OHLCV bars from Tencent Finance for A-Share / HK / US equities."""
+    code = _gtimg_code(symbol)
+    url = f"https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={code},day,,,30,qfq"
+    timeout = aiohttp.ClientTimeout(total=12)
+    connector = aiohttp.TCPConnector(ssl=client_ssl_context())
+    headers = {"User-Agent": "Mozilla/5.0"}
+    async with aiohttp.ClientSession(timeout=timeout, connector=connector, headers=headers) as session:
+        async with session.get(url) as resp:
+            if resp.status != 200:
+                raise RuntimeError(f"gtimg klines {resp.status}")
+            payload = await resp.json(content_type=None)
+    stock_node = ((payload or {}).get("data") or {}).get(code) or {}
+    bars = stock_node.get("qfqday") or stock_node.get("day") or []
+    rows = []
+    for item in bars[-30:]:
+        if not isinstance(item, list) or len(item) < 6:
+            continue
+        rows.append([item[0], item[1], item[3], item[4], item[2], item[5]])
+    if len(rows) < 2:
+        raise RuntimeError(f"gtimg returned insufficient klines for {symbol}")
+    return rows
+
+
 async def fetch_public_klines(symbol: str, timeframe: str) -> list:
-    """Public Spot klines on the live host. No API key and no order."""
+    """Fetch public live klines across Crypto (Binance Spot) and Equities (Tencent Finance)."""
+    if _is_equity(symbol):
+        return await _fetch_equity_gtimg_klines(symbol)
     pair = _spot_symbol(symbol)
     interval = _kline_interval(timeframe)
     url = f"{LIVE_REST_BASE}/v3/klines?symbol={pair}&interval={interval}&limit=30"
@@ -163,13 +243,24 @@ def report_from_klines(
     last = rows[-1]
     last_close = float(last[4])
     change_pct = ((last_close - first_close) / first_close * 100.0) if first_close else 0.0
-    pair = _spot_symbol(symbol)
+    is_equity = _is_equity(symbol) or market != "crypto"
+    pair = symbol.upper() if is_equity else _spot_symbol(symbol)
     facts = [
         f"{pair} {timeframe} last close {last_close}",
         f"{pair} window first close {first_close}",
         f"{pair} change_pct {change_pct:.4f} over {len(rows)} bars",
         f"{pair} last high {last[2]} low {last[3]} volume {last[5]}",
     ]
+    summary = (
+        f"Public market {pair} ({market}) {timeframe} last close {last_close}, change {change_pct:.2f}% over {len(rows)} bars."
+        if is_equity
+        else f"Public Binance spot {pair} {timeframe} last close {last_close}, change {change_pct:.2f}% over {len(rows)} bars."
+    )
+    ev_source = (
+        f"Tencent Finance daily klines {pair} {len(rows)} bars"
+        if is_equity
+        else f"{LIVE_REST_BASE}/v3/klines {pair} {timeframe} {len(rows)} bars"
+    )
     return ResearchReportData(
         symbol=symbol,
         market=market,
@@ -180,18 +271,163 @@ def report_from_klines(
         uncertainty=0.8,
         risk_level="medium",
         agent_opinions={},
-        summary=(
-            f"Public Binance spot {pair} {timeframe} last close {last_close}, "
-            f"change {change_pct:.2f}% over {len(rows)} bars."
-        ),
+        summary=summary,
         facts=facts,
         model_interpretation="Facts are the public kline print. No model wrote this report.",
         trading_implication="No trade. Price history only.",
         risk_warning="Public candles are not a recommendation.",
         strategy_impact="No strategy change.",
-        evidence=[f"{LIVE_REST_BASE}/v3/klines {pair} {timeframe} {len(rows)} bars"],
+        evidence=[ev_source],
         created_at=datetime.now(timezone.utc),
     )
+
+
+def _compute_kline_metrics(symbol: str, timeframe: str, rows: list) -> dict[str, Any]:
+    """Compute structured OHLCV & indicator metrics from live kline rows."""
+    closes = [float(r[4]) for r in rows]
+    highs = [float(r[2]) for r in rows]
+    lows = [float(r[3]) for r in rows]
+    vols = [float(r[5]) for r in rows]
+
+    def _ema(vals: list[float], period: int) -> float:
+        k = 2.0 / (period + 1)
+        val = vals[0]
+        for v in vals[1:]:
+            val = v * k + val * (1.0 - k)
+        return val
+
+    def _rsi(vals: list[float], period: int = 14) -> float:
+        if len(vals) < period + 1:
+            return 50.0
+        gains, losses = [], []
+        for i in range(-period, 0):
+            diff = vals[i] - vals[i - 1]
+            gains.append(max(diff, 0.0))
+            losses.append(max(-diff, 0.0))
+        avg_g = sum(gains) / period
+        avg_l = sum(losses) / period
+        if avg_l == 0:
+            return 100.0
+        rs = avg_g / avg_l
+        return 100.0 - (100.0 / (1.0 + rs))
+
+    first_close, last_close = closes[0], closes[-1]
+    change_pct = ((last_close - first_close) / first_close * 100.0) if first_close else 0.0
+    avg_vol = sum(vols[:-1]) / max(len(vols) - 1, 1)
+    vol_ratio = vols[-1] / avg_vol if avg_vol > 0 else 1.0
+    ema7 = _ema(closes, 7)
+    ema25 = _ema(closes, 25)
+    rsi14 = _rsi(closes, 14)
+    win_high = max(highs)
+    win_low = min(lows)
+    is_eq = _is_equity(symbol)
+    source_label = "腾讯财经前复权日线" if is_eq else "Binance Spot 公开行情"
+    raw_last_time = rows[-1][0]
+    if isinstance(raw_last_time, (int, float)) and raw_last_time > 1_000_000_000_000:
+        bar_time_label = datetime.fromtimestamp(raw_last_time / 1000, tz=timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    else:
+        bar_time_label = str(raw_last_time)
+    return {
+        "symbol": symbol.upper(),
+        "source": source_label,
+        "timeframe": "1d" if is_eq else timeframe,
+        "bars": len(rows),
+        "bar_time": bar_time_label,
+        "last_close": round(last_close, 4),
+        "first_close": round(first_close, 4),
+        "change_pct": round(change_pct, 2),
+        "win_high": round(win_high, 4),
+        "win_low": round(win_low, 4),
+        "ema7": round(ema7, 4),
+        "ema25": round(ema25, 4),
+        "rsi14": round(rsi14, 1),
+        "vol_ratio": round(vol_ratio, 2),
+    }
+
+
+def _summarize_klines_for_prompt(symbol: str, timeframe: str, rows: list) -> str:
+    """Compute concise, verifiable OHLCV & indicator snapshot from live klines."""
+    m = _compute_kline_metrics(symbol, timeframe, rows)
+    recent_bars = [
+        f"bar[-{len(rows[-5:]) - i}] ({r[0]}): O={float(r[1]):.4f} H={float(r[2]):.4f} L={float(r[3]):.4f} C={float(r[4]):.4f} V={float(r[5]):.2f}"
+        for i, r in enumerate(rows[-5:])
+    ]
+    source_desc = (
+        f"Tencent Finance Public Daily Klines ({symbol.upper()}, daily, {len(rows)} bars)"
+        if _is_equity(symbol)
+        else f"Binance Spot Public Klines ({_spot_symbol(symbol)}, {timeframe}, {len(rows)} bars)"
+    )
+    return (
+        f"Source: {source_desc}\n"
+        f"- Last Close: {m['last_close']:.4f} | Window Open Close: {m['first_close']:.4f} | Window Change: {m['change_pct']:+.2f}%\n"
+        f"- Window High: {m['win_high']:.4f} | Window Low: {m['win_low']:.4f}\n"
+        f"- EMA(7): {m['ema7']:.4f} vs EMA(25): {m['ema25']:.4f} | RSI(14): {m['rsi14']:.1f} | Latest Vol Ratio vs Avg: {m['vol_ratio']:.2f}x\n"
+        f"- Recent 5 bars:\n  " + "\n  ".join(recent_bars)
+    )
+
+
+async def _fetch_macro_anchor_summary(timeframe: str) -> tuple[str, dict[str, Any]]:
+    """Fetch cross-market benchmark snapshots for MACRO / free-form consultation queries."""
+    anchors = [
+        ("SPY", "标普500 ETF (美股)"),
+        ("QQQ", "纳斯达克100 ETF (科技)"),
+        ("510300.SH", "沪深300 ETF (A股)"),
+        ("02800.HK", "盈富基金 (港股)"),
+        ("BTC/USDT", "比特币现货 (Crypto)"),
+    ]
+    results = await asyncio.gather(
+        *(fetch_public_klines(sym, timeframe) for sym, _ in anchors),
+        return_exceptions=True,
+    )
+    lines: list[str] = [
+        "Cross-Market Macro Anchor Snapshot (concurrent live index/benchmark close & 30-bar change):"
+    ]
+    summary_metrics: dict[str, Any] = {
+        "symbol": "MACRO",
+        "source": "跨市场多指数/ETF实时聚合 (SPY / QQQ / 510300.SH / 02800.HK / BTC)",
+        "timeframe": "1d",
+        "bars": 0,
+        "bar_time": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+        "last_close": 0.0,
+        "first_close": 0.0,
+        "change_pct": 0.0,
+        "win_high": 0.0,
+        "win_low": 0.0,
+        "ema7": 0.0,
+        "ema25": 0.0,
+        "rsi14": 50.0,
+        "vol_ratio": 1.0,
+        "anchors": [],
+    }
+    for (sym, desc), res in zip(anchors, results):
+        if isinstance(res, Exception) or not isinstance(res, list) or len(res) < 2:
+            continue
+        m = _compute_kline_metrics(sym, timeframe, res)
+        lines.append(
+            f"- {sym} ({desc}): Close={m['last_close']:.2f}, 30-bar={m['change_pct']:+.2f}%, EMA7={m['ema7']:.2f} vs EMA25={m['ema25']:.2f}, RSI14={m['rsi14']:.1f}"
+        )
+        summary_metrics["anchors"].append({
+            "symbol": sym,
+            "label": desc,
+            "last_close": m["last_close"],
+            "change_pct": m["change_pct"],
+            "rsi14": m["rsi14"],
+        })
+        if summary_metrics["bars"] == 0:
+            summary_metrics["bars"] = m["bars"]
+            summary_metrics["last_close"] = m["last_close"]
+            summary_metrics["first_close"] = m["first_close"]
+            summary_metrics["change_pct"] = m["change_pct"]
+            summary_metrics["win_high"] = m["win_high"]
+            summary_metrics["win_low"] = m["win_low"]
+            summary_metrics["ema7"] = m["ema7"]
+            summary_metrics["ema25"] = m["ema25"]
+            summary_metrics["rsi14"] = m["rsi14"]
+            summary_metrics["vol_ratio"] = m["vol_ratio"]
+
+    if len(lines) == 1:
+        lines.append("- Live benchmark feeds temporarily unavailable; synthesize carefully from macro reasoning and note data gaps.")
+    return "\n".join(lines), summary_metrics
 
 
 async def build_research_report(
@@ -201,31 +437,88 @@ async def build_research_report(
     timeframe: str,
     analysis_date: str,
     selected_analysts: list[str],
+    user_prompt: str | None = None,
+    llm_provider: str | None = None,
+    max_debate_rounds: int = 1,
+    max_risk_rounds: int = 1,
+    on_stage: Callable[[dict[str, Any]], None] | None = None,
 ) -> tuple[ResearchReportData, LLMResponse | None, str, str]:
     """Run LLM research and return (report, llm_response, input_hash, output_hash).
 
+    Fetches real live market klines upfront when available so the LLM reasons
+    over observable market facts rather than refusing on date cutoffs.
     Returns degraded report on failure; never raises.
     """
-    user_prompt = RESEARCH_USER_PROMPT.format(
+    is_macro = symbol.strip().upper() in ("MACRO", "ALL-MARKET") or market.strip().lower() == "macro"
+    prefetched_rows: list | None = None
+    market_metrics: dict[str, Any] | None = None
+    market_context = "No live OHLCV snapshot available for this market/symbol; evaluate strictly from known context and state data gaps."
+    try:
+        if is_macro:
+            market_context, market_metrics = await _fetch_macro_anchor_summary(timeframe)
+        else:
+            prefetched_rows = await fetch_public_klines(symbol, timeframe)
+            market_metrics = _compute_kline_metrics(symbol, timeframe, prefetched_rows)
+            market_context = _summarize_klines_for_prompt(symbol, timeframe, prefetched_rows)
+    except Exception:
+        prefetched_rows = None
+        market_metrics = None
+
+    if on_stage is not None:
+        on_stage({
+            "stage": "llm_synthesizing",
+            "market_snapshot": market_metrics,
+        })
+
+    clean_q = (user_prompt or "").strip()
+    user_question_block = (
+        f"User Specific Research Question:\n{clean_q}\n"
+        if clean_q
+        else f"User Goal: Comprehensive multi-agent analysis and risk review for {symbol}.\n"
+    )
+    if is_macro:
+        user_question_block += (
+            "Consultation Scope: Global / Cross-Market Macro or Thematic Research (NOT a single crypto coin). "
+            "Synthesize policy, liquidity, sector rotation, and cross-asset correlations using the multi-market benchmark snapshot below.\n"
+        )
+
+    user_prompt_text = RESEARCH_USER_PROMPT.format(
         symbol=symbol,
         market=market,
         timeframe=timeframe,
         analysis_date=analysis_date,
+        user_question_block=user_question_block,
+        debate_rounds=max_debate_rounds,
+        risk_rounds=max_risk_rounds,
         analysts=", ".join(selected_analysts),
+        market_context=market_context,
     )
-    input_hash = _sha256(user_prompt)
+    input_hash = _sha256(user_prompt_text)
 
     messages = [
         {"role": "system", "content": RESEARCH_SYSTEM_PROMPT},
-        {"role": "user", "content": user_prompt},
+        {"role": "user", "content": user_prompt_text},
     ]
 
     try:
-        llm_response = await llm_service.chat(messages, temperature=0.3, max_tokens=4096)
+        llm_response = await llm_service.chat(
+            messages,
+            temperature=0.3,
+            max_tokens=8192,
+            provider_name=llm_provider,
+        )
     except Exception as exc:
+        logger.warning("LLM research call failed (%s): %s", type(exc).__name__, exc)
+        if is_macro:
+            report = _build_degraded_report(symbol, market, timeframe, f"LLM call failed: {exc}")
+            return report, None, input_hash, ""
         try:
-            rows = await fetch_public_klines(symbol, timeframe)
+            rows = prefetched_rows if prefetched_rows is not None else await fetch_public_klines(symbol, timeframe)
             report = report_from_klines(symbol, market, timeframe, rows)
+            err_detail = str(exc).strip() or type(exc).__name__
+            report.model_interpretation = (
+                f"Public kline snapshot only (LLM fallback: {type(exc).__name__}: {err_detail[:180]})."
+            )
         except Exception as market_exc:
             report = _build_degraded_report(symbol, market, timeframe, f"{exc}; market: {market_exc}")
         return report, None, input_hash, ""
@@ -233,13 +526,15 @@ async def build_research_report(
     output_hash = _sha256(llm_response.content)
 
     try:
-        content = llm_response.content.strip()
-        if content.startswith("```"):
-            lines = content.split("\n")
-            lines = [l for l in lines if not l.strip().startswith("```")]
-            content = "\n".join(lines)
-        report = _parse_report_json(content, symbol, market, timeframe)
+        report = _parse_report_json(llm_response.content, symbol, market, timeframe)
     except (json.JSONDecodeError, KeyError, ValueError) as exc:
+        logger.warning(
+            "Failed to parse LLM research JSON (%s): %s | content_len=%d | preview=%r",
+            type(exc).__name__,
+            exc,
+            len(llm_response.content or ""),
+            (llm_response.content or "")[:300],
+        )
         report = _build_degraded_report(symbol, market, timeframe, f"JSON parse error: {exc}")
 
     return report, llm_response, input_hash, output_hash

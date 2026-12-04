@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { resolveThemeColor } from '@/theme/resolveToken';
 import { animate, motion, useMotionValue, useMotionValueEvent, useReducedMotion, useTransform } from 'motion/react';
 import { HugeiconsIcon } from '@hugeicons/react';
 import { ArrowRight02Icon, Tick02Icon } from '@hugeicons/core-free-icons';
@@ -337,7 +338,7 @@ const SlideCommit: React.FC<SlideCommitProps> = ({
         {
           width,
           height,
-          '--sc-track': trackColor,
+          '--sc-track': resolveThemeColor(trackColor, 'var(--surface)'),
           '--sc-ink': handleColor,
           '--sc-ok': successColor,
           '--sc-no': dangerColor,

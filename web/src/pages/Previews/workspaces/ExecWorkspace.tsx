@@ -62,7 +62,7 @@ export function ExecWorkspace({
   }));
 
   return (
-    <div className="mx-auto flex max-w-[1520px] flex-col gap-3.5">
+    <div className="flex w-full flex-col gap-3.5">
       {/* Top 4 Rich KPI Cards (collapsed cleanly in Zen Mode) */}
       {!zenMode && <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <BorderGlow glowColor="40 76 57" backgroundColor="#0f1218" borderRadius={10}>

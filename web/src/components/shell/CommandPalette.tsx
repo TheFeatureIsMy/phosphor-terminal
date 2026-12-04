@@ -1,5 +1,6 @@
-import { useEffect } from "react";
+import { useRef } from "react";
 import { useNavigate } from "react-router-dom";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Command } from "cmdk";
 import {
   Activity,
@@ -15,19 +16,19 @@ import {
   Sparkles,
   TrendingUp,
 } from "lucide-react";
-import AnimatedContent from "@/components/AnimatedContent";
 import BorderGlow from "@/components/BorderGlow";
 import { ALL_ROUTES } from "@/lib/nav";
+import { useDialogFocus } from "@/lib/useDialogFocus";
 import { useZenMode } from "@/lib/zen";
 
 const DEEP_LINKS = [
   { id: "sub-combat", label: "单屏联动作战台", path: "/?tab=combat", group: "作战", icon: TrendingUp },
   { id: "sub-radar", label: "操纵雷达全屏工作台", path: "/?tab=radar", group: "作战", icon: Radar },
   { id: "sub-structure", label: "SMC 市场结构 & 多周期矩阵", path: "/?tab=structure", group: "作战", icon: Activity },
-  { id: "sub-compose", label: "策略画布工坊 (DSL / Canvas)", path: "/factory?tab=compose", group: "量化", icon: Cpu },
-  { id: "sub-backtest", label: "历史回测 & Dry-run 仿真", path: "/factory?tab=backtest", group: "量化", icon: History },
-  { id: "sub-readiness", label: "72h 模拟 & 实盘准入检查", path: "/factory?tab=readiness", group: "量化", icon: ShieldCheck },
-  { id: "sub-evolve", label: "失败归因聚类 & 影子补丁进化", path: "/factory?tab=evolve", group: "量化", icon: Sparkles },
+  { id: "sub-compose", label: "策略工坊 (AI生成 / 画布 / 策略规则)", path: "/factory?tab=compose", group: "工坊", icon: Cpu },
+  { id: "sub-backtest", label: "历史回测 & Dry-run 仿真", path: "/factory?tab=backtest", group: "工坊", icon: History },
+  { id: "sub-readiness", label: "72h 模拟 & 实盘准入检查", path: "/factory?tab=readiness", group: "工坊", icon: ShieldCheck },
+  { id: "sub-evolve", label: "失败归因聚类 & 影子补丁进化", path: "/factory?tab=evolve", group: "工坊", icon: Sparkles },
   { id: "sub-exec", label: "执行调度 & 订单持仓溯源", path: "/trade?tab=execution", group: "交易", icon: Activity },
   { id: "sub-risk", label: "风控红线 / L1-L4 止损 / 熔断", path: "/trade?tab=risk", group: "交易", icon: ShieldAlert },
   { id: "sub-reconcile", label: "对账总线 (StateLease)", path: "/trade?tab=reconcile", group: "交易", icon: Activity },
@@ -50,54 +51,58 @@ export function CommandPalette({
 }) {
   const navigate = useNavigate();
   const { zenMode, toggleZen } = useZenMode();
-
-  useEffect(() => {
-    const down = (e: KeyboardEvent) => {
-      if (e.key === "k" && (e.metaKey || e.ctrlKey)) {
-        e.preventDefault();
-        onClose();
-      }
-      if (e.key === "Escape" && open) {
-        onClose();
-      }
-    };
-    document.addEventListener("keydown", down);
-    return () => document.removeEventListener("keydown", down);
-  }, [onClose, open]);
-
-  if (!open) return null;
+  const panelRef = useRef<HTMLDivElement>(null);
+  const reduce = useReducedMotion();
+  useDialogFocus(open, panelRef, onClose);
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 px-4 pt-[12vh] backdrop-blur-md"
-      onClick={onClose}
-    >
-      <div className="w-full max-w-[600px]" onClick={(e) => e.stopPropagation()}>
-        <AnimatedContent trigger="mount" distance={8} duration={0.18} blur={0}>
-          <BorderGlow glowColor="40 76 57" backgroundColor="#0d1017" borderRadius={16}>
-            <div className="obsidian-hairline overflow-hidden rounded-[16px] bg-[#0d1017]/95 shadow-modal">
-              <Command label="全局命令面板">
-                <div className="relative flex items-center gap-3 border-b border-white/[0.08] px-4">
-                  <span className="font-mono text-[15px] font-bold text-[#e5a93c]">❯</span>
-                  <Command.Input
-                    autoFocus
-                    placeholder="搜索工作台、子功能、或终端动作 (如 雷达 / 风控 / 回测 / 专注)…"
-                    className="h-12 w-full bg-transparent font-mono text-[13.5px] tracking-wide text-text outline-none placeholder:text-text-3"
-                  />
-                  <kbd className="rounded-md border border-white/10 bg-[#141821] px-1.5 py-0.5 font-mono text-[10px] text-[#949ba6]">
-                    ESC
-                  </kbd>
-                  <span className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-[#e5a93c] to-transparent opacity-70" />
-                </div>
-                <Command.List className="max-h-[420px] overflow-y-auto p-2">
-                  <Command.Empty className="py-8 text-center text-[13px] text-text-3">
-                    未找到匹配的命令或页面
-                  </Command.Empty>
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: reduce ? 0.05 : 0.14, ease: "easeOut" }}
+          className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 px-4 pt-[12vh] backdrop-blur-md"
+          onClick={onClose}
+        >
+          <motion.div
+            ref={panelRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="全局命令面板"
+            tabIndex={-1}
+            initial={reduce ? { opacity: 0 } : { opacity: 0, y: 10, scale: 0.97 }}
+            animate={reduce ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
+            exit={reduce ? { opacity: 0 } : { opacity: 0, y: 6, scale: 0.98 }}
+            transition={{ duration: reduce ? 0.05 : 0.18, ease: [0.16, 1, 0.3, 1] }}
+            className="w-full max-w-[600px] outline-none"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <BorderGlow glowColor="40 76 57" backgroundColor="#0d1017" borderRadius={16}>
+              <div className="obsidian-hairline overflow-hidden rounded-[16px] bg-[#0d1017]/95 shadow-modal">
+                <Command label="全局命令面板">
+                  <div className="relative flex items-center gap-3 border-b border-white/[0.08] px-4">
+                    <span className="font-mono text-[15px] font-bold text-[#e5a93c]">❯</span>
+                    <Command.Input
+                      autoFocus
+                      placeholder="搜索工作台、子功能、或终端动作 (如 雷达 / 风控 / 回测 / 专注)…"
+                      className="h-12 w-full bg-transparent font-mono text-[13.5px] tracking-wide text-text outline-none placeholder:text-text-3"
+                    />
+                    <kbd className="rounded-md border border-white/10 bg-[#141821] px-1.5 py-0.5 font-mono text-[10px] text-[#949ba6]">
+                      ESC
+                    </kbd>
+                    <span className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-[#e5a93c] to-transparent opacity-70" />
+                  </div>
+                  <Command.List className="max-h-[420px] overflow-y-auto p-2">
+                    <Command.Empty className="py-8 text-center text-[13px] text-text-3">
+                      未找到匹配的命令或页面
+                    </Command.Empty>
 
-                  <Command.Group
-                    heading="即时终端动作"
-                    className="px-2 py-1.5 font-mono text-[10px] uppercase tracking-[0.1em] text-[#6b7280]"
-                  >
+                    <Command.Group
+                      heading="即时终端动作"
+                      className="px-2 py-1.5 font-mono text-[10px] uppercase tracking-[0.1em] text-text-3"
+                    >
                     {onOpenIgnition && (
                       <Command.Item
                         value="打开实盘准入与点火抽屉 live readiness ignition"
@@ -154,7 +159,7 @@ export function CommandPalette({
 
                   <Command.Group
                     heading="直达子功能模块"
-                    className="px-2 py-1.5 font-mono text-[10px] uppercase tracking-[0.1em] text-[#6b7280]"
+                    className="px-2 py-1.5 font-mono text-[10px] uppercase tracking-[0.1em] text-text-3"
                   >
                     {DEEP_LINKS.map((d) => (
                       <Command.Item
@@ -176,10 +181,11 @@ export function CommandPalette({
                   </Command.Group>
                 </Command.List>
               </Command>
-            </div>
-          </BorderGlow>
-        </AnimatedContent>
-      </div>
-    </div>
+              </div>
+            </BorderGlow>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

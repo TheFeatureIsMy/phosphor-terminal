@@ -95,7 +95,7 @@ export default function ResearchStatsPage() {
           {tab === "signals" && (
             <div className="pb-6">
               {!zenMode && (
-                <div className="mx-auto w-full max-w-[1520px] px-5 pt-4">
+                <div className="w-full px-5 pt-4 xl:px-7 2xl:px-8">
                   <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-2">
                     <BorderGlow
                       borderRadius={14}
@@ -219,7 +219,7 @@ export default function ResearchStatsPage() {
           {tab === "sentiment" && (
             <div className="space-y-3 pb-6">
               <MarketSentimentPage />
-              <div className="mx-auto w-full max-w-[1520px] px-5">
+              <div className="w-full px-5 xl:px-7 2xl:px-8">
                 <GlareHover
                   width="100%"
                   height="auto"

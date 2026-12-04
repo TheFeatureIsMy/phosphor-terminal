@@ -351,7 +351,7 @@ export default function CombatTerminalPage() {
               {marketScanMut.isPending ? "扫描中…" : `扫全市场找机会 (${meta.shortLabel})`}
             </SpecularButton>
             <VoltButton size="sm" onClick={() => navigate("/factory")}>
-              进入量化工厂 <ArrowRight className="size-3.5" />
+              进入策略工坊 <ArrowRight className="size-3.5" />
             </VoltButton>
           </div>
         }
@@ -377,7 +377,7 @@ export default function CombatTerminalPage() {
       )}
 
       {tab === "combat" && (
-        <div className="mx-auto flex w-full max-w-[1520px] flex-col gap-3 px-5 py-3.5">
+        <div className="flex min-h-0 w-full flex-1 flex-col gap-2.5 px-4 py-2.5 lg:px-6 xl:px-7 2xl:px-8">
           {/* 顶部紧凑 4 维遥测带（Zen 专注模式流畅收起） */}
           <AnimatePresence initial={false}>
             {!zenMode && (
@@ -386,28 +386,28 @@ export default function CombatTerminalPage() {
                 animate={{ opacity: 1, height: "auto" }}
                 exit={{ opacity: 0, height: 0 }}
                 transition={{ duration: 0.22 }}
-                className="overflow-hidden"
+                className="shrink-0 overflow-hidden"
               >
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
                   {/* KPI 1: Equity & Sparkline */}
                   <BorderGlow glowColor="40 76 57" backgroundColor="#0f1218" borderRadius={12}>
-                    <div className="flex items-center justify-between gap-2 p-3.5">
+                    <div className="flex items-center justify-between gap-2 p-3 2xl:p-3.5">
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 font-mono text-[10.5px] uppercase tracking-[0.08em] text-[#949ba6]">
-                          <span>账户净值 &amp; 收益率</span>
+                          <span className="truncate">账户净值 &amp; 收益率</span>
                           <span className={cn("font-semibold", totalPnl >= 0 ? "text-[#14c878]" : "text-[#ef455a]")}>
                             {totalPnl >= 0 ? "+" : ""}
                             {totalPnl.toFixed(2)}
                           </span>
                         </div>
-                        <div className="tnum mt-1 font-display text-2xl font-bold text-white">
+                        <div className="tnum mt-0.5 font-display text-xl font-bold text-white 2xl:mt-1 2xl:text-2xl">
                           <CountUp to={equity} from={0} prefix="$" decimals={2} />
                         </div>
-                        <div className="mt-1 font-mono text-[10.5px] text-[#949ba6]">
+                        <div className="mt-0.5 font-mono text-[10.5px] text-[#949ba6] 2xl:mt-1">
                           Sharpe {sharpe.toFixed(2)} · MaxDD {maxDd.toFixed(1)}%
                         </div>
                       </div>
-                      <svg viewBox="0 0 88 34" className="h-9 w-22 shrink-0 overflow-visible">
+                      <svg viewBox="0 0 88 34" className="hidden h-8 w-20 shrink-0 overflow-visible sm:block 2xl:h-9 2xl:w-22">
                         <defs>
                           <linearGradient id="combatEqGrad" x1="0" y1="0" x2="0" y2="1">
                             <stop
@@ -447,7 +447,7 @@ export default function CombatTerminalPage() {
 
                   {/* KPI 2: Paper Signal Attribution */}
                   <SpotlightCard
-                    className="obsidian-hairline rounded-xl border border-white/[0.08] bg-[#0f1218] p-3.5"
+                    className="obsidian-hairline rounded-xl border border-white/[0.08] bg-[#0f1218] p-3 2xl:p-3.5"
                     spotlightColor="rgba(229, 169, 60, 0.14)"
                   >
                     <div className="flex items-center justify-between font-mono text-[10.5px] uppercase tracking-[0.08em] text-[#949ba6]">
@@ -456,7 +456,7 @@ export default function CombatTerminalPage() {
                         战绩榜 →
                       </Link>
                     </div>
-                    <div className="tnum mt-1 flex items-baseline gap-2.5 font-display text-2xl font-bold text-[#e5a93c]">
+                    <div className="tnum mt-0.5 flex items-baseline gap-2.5 font-display text-xl font-bold text-[#e5a93c] 2xl:mt-1 2xl:text-2xl">
                       <span>
                         <CountUp to={openPapers.length} from={0} /> 笔在跑
                       </span>
@@ -482,40 +482,48 @@ export default function CombatTerminalPage() {
                     glareColor={manipValue >= 60 ? "#ef455a" : "#e5a93c"}
                     glareOpacity={0.14}
                   >
-                    <div className="obsidian-hairline flex w-full items-center justify-between gap-2 p-3.5">
-                      <div>
-                        <div className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-[#949ba6]">
+                    <div className="obsidian-hairline flex w-full items-center justify-between gap-2 p-3 2xl:p-3.5">
+                      <div className="min-w-0">
+                        <div className="truncate font-mono text-[10.5px] uppercase tracking-[0.08em] text-[#949ba6]">
                           操纵威胁 · {symbol}
                         </div>
-                        <div className="tnum mt-1 font-display text-2xl font-bold text-white">
+                        <div className="tnum mt-0.5 flex items-center gap-2 font-display text-xl font-bold text-white 2xl:mt-1 2xl:text-2xl">
                           <CountUp to={manipValue} from={0} suffix="/100" />
+                          <span
+                            className="inline-flex rounded border border-white/10 bg-[#141821] px-1.5 py-0.5 font-mono text-[10px] xl:hidden"
+                            style={{ color: manipValue >= 60 ? "#ef455a" : manipValue >= 35 ? "#f59e0b" : "#14c878" }}
+                          >
+                            {manipLabel}
+                          </span>
                         </div>
-                        <div className="mt-1 font-mono text-[10.5px] text-[#949ba6]">
+                        <div className="mt-0.5 truncate font-mono text-[10.5px] text-[#949ba6] 2xl:mt-1">
                           {scopedManipCases.length} 持久化案例 · 5 维识庄
                         </div>
                       </div>
-                      <SplitFlapText
-                        words={[manipLabel.slice(0, 7)]}
-                        fontSize={14}
-                        tileColor="#141821"
-                        textColor={manipValue >= 60 ? "#ef455a" : manipValue >= 35 ? "#f59e0b" : "#14c878"}
-                        gap={3}
-                        padTo={7}
-                        loop={false}
-                      />
+                      <div className="hidden shrink-0 xl:block">
+                        <SplitFlapText
+                          words={[manipLabel.slice(0, 7)]}
+                          fontSize={13}
+                          tileColor="#141821"
+                          textColor={manipValue >= 60 ? "#ef455a" : manipValue >= 35 ? "#f59e0b" : "#14c878"}
+                          gap={2.5}
+                          padTo={7}
+                          loop={false}
+                        />
+                      </div>
                     </div>
                   </GlareHover>
 
                   {/* KPI 4: Structure & Active Book */}
                   <SpotlightCard
-                    className="obsidian-hairline rounded-xl border border-white/[0.08] bg-[#0f1218] p-3.5"
+                    className="obsidian-hairline rounded-xl border border-white/[0.08] bg-[#0f1218] p-3 2xl:p-3.5"
                     spotlightColor="rgba(20, 200, 120, 0.14)"
                   >
                     <div className="flex items-center justify-between font-mono text-[10.5px] uppercase tracking-[0.08em] text-[#949ba6]">
                       <span>结构域 &amp; 实盘持仓</span>
                       <StatusMark status={activeZonesCount > 0 ? "running" : "done"} size={12} color="#14c878" />
                     </div>
-                    <div className="tnum mt-1 flex items-baseline gap-2.5 font-display text-2xl font-bold text-[#14c878]">
+                    <div className="tnum mt-0.5 flex flex-wrap items-baseline gap-2 font-display text-xl font-bold text-[#14c878] 2xl:mt-1 2xl:text-2xl">
                       <span>
                         <CountUp to={activeZonesCount} from={0} /> OB/FVG
                       </span>
@@ -523,7 +531,7 @@ export default function CombatTerminalPage() {
                         {book?.positions.length ?? 0} 实盘 / {book?.orders.length ?? 0} 挂单
                       </span>
                     </div>
-                    <div className="mt-1 font-mono text-[10.5px] text-[#949ba6]">
+                    <div className="mt-0.5 truncate font-mono text-[10.5px] text-[#949ba6] 2xl:mt-1">
                       市场体制: {structure?.market_regime ?? "识别中"} · {timeframe} 周期
                     </div>
                   </SpotlightCard>
@@ -580,9 +588,9 @@ export default function CombatTerminalPage() {
           )}
 
           {/* 三栏主战工作区 */}
-          <div className="grid grid-cols-1 items-stretch gap-3.5 xl:grid-cols-[308px_minmax(0,1fr)_344px]">
+          <div className="grid min-h-0 flex-1 grid-cols-1 items-stretch gap-3 lg:grid-cols-[264px_minmax(0,1fr)_284px] xl:grid-cols-[308px_minmax(0,1fr)_344px] 2xl:grid-cols-[360px_minmax(0,1fr)_400px]">
             {/* 左栏：自由选标 + 全市场扫描 / 庄家异动 / 热点&X */}
-            <VoltCard spotlight className="flex min-h-[580px] flex-col overflow-hidden">
+            <VoltCard spotlight className="flex min-h-[380px] flex-col overflow-hidden lg:min-h-0">
               <div className="space-y-2 border-b border-white/[0.06] p-3">
                 <div className="flex items-center gap-1.5">
                   <div className="relative flex-1">
@@ -710,10 +718,10 @@ export default function CombatTerminalPage() {
                 )}
               </div>
 
-              <div className="max-h-[520px] flex-1 overflow-y-auto p-2">
+              <div className="max-h-[420px] min-h-0 flex-1 overflow-y-auto p-2 lg:max-h-none">
                 {leftFeed === "market" ? (
                   activeMarketHits.length === 0 ? (
-                    <div className="flex flex-col items-center gap-2.5 p-5 text-center text-[12px] text-text-3">
+                    <div className="flex flex-col items-center gap-2 p-3.5 text-center text-[12px] text-text-3 xl:p-5">
                       <Radar className="size-6 text-[#e5a93c]" />
                       <div className="font-medium text-text">全市场机会扫描就绪</div>
                       <span className="text-[11px] leading-relaxed text-[#949ba6]">
@@ -986,7 +994,7 @@ export default function CombatTerminalPage() {
             </VoltCard>
 
             {/* 中区：一图统合 K线 + OHLC HUD + Topography 断连引导 */}
-            <VoltCard voltBorder className="flex flex-col overflow-hidden">
+            <VoltCard voltBorder className="flex min-h-[380px] flex-col overflow-hidden lg:min-h-0">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] px-4 py-2.5">
                 <div className="flex flex-wrap items-center gap-2.5">
                   <span className="font-mono text-[14px] font-bold text-text">{symbol}</span>
@@ -1041,7 +1049,7 @@ export default function CombatTerminalPage() {
                 </div>
               </div>
 
-              <div className={cn("relative transition-[height] duration-300", zenMode ? "h-[540px]" : "h-[430px]")}>
+              <div className={cn("relative min-h-[260px] flex-1 transition-[height] duration-300 lg:min-h-[220px] xl:min-h-[300px]", zenMode && "lg:min-h-[400px]")}>
                 {candles.length > 0 ? (
                   <>
                     <DeskChart candles={candles} priceLines={priceLines} markers={markers} volume />
@@ -1114,19 +1122,19 @@ export default function CombatTerminalPage() {
                 )}
               </div>
 
-              <div className="grid grid-cols-1 divide-y divide-white/[0.06] border-t border-white/[0.06] bg-[#0a0c11]/75 px-4 py-2 font-mono text-[11px] sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-                <div className="flex items-center gap-2 py-0.5 sm:py-0">
+              <div className="grid shrink-0 grid-cols-1 divide-y divide-white/[0.06] border-t border-white/[0.06] bg-[#0a0c11]/75 px-3.5 py-2 font-mono text-[11px] sm:grid-cols-3 sm:divide-x sm:divide-y-0 xl:px-4">
+                <div className="flex min-w-0 items-center gap-1.5 py-0.5 sm:py-0 sm:pr-2">
                   <StatusMark status={activeZonesCount > 0 ? "running" : "done"} size={11} color="#14c878" />
-                  <span className="text-text-3">结构状态:</span>
-                  <span className="text-text">
+                  <span className="shrink-0 whitespace-nowrap text-text-3">结构状态:</span>
+                  <span className="truncate text-text">
                     {structure?.market_regime ?? "识别中"} · {activeZonesCount} 活跃区
                   </span>
                 </div>
-                <div className="flex items-center gap-2 py-0.5 sm:py-0 sm:pl-3">
+                <div className="flex items-center gap-1.5 whitespace-nowrap py-0.5 sm:py-0 sm:pl-3">
                   <span className="text-text-3">活跃实盘持仓:</span>
                   <span className="text-text"><CountUp to={book?.positions.length ?? 0} from={0} /> 笔</span>
                 </div>
-                <div className="flex items-center gap-2 py-0.5 sm:py-0 sm:pl-3">
+                <div className="flex items-center gap-1.5 whitespace-nowrap py-0.5 sm:py-0 sm:pl-3">
                   <span className="text-text-3">进行中 Paper:</span>
                   <span className="text-[#e5a93c]"><CountUp to={openPapers.length} from={0} /> 笔</span>
                 </div>
@@ -1134,7 +1142,7 @@ export default function CombatTerminalPage() {
             </VoltCard>
 
             {/* 右栏：常驻信号 / Paper 与实盘持仓双态行动轨 */}
-            <VoltCard spotlight className="flex flex-col overflow-hidden">
+            <VoltCard spotlight className="flex min-h-[380px] flex-col overflow-hidden lg:min-h-0">
               <div className="space-y-2 border-b border-white/[0.06] p-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-text-2">
@@ -1160,7 +1168,7 @@ export default function CombatTerminalPage() {
                 />
               </div>
 
-              <div className="max-h-[520px] flex-1 space-y-2.5 overflow-y-auto p-3">
+              <div className="max-h-[420px] min-h-0 flex-1 space-y-2.5 overflow-y-auto p-3 lg:max-h-none">
                 {rightTab === "book" ? (
                   <>
                     {(book?.positions ?? []).length === 0 && (book?.orders ?? []).length === 0 ? (

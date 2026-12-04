@@ -3,7 +3,7 @@ import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import path from "node:path";
 
-const apiTarget = process.env.VITE_API_TARGET || "http://localhost:8000";
+const apiTarget = process.env.VITE_API_TARGET || "http://127.0.0.1:8000";
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
@@ -12,7 +12,22 @@ export default defineConfig({
       "@": path.resolve(__dirname, "./src"),
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          "react-vendor": ["react", "react-dom", "react-router-dom"],
+          "query-vendor": ["@tanstack/react-query"],
+          "motion-vendor": ["motion", "framer-motion", "gsap"],
+          "charts-vendor": ["lightweight-charts"],
+          "flow-vendor": ["@xyflow/react", "dagre"],
+          "icons-vendor": ["lucide-react", "@hugeicons/react", "@hugeicons/core-free-icons"],
+        },
+      },
+    },
+  },
   server: {
+    host: true,
     port: 5173,
     watch: {
       ignored: ["**/src-tauri/**"],

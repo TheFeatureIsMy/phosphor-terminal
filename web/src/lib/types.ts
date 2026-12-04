@@ -664,6 +664,7 @@ export interface AIResearchRun {
   asset_type: string;
   analysis_date: string;
   provider: string;
+  runtime_config?: Record<string, unknown>;
   status: string;
   rating: string | null;
   confidence: number | null;

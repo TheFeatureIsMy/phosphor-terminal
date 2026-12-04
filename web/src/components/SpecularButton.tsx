@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useRef, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from 'react';
+import { useTheme } from '@/theme/ThemeProvider';
+import { resolveThemeColor } from '@/theme/resolveToken';
 
 const SIZES: Record<SpecularButtonSize, string> = {
   sm: 'px-5 py-2.5 text-[0.875rem]',
@@ -242,13 +244,23 @@ const SpecularButton = ({
   style,
   ...rest
 }: SpecularButtonProps) => {
+  const { isDark } = useTheme();
   const buttonRef = useRef<HTMLButtonElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wakeRef = useRef<(() => void) | null>(null);
+  const resolvedTextColor =
+    !isDark && ['#f5f5f5', '#ffffff', '#eef0f3', '#e2e8f0'].includes(String(textColor).trim().toLowerCase())
+      ? '#0f172a'
+      : resolveThemeColor(textColor, 'var(--text)');
+  const resolvedLineColor =
+    !isDark && String(lineColor).trim().toLowerCase() === '#ffffff' ? '#d97706' : String(lineColor);
+  const resolvedBaseColor =
+    !isDark && String(baseColor).trim().toLowerCase() === '#525252' ? '#cbd5e1' : String(baseColor);
+  const resolvedTintOpacity = !isDark && tintOpacity < 0.16 ? 0.16 : tintOpacity;
   const settings: Settings = {
     radius: Math.max(0, radius),
-    lineColor: String(lineColor),
-    baseColor: String(baseColor),
+    lineColor: resolvedLineColor,
+    baseColor: resolvedBaseColor,
     intensity: Math.max(0, intensity),
     idleIntensity: clamp(idleIntensity, 0, 1),
     shineSize: Math.max(0, shineSize),
@@ -490,9 +502,9 @@ const SpecularButton = ({
         {
           '--sb-radius': `${radius}px`,
           '--sb-tint': tint,
-          '--sb-tint-opacity': tintOpacity,
+          '--sb-tint-opacity': resolvedTintOpacity,
           '--sb-blur': `${blur}px`,
-          '--sb-text-color': textColor,
+          '--sb-text-color': resolvedTextColor,
           ...style
         } as CSSProperties
       }

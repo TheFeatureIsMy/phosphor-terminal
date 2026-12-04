@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { resolveThemeColor } from '@/theme/resolveToken';
 import { HugeiconsIcon } from '@hugeicons/react';
 import {
   CommandLineIcon,
@@ -191,8 +192,8 @@ const CallChip: React.FC<CallChipProps> = ({
           '--cc-pad': `${Math.round(size * 0.35)}px`,
           '--cc-gap': `${Math.round(font * 0.55)}px`,
           '--cc-radius': `${radius}px`,
-          '--cc-color': color,
-          '--cc-surface': surfaceColor,
+          '--cc-color': resolveThemeColor(color, 'var(--text-2)'),
+          '--cc-surface': resolveThemeColor(surfaceColor, 'var(--surface)'),
           '--cc-progress': progressColor,
           '--cc-progress-pct': `${progressOpacity * 100}%`,
           '--cc-done': doneColor,

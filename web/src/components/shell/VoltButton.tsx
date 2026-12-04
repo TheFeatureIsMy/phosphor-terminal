@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ButtonHTMLAttributes, ReactNode } from "react";
 import ClickSpark from "@/components/reactbits/ClickSpark/ClickSpark";
 import { cn } from "@/lib/utils";
 
@@ -35,27 +35,25 @@ export function VoltButton({
   className,
   children,
   type = "button",
+  ...rest
 }: {
   variant?: Variant;
   size?: Size;
   icon?: ReactNode;
-  disabled?: boolean;
-  onClick?: () => void;
-  className?: string;
-  type?: "button" | "submit" | "reset";
   children: ReactNode;
-}) {
+} & Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children">) {
   const btn = (
     <button
       type={type}
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        "inline-flex items-center justify-center transition-all duration-150 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50",
+        "inline-flex cursor-pointer items-center justify-center transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-150 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100",
         variantCls[variant],
         sizeCls[size],
         className
       )}
+      {...rest}
     >
       {icon && <span className="[&>svg]:size-4">{icon}</span>}
       {children}

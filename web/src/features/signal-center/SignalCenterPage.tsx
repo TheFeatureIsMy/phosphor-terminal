@@ -22,6 +22,7 @@ import {
 } from "@/lib/hooks";
 import type { SignalSummary } from "@/lib/types";
 import { symbolMatchesMarket, useMarketScope } from "@/lib/market";
+import { useZenMode } from "@/lib/zen";
 import { cn } from "@/lib/utils";
 
 /* 币种色(对齐 Swift signalSymbolColor) */
@@ -120,6 +121,7 @@ function FilterRow({
 
 export default function SignalCenterPage() {
   const { market, meta } = useMarketScope();
+  const { zenMode } = useZenMode();
   const { data: signals } = useSignals();
   const [source, setSource] = useState("全部");
   const [symbol, setSymbol] = useState("全部");
@@ -190,7 +192,7 @@ export default function SignalCenterPage() {
   ];
 
   return (
-    <div className="mx-auto w-full max-w-[1520px] space-y-3.5 px-5 py-3.5">
+    <div className="w-full space-y-3.5 px-5 py-3.5 xl:px-7 2xl:px-8">
       <FadeIn index={0}>
         <PageHeader
           eyebrow="SIGNAL CENTER · 信号中枢"
@@ -199,53 +201,64 @@ export default function SignalCenterPage() {
         />
       </FadeIn>
 
-      {/* 统计卡行 */}
-      <FadeIn index={1}>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-          {statCards.map((c) => (
-            <VoltCard key={c.label} className="px-4 py-3">
-              <div className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-text-2">{c.label}</div>
-              <div
-                className="tnum mt-1 font-display text-[26px] font-bold leading-none"
-                style={{ color: c.color ?? "var(--text)" }}
-              >
-                <CountUp to={c.value} from={0} />
-              </div>
-            </VoltCard>
-          ))}
-        </div>
-      </FadeIn>
+      {/* 统计卡行（专注模式下折叠） */}
+      {!zenMode && (
+        <FadeIn index={1}>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+            {statCards.map((c) => (
+              <VoltCard key={c.label} className="px-4 py-3">
+                <div className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-text-2">{c.label}</div>
+                <div
+                  className="tnum mt-1 font-display text-[26px] font-bold leading-none"
+                  style={{ color: c.color ?? "var(--text)" }}
+                >
+                  <CountUp to={c.value} from={0} />
+                </div>
+              </VoltCard>
+            ))}
+          </div>
+        </FadeIn>
+      )}
 
-      {/* 紧凑 2 列多维过滤卡 */}
-      <FadeIn index={2}>
-        <VoltCard className="grid grid-cols-1 gap-x-6 gap-y-3 p-4 xl:grid-cols-2">
-          <FilterRow label="来源" options={SOURCES} value={source} onChange={setSource} />
-          <FilterRow label="标的" options={symbolOptions} value={symbol} onChange={setSymbol} />
+      {/* 过滤卡：专注模式收敛为单行状态+方向快速条 */}
+      {zenMode ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-2">
+          <FilterRow label="状态" options={STATUSES} value={status} onChange={setStatus} />
           <FilterRow label="方向" options={DIRECTIONS} value={direction} onChange={setDirection} />
-          <div className="flex flex-wrap items-center gap-4">
-            <FilterRow label="状态" options={STATUSES} value={status} onChange={setStatus} />
-          </div>
-          <div className="xl:col-span-2">
-            <FilterRow label="排序" options={SORTS} value={sort} onChange={setSort} />
-          </div>
-        </VoltCard>
-      </FadeIn>
-
-      {/* 冲突裁决条 */}
-      <FadeIn index={3}>
-        <BorderGlow glowColor={conflicts > 0 ? "353 84 60" : "40 76 57"} backgroundColor="#0f1218" borderRadius={12}>
-          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-[13px]">
-            <div className="flex items-center gap-2.5">
-              <AlertTriangle className={cn("size-4", conflicts > 0 ? "text-bear" : "text-warn")} />
-              <span className="font-semibold text-text">多空冲突裁决监控</span>
-              <span className="font-mono text-xs text-text-3">{conflicts} 组待裁决</span>
+        </div>
+      ) : (
+        <FadeIn index={2}>
+          <VoltCard className="grid grid-cols-1 gap-x-6 gap-y-3 p-4 xl:grid-cols-2">
+            <FilterRow label="来源" options={SOURCES} value={source} onChange={setSource} />
+            <FilterRow label="标的" options={symbolOptions} value={symbol} onChange={setSymbol} />
+            <FilterRow label="方向" options={DIRECTIONS} value={direction} onChange={setDirection} />
+            <div className="flex flex-wrap items-center gap-4">
+              <FilterRow label="状态" options={STATUSES} value={status} onChange={setStatus} />
             </div>
-            <span className={cn("font-mono text-xs", conflicts > 0 ? "text-bear" : "text-bull")}>
-              {conflicts > 0 ? "存在同标的相反方向活跃信号，请点开详情人工裁定" : "当前活跃信号无多空冲突"}
-            </span>
-          </div>
-        </BorderGlow>
-      </FadeIn>
+            <div className="xl:col-span-2">
+              <FilterRow label="排序" options={SORTS} value={sort} onChange={setSort} />
+            </div>
+          </VoltCard>
+        </FadeIn>
+      )}
+
+      {/* 冲突裁决条：专注模式仅当真正存在冲突时才警示 */}
+      {(!zenMode || conflicts > 0) && (
+        <FadeIn index={3}>
+          <BorderGlow glowColor={conflicts > 0 ? "353 84 60" : "40 76 57"} backgroundColor="#0f1218" borderRadius={12}>
+            <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-[13px]">
+              <div className="flex items-center gap-2.5">
+                <AlertTriangle className={cn("size-4", conflicts > 0 ? "text-bear" : "text-warn")} />
+                <span className="font-semibold text-text">多空冲突裁决监控</span>
+                <span className="font-mono text-xs text-text-3">{conflicts} 组待裁决</span>
+              </div>
+              <span className={cn("font-mono text-xs", conflicts > 0 ? "text-bear" : "text-bull")}>
+                {conflicts > 0 ? "存在同标的相反方向活跃信号，请点开详情人工裁定" : "当前活跃信号无多空冲突"}
+              </span>
+            </div>
+          </BorderGlow>
+        </FadeIn>
+      )}
 
       {/* 信号表 */}
       <FadeIn index={4}>

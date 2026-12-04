@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from app.services.providers.base import (
     HealthCheckResult, ProviderCategory, ProviderStatus, RateLimitInfo,
 )
+from app.services.providers.categories.llm._openai_compat import openai_compatible_chat
 
 
 class OllamaConfig(BaseModel):
@@ -44,3 +45,22 @@ class OllamaProvider:
 
     def mask_config(self, config):
         return dict(config)
+
+    async def chat(
+        self,
+        messages: list[dict[str, str]],
+        credentials: dict,
+        config: dict,
+        temperature: float = 0.3,
+        max_tokens: int = 4096,
+    ):
+        cfg = self.config_schema.model_validate(config)
+        return await openai_compatible_chat(
+            provider_label="OLLAMA",
+            base_url=f"{cfg.base_url.rstrip('/')}/v1",
+            model=cfg.model,
+            timeout_s=cfg.timeout_s,
+            messages=messages,
+            temperature=temperature,
+            max_tokens=max_tokens,
+        )

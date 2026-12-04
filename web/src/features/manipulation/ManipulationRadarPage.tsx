@@ -7,7 +7,6 @@ import {
   ArrowRight,
   Cpu,
   Crosshair,
-  History,
   MoreHorizontal,
   Plus,
   Radar as RadarIcon,
@@ -17,7 +16,8 @@ import {
   Sparkles,
   TrendingUp,
 } from "lucide-react";
-import { CustomSurveillanceRadar } from "@/components/radar/CustomSurveillanceRadar";
+import { RadarReplayStage } from "./RadarReplayStage";
+import { RadarScannerRibbon } from "./RadarScannerRibbon";
 import GlareHover from "@/components/GlareHover";
 import LatticeLoader from "@/components/LatticeLoader";
 import RubberSegment from "@/components/RubberSegment";
@@ -53,6 +53,7 @@ import {
 } from "@/lib/hooks";
 import { inferMarketFromSymbol, symbolMatchesMarket, useMarketScope } from "@/lib/market";
 import { useToast } from "@/lib/toast";
+import { useZenMode } from "@/lib/zen";
 import { cn } from "@/lib/utils";
 import { apiUrl } from "@/shared/config";
 
@@ -76,29 +77,6 @@ function normalizePct(val: number): number {
   const num = Number.isFinite(val) ? val : 0;
   const scaled = num > 1 ? num : num * 100;
   return Math.min(Math.max(scaled, 0), 100);
-}
-
-function riskTone(level: string): string {
-  const k = level.toLowerCase();
-  if (k === "low") return "var(--bull)";
-  if (k === "medium") return "var(--warn)";
-  return "var(--bear)";
-}
-
-function ScoreBar({ label, value }: { label: string; value: number }) {
-  const pct = normalizePct(value);
-  const tone = pct < 35 ? "var(--bull)" : pct < 60 ? "var(--warn)" : "var(--bear)";
-  return (
-    <div className="flex items-center gap-2.5">
-      <span className="w-24 font-mono text-[10px] uppercase tracking-wide text-text-3">{label}</span>
-      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface">
-        <div className="h-full rounded-full transition-[width] duration-500" style={{ width: `${pct}%`, background: tone }} />
-      </div>
-      <span className="tnum w-10 text-right font-mono text-[11px] font-semibold" style={{ color: tone }}>
-        {pct.toFixed(0)}
-      </span>
-    </div>
-  );
 }
 
 /* ---------------- 雷达创建 / 扫描弹窗 ---------------- */
@@ -522,6 +500,7 @@ export default function ManipulationRadarPage() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const { notify } = useToast();
+  const { zenMode } = useZenMode();
   const { market, meta } = useMarketScope();
   const [wsLive, setWsLive] = useState(false);
   const [activeOnly, setActiveOnly] = useState(true);
@@ -582,9 +561,10 @@ export default function ManipulationRadarPage() {
   const [createSymbol, setCreateSymbol] = useState(() => searchParams.get("symbol") || meta.defaultSymbol);
   const [selectedSymbolIdx, setSelectedSymbolIdx] = useState(0);
   const [lockedMarketSymbol, setLockedMarketSymbol] = useState<string | null>(null);
-  const [selectedAxis, setSelectedAxis] = useState("M1");
+  const [selectedLayerKey, setSelectedLayerKey] = useState<string>("B_orderbook");
   const [stageFilter, setStageFilter] = useState<string>("all");
   const [activeCaseId, setActiveCaseId] = useState<string | null>(null);
+  const pushSignalMut = usePushManipulationSignal();
 
   useEffect(() => {
     setCreateSymbol(meta.defaultSymbol);
@@ -629,42 +609,20 @@ export default function ManipulationRadarPage() {
   const byStage = radarOverview?.by_stage ?? {};
   const firstSignal = signalsData?.signals?.[0]?.signal;
 
-  const marketBlips = useMemo(() => {
-    if (marketHits.length > 0) {
-      return marketHits.slice(0, 12).map((h) => ({
-        symbol: h.symbol,
-        score: h.score,
-        direction: h.direction,
-        tag: h.tags?.[0],
-      }));
-    }
-    return scoreList.slice(0, 10).map((s) => ({
-      symbol: s.symbol,
-      score: normalizePct(s.manipulation_score),
-      direction: normalizePct(s.manipulation_score) >= 65 ? "short" : "long",
-    }));
-  }, [marketHits, scoreList]);
-
-  const activeTargetSymbol = lockedMarketSymbol ?? scoreList[selectedSymbolIdx]?.symbol ?? marketBlips[0]?.symbol ?? meta.defaultSymbol;
+  const activeTargetSymbol =
+    lockedMarketSymbol ??
+    marketHits[0]?.symbol ??
+    scoreList[selectedSymbolIdx]?.symbol ??
+    filteredCases[0]?.symbol ??
+    meta.defaultSymbol;
   const lead = scoreList.find((s) => s.symbol === activeTargetSymbol) ?? scoreList[selectedSymbolIdx] ?? scoreList[0];
   const leadScorePct = lead ? Math.round(normalizePct(lead.manipulation_score)) : 0;
 
-  const radarAxes = useMemo(
-    () =>
-      lead
-        ? [
-            { code: "M1", layer: "L1", label: "猎杀止损", score: Math.round(normalizePct(lead.stop_hunt_score)) },
-            { code: "M2", layer: "L1", label: "拉砸洗盘", score: Math.round(normalizePct(lead.pump_dump_score)) },
-            { code: "M3", layer: "L2", label: "流陷阱", score: Math.round(normalizePct(lead.liquidity_trap_score)) },
-            { code: "M4", layer: "L3", label: "持仓集中", score: Math.round(normalizePct(lead.holder_concentration_score ?? 0)) },
-            { code: "M5", layer: "L4", label: "费率挤压", score: Math.round(normalizePct(lead.funding_squeeze_score ?? 0)) },
-            { code: "M6", layer: "L5", label: "综合指标", score: Math.round(normalizePct(lead.manipulation_score)) },
-          ]
-        : [],
-    [lead]
-  );
-
   const activeMarketHit = marketHits.find((h) => h.symbol === activeTargetSymbol) ?? marketHits[0];
+  const activeStageCase =
+    filteredCases.find((c) => c.symbol === activeTargetSymbol) ??
+    scopedCases.find((c) => c.symbol === activeTargetSymbol);
+  const { data: stageCaseDetail } = useManipulationCaseDetail(activeStageCase?.id ?? null);
 
   const handleFullMarketRadarSweep = () => {
     runMarketSweep.mutate(
@@ -692,16 +650,27 @@ export default function ManipulationRadarPage() {
     );
   };
 
+  const layerFallbackScores: Record<string, number | null> = {
+    A_price: lead ? Math.max(normalizePct(lead.stop_hunt_score), normalizePct(lead.pump_dump_score)) : null,
+    B_orderbook: lead ? normalizePct(lead.liquidity_trap_score) : null,
+    C_onchain: lead ? normalizePct(lead.holder_concentration_score) : null,
+    D_social: lead ? normalizePct(lead.manipulation_score) : null,
+    E_cross_market: lead ? normalizePct(lead.funding_squeeze_score) : null,
+  };
+  const selectedLayerDetail = stageCaseDetail?.evidence_layers?.[selectedLayerKey];
+  const conservativeSignal = stageCaseDetail?.trading_signal?.conservative ?? firstSignal;
+  const aggressiveSignal = stageCaseDetail?.trading_signal?.aggressive;
+
   return (
-    <div className="mx-auto w-full max-w-[1520px] space-y-3.5 px-5 py-3.5">
-      <FadeIn index={0}>
+    <div className="w-full space-y-3.5 px-5 py-3.5 xl:px-7 2xl:px-8">
+      <FadeIn index={0} className="space-y-3">
         <PageHeader
           eyebrow={`${meta.shortLabel.toUpperCase()} · MULTI-MARKET RADAR`}
           title="全市场全景雷达"
-          subtitle={`在「${meta.label}」全域扫盘发现异动标的（避险防骗炮 / 顺势抓突破），并将雷达信号直接写入量化策略。`}
+          subtitle={`在「${meta.label}」全域扫盘捕获异动（作案过程回放 / 盘口诱捕拆解 / 双向反制），并将雷达信号直接写入量化策略。`}
           trailing={
             <div className="relative flex flex-wrap items-center gap-2">
-              <WarmTooltip content="扫描当前所选市场全部活跃标的，自动识别异常放量与诱多骗炮并打点到雷达盘">
+              <WarmTooltip content="扫描当前所选市场全部活跃标的，自动识别异常放量与诱多骗炮并更新狩猎示波带">
                 <SpecularButton
                   size="sm"
                   tint="#e5a93c"
@@ -775,325 +744,476 @@ export default function ManipulationRadarPage() {
             </div>
           }
         />
+
+        {/* 顶部全域狩猎脉冲示波带 */}
+        <RadarScannerRibbon
+          hits={marketHits}
+          scores={scoreList}
+          cases={scopedCases}
+          activeSymbol={activeTargetSymbol}
+          marketLabel={meta.shortLabel}
+          wsLive={wsLive}
+          scanning={runMarketSweep.isPending}
+          onSelectSymbol={(sym) => {
+            setLockedMarketSymbol(sym);
+            const idx = scoreList.findIndex((s) => s.symbol === sym);
+            if (idx >= 0) setSelectedSymbolIdx(idx);
+          }}
+        />
       </FadeIn>
 
-      {/* 5-Stage Manipulation Lifecycle FSM */}
-      <FadeIn index={1}>
-        <div className="grid grid-cols-2 gap-2 rounded-xl border border-white/[0.08] bg-[#0f1218] p-3 font-mono text-xs md:grid-cols-6">
-          <button
-            type="button"
-            onClick={() => setStageFilter("all")}
-            className={cn(
-              "rounded-lg border px-2.5 py-2 text-center transition",
-              stageFilter === "all"
-                ? "border-[#e5a93c] bg-[#e5a93c]/15 font-bold text-[#e5a93c]"
-                : "border-white/[0.07] bg-[#141720] text-[#949ba6] hover:text-white"
-            )}
-          >
-            全部 ({scopedCases.length})
-          </button>
-          {FSM_STAGES.map((st) => {
-            const count = Number(byStage[st.key] ?? 0);
-            const active = stageFilter === st.key;
-            return (
-              <button
-                key={st.key}
-                type="button"
-                onClick={() => setStageFilter(active ? "all" : st.key)}
-                className={cn(
-                  "rounded-lg border px-2.5 py-2 text-center transition",
-                  active
-                    ? "border-[#e5a93c] bg-[#e5a93c]/15 font-bold text-[#e5a93c]"
-                    : count > 0
-                    ? "border-[#14c878]/35 bg-[#14c878]/10 text-[#14c878]"
-                    : "border-white/[0.07] bg-[#141720] text-[#6b7280] hover:text-[#cbd5e1]"
-                )}
-              >
-                {st.label} ({count})
-              </button>
-            );
-          })}
-        </div>
-      </FadeIn>
-
-      <div className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-12">
-        {/* 左栏 7 列：始终渲染的全市场动态雷达 + 策略联动三通道 */}
-        <FadeIn index={2} className="lg:col-span-7">
-          <VoltCard spotlight className="flex h-full flex-col overflow-hidden">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-3">
-              <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
-                <RadarIcon className="size-4 text-[#e5a93c]" />
-                全景扫盘雷达 · {activeTargetSymbol}
-              </div>
-              <span className="font-mono text-[10.5px] text-text-3">
-                {marketBlips.length > 0
-                  ? `盘面已锁定 ${marketBlips.length} 个异动点 · 点击绿/金点位即刻切换`
-                  : "旋转待命中 · 点击右上角扫盘把全市场目标打点上来"}
-              </span>
-            </div>
-
-            <div className="flex flex-1 flex-col gap-4 p-5">
-              <CustomSurveillanceRadar
-                axes={radarAxes}
-                overallScore={leadScorePct}
-                selectedCode={selectedAxis}
-                onSelectAxis={setSelectedAxis}
-                marketBlips={marketBlips}
-                activeSymbol={activeTargetSymbol}
-                scanning={runMarketSweep.isPending}
-                onSelectBlip={(sym) => {
-                  setLockedMarketSymbol(sym);
-                  const idx = scoreList.findIndex((s) => s.symbol === sym);
-                  if (idx >= 0) setSelectedSymbolIdx(idx);
-                }}
-              />
-
-              {/* 雷达如何联动我的量化策略：三大明确收益出口 */}
-              <div className="rounded-xl border border-[#e5a93c]/20 bg-[#121620] p-3.5">
-                <div className="mb-2.5 flex items-center justify-between">
-                  <span className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[#e5a93c]">
-                    雷达联动量化策略 · 当前目标 {activeTargetSymbol}
-                  </span>
-                  <span className="text-[11px] text-text-3">操作后直接作用于策略选币与交易护盾</span>
-                </div>
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                  <button
-                    type="button"
-                    onClick={() => navigate(`/factory?tab=compose&keyword=${encodeURIComponent(activeTargetSymbol)}`)}
-                    className="flex flex-col items-start gap-1 rounded-lg border border-white/[0.07] bg-[#0b0e14] p-2.5 text-left transition hover:border-[#ef455a]/50"
-                  >
-                    <span className="flex items-center gap-1.5 text-[12px] font-semibold text-[#fda4af]">
-                      <ShieldAlert className="size-3.5" /> ① 避险加过滤
-                    </span>
-                    <span className="text-[10.5px] leading-snug text-text-3">
-                      防止策略在诱多/插针标的开仓，自动过滤风险币对
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (activeMarketHit?.id) {
-                        promoteHitMut.mutate(
-                          { hitId: activeMarketHit.id, openPaper: true },
-                          {
-                            onSuccess: (r) => notify("已开启 Paper 跟单", `${r.symbol} 已生成信号并开始 72h 零资金模拟验证`, "bull"),
-                            onError: (e) => notify("触发失败", e instanceof Error ? e.message : "请先扫描生成目标", "bear"),
-                          },
-                        );
-                      } else {
-                        handleFullMarketRadarSweep();
-                      }
-                    }}
-                    className="flex flex-col items-start gap-1 rounded-lg border border-white/[0.07] bg-[#0b0e14] p-2.5 text-left transition hover:border-[#14c878]/50"
-                  >
-                    <span className="flex items-center gap-1.5 text-[12px] font-semibold text-[#14c878]">
-                      <ShieldCheck className="size-3.5" /> ② Paper 零风险跟单
-                    </span>
-                    <span className="text-[10.5px] leading-snug text-text-3">
-                      {activeMarketHit?.id ? "一键按雷达方向开启模拟仓检验真实胜率" : "先扫盘捕捉目标后再开启 Paper 验证"}
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => navigate("/factory?tab=backtest")}
-                    className="flex flex-col items-start gap-1 rounded-lg border border-white/[0.07] bg-[#0b0e14] p-2.5 text-left transition hover:border-[#e5a93c]/50"
-                  >
-                    <span className="flex items-center gap-1.5 text-[12px] font-semibold text-[#e5a93c]">
-                      <TrendingUp className="size-3.5" /> ③ 注入全市场回测
-                    </span>
-                    <span className="text-[10.5px] leading-snug text-text-3">
-                      在历史全市场回放该雷达条件，验证盈亏比与回撤
-                    </span>
-                  </button>
-                </div>
-              </div>
-
-              {/* 6 维 A-E 操纵分分解 (恢复五层细节指标条) */}
-              <div className="rounded-xl border border-white/[0.08] bg-[#121620] p-3.5">
-                <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[#eef0f3]">
-                    5 层 6 维反庄分解 · {activeTargetSymbol}
-                  </span>
-                  <div className="flex items-center gap-2 font-mono text-[10.5px]">
-                    <span
-                      className="rounded px-2 py-0.5 font-semibold"
-                      style={{
-                        color: lead ? riskTone(lead.risk_level) : "#949ba6",
-                        background: lead ? "rgba(229,169,60,0.12)" : "rgba(255,255,255,0.05)",
-                      }}
-                    >
-                      {lead ? `${lead.risk_level.toUpperCase()} · ${leadScorePct}/100` : `${meta.shortLabel} 待扫盘评分`}
-                    </span>
-                    {!lead && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCreateSymbol(activeTargetSymbol);
-                          setShowCreate(true);
-                        }}
-                        className="text-[#e5a93c] hover:underline"
-                      >
-                        立即审计 →
-                      </button>
-                    )}
-                  </div>
-                </div>
-                <div className="grid grid-cols-1 gap-x-5 gap-y-2 sm:grid-cols-2">
-                  <ScoreBar label="L1 猎杀止损" value={lead?.stop_hunt_score ?? 0} />
-                  <ScoreBar label="L1 拉砸洗盘" value={lead?.pump_dump_score ?? 0} />
-                  <ScoreBar label="L2 流陷阱" value={lead?.liquidity_trap_score ?? 0} />
-                  <ScoreBar label="L3 持仓集中" value={lead?.holder_concentration_score ?? 0} />
-                  <ScoreBar label="L4 费率挤压" value={lead?.funding_squeeze_score ?? 0} />
-                  <ScoreBar label="L5 综合操纵" value={lead?.manipulation_score ?? 0} />
-                </div>
-              </div>
-
-              {/* 双策略组防火墙裁决卡 */}
-              <div className="grid w-full grid-cols-2 gap-2.5 text-xs">
-                <GlareHover
-                  width="100%"
-                  height="auto"
-                  borderRadius="10px"
-                  background={leadScorePct >= 70 ? "rgba(239,69,90,0.1)" : "#141821"}
-                  borderColor={leadScorePct >= 70 ? "rgba(239,69,90,0.4)" : "rgba(255,255,255,0.08)"}
-                  glareColor={leadScorePct >= 70 ? "#ef455a" : "#14c878"}
-                  glareOpacity={0.14}
+      {/* 5-Stage Manipulation Lifecycle FSM (hidden in Focus Mode) */}
+      {!zenMode && (
+        <FadeIn index={1}>
+          <div className="grid grid-cols-2 gap-2 rounded-xl border border-white/[0.08] bg-[#0f1218] p-2.5 font-mono text-xs md:grid-cols-6">
+            <button
+              type="button"
+              onClick={() => setStageFilter("all")}
+              className={cn(
+                "rounded-lg border px-2.5 py-2 text-center transition",
+                stageFilter === "all"
+                  ? "border-[#e5a93c] bg-[#e5a93c]/15 font-bold text-[#e5a93c]"
+                  : "border-white/[0.07] bg-[#141720] text-[#949ba6] hover:text-white"
+              )}
+            >
+              全部 ({scopedCases.length})
+            </button>
+            {FSM_STAGES.map((st) => {
+              const count = Number(byStage[st.key] ?? 0);
+              const active = stageFilter === st.key;
+              return (
+                <button
+                  key={st.key}
+                  type="button"
+                  onClick={() => setStageFilter(active ? "all" : st.key)}
+                  className={cn(
+                    "rounded-lg border px-2.5 py-2 text-center transition",
+                    active
+                      ? "border-[#e5a93c] bg-[#e5a93c]/15 font-bold text-[#e5a93c]"
+                      : count > 0
+                      ? "border-[#14c878]/35 bg-[#14c878]/10 text-[#14c878]"
+                      : "border-white/[0.07] bg-[#141720] text-[#6b7280] hover:text-[#cbd5e1]"
+                  )}
                 >
-                  <div className="w-full p-3">
-                    <strong className="text-white">保守避险策略组</strong>
-                    <div className={cn("mt-1 font-mono text-[11px]", leadScorePct >= 70 ? "text-bear" : "text-bull")}>
-                      {firstSignal?.action ? `${firstSignal.action} (${firstSignal.sizing || "standard"})` : leadScorePct >= 70 ? "禁止新开多单 (HARD BLOCK)" : "当前市场环境健康 · 1.0x 放行"}
-                    </div>
-                  </div>
-                </GlareHover>
-                <GlareHover
-                  width="100%"
-                  height="auto"
-                  borderRadius="10px"
-                  background={leadScorePct >= 70 ? "rgba(245,158,11,0.1)" : "#141821"}
-                  borderColor={leadScorePct >= 70 ? "rgba(245,158,11,0.4)" : "rgba(255,255,255,0.08)"}
-                  glareColor={leadScorePct >= 70 ? "#f59e0b" : "#14c878"}
-                  glareOpacity={0.14}
-                >
-                  <div className="w-full p-3">
-                    <strong className="text-white">激进趋势策略组</strong>
-                    <div className={cn("mt-1 font-mono text-[11px]", leadScorePct >= 70 ? "text-warn" : "text-bull")}>
-                      {leadScorePct >= 70 ? "仓位上限锁定 0.5x 严防回撤" : "允许追踪量比/相对强弱突破"}
-                    </div>
-                  </div>
-                </GlareHover>
-              </div>
-            </div>
-          </VoltCard>
+                  {st.label} ({count})
+                </button>
+              );
+            })}
+          </div>
+        </FadeIn>
+      )}
+
+      {/* 主战区：专注模式下隐藏右侧档案矩阵，使回放舞台 100% 全宽展开 */}
+      <div className={cn(
+        "grid grid-cols-1 items-start gap-3.5",
+        !zenMode && "xl:grid-cols-[minmax(0,1.65fr)_440px] 2xl:grid-cols-[minmax(0,1.8fr)_500px]"
+      )}>
+        <FadeIn index={2}>
+          <RadarReplayStage
+            symbol={activeTargetSymbol}
+            lead={lead}
+            leadScorePct={leadScorePct}
+            activeCase={activeStageCase}
+            caseDetail={stageCaseDetail}
+            activeHit={activeMarketHit}
+            onOpenCreate={() => {
+              setCreateSymbol(activeTargetSymbol);
+              setShowCreate(true);
+            }}
+            onOpenCaseDetail={(id) => setActiveCaseId(id)}
+          />
         </FadeIn>
 
-        {/* 右栏 5 列：等高布局（全市场雷达命中列表 + 庄家案例库 + 实时告警流） */}
-        <div className="flex flex-col gap-4 lg:col-span-5">
-          <FadeIn index={3} className="flex-1">
-            <VoltCard spotlight className="flex h-full flex-col overflow-hidden">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-3">
+        {/* 右翼档案与反制矩阵（专注模式隐藏以扩大主图舞台） */}
+        {!zenMode && (
+        <div className="flex flex-col gap-3.5">
+          {/* 1. 扫盘目标 & 建案追踪 */}
+          <FadeIn index={3}>
+            <VoltCard spotlight className="flex flex-col overflow-hidden">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
                 <span className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
                   <Crosshair className="size-4 text-[#e5a93c]" />
                   扫盘目标 &amp; 建案追踪 ({marketHits.length + filteredCases.length})
                 </span>
-                <div className="flex items-center gap-2">
-                  <RubberSegment
-                    items={[
-                      { value: "active", label: "进行中" },
-                      { value: "all", label: "全部" },
-                    ]}
-                    value={activeOnly ? "active" : "all"}
-                    onChange={(v) => setActiveOnly(v === "active")}
-                    size="sm"
-                    trackColor="#141821"
-                    thumbColor="#e5a93c"
-                    textColor="#949ba6"
-                    activeTextColor="#08090c"
-                  />
-                </div>
+                <RubberSegment
+                  items={[
+                    { value: "active", label: "进行中" },
+                    { value: "all", label: "全部" },
+                  ]}
+                  value={activeOnly ? "active" : "all"}
+                  onChange={(v) => setActiveOnly(v === "active")}
+                  size="sm"
+                  trackColor="#141821"
+                  thumbColor="#e5a93c"
+                  textColor="#949ba6"
+                  activeTextColor="#08090c"
+                />
               </div>
-              <div className="flex-1 divide-y divide-border/50 overflow-y-auto">
+
+              <div className="max-h-[280px] divide-y divide-border/50 overflow-y-auto">
                 {marketHits.slice(0, 6).map((h) => (
                   <button
                     key={h.id ?? h.symbol}
                     type="button"
-                    onClick={() => setLockedMarketSymbol(h.symbol)}
+                    onClick={() => {
+                      setLockedMarketSymbol(h.symbol);
+                      const idx = scoreList.findIndex((s) => s.symbol === h.symbol);
+                      if (idx >= 0) setSelectedSymbolIdx(idx);
+                    }}
                     className={cn(
-                      "flex w-full items-center gap-3 px-5 py-2.5 text-left transition hover:bg-white/[0.03]",
+                      "flex w-full items-center gap-2.5 px-4 py-2.5 text-left transition hover:bg-white/[0.03]",
                       activeTargetSymbol === h.symbol && "bg-[#e5a93c]/10"
                     )}
                   >
-                    <span className="font-mono font-semibold text-text">{h.symbol}</span>
-                    <span className={cn("rounded px-1.5 py-0.5 font-mono text-[10px]", h.direction === "short" ? "bg-bear/15 text-bear" : "bg-bull/15 text-bull")}>
-                      {h.direction.toUpperCase()}
-                    </span>
-                    <span className="truncate font-mono text-[10.5px] text-text-3">{(h.tags ?? []).slice(0, 2).join(" · ")}</span>
-                    <span className="tnum ml-auto font-mono text-[12px] font-bold text-[#e5a93c]">{h.score.toFixed(0)}分</span>
-                  </button>
-                ))}
-                {filteredCases.map((c) => {
-                  const selected = c.id === activeCaseId;
-                  return (
-                    <button
-                      key={c.id}
-                      type="button"
-                      onClick={() => setActiveCaseId(c.id)}
+                    <span className="font-mono text-xs font-semibold text-text">{h.symbol}</span>
+                    <span
                       className={cn(
-                        "flex w-full items-center gap-3 px-5 py-3 text-left transition hover:bg-white/[0.03]",
-                        selected && "bg-[#e5a93c]/10"
+                        "rounded px-1.5 py-0.5 font-mono text-[10px]",
+                        h.direction === "short" ? "bg-bear/15 text-bear" : "bg-bull/15 text-bull"
                       )}
                     >
-                      <span className="font-semibold text-text">{c.symbol}</span>
-                      <span className="rounded-md bg-violet/12 px-2 py-0.5 text-[11px] font-semibold text-violet">
-                        {c.manipulation_type}
-                      </span>
-                      <span className="font-mono text-[11px] text-text-3">{c.lifecycle_stage}</span>
-                      <span className="tnum ml-auto font-mono text-[12px] font-semibold text-accent-text">
-                        {normalizePct(c.confidence).toFixed(0)}%
-                      </span>
-                      <ArrowRight className="size-3.5 text-text-3" />
-                    </button>
+                      {h.direction.toUpperCase()}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate font-mono text-[10.5px] text-text-3">
+                      {(h.tags ?? []).slice(0, 2).join(" · ")}
+                    </span>
+                    <span className="tnum font-mono text-xs font-bold text-[#e5a93c]">{h.score.toFixed(0)}分</span>
+                  </button>
+                ))}
+
+                {filteredCases.map((c) => {
+                  const focused = c.symbol === activeTargetSymbol;
+                  const drawerOpen = c.id === activeCaseId;
+                  return (
+                    <div
+                      key={c.id}
+                      className={cn(
+                        "flex items-center gap-2 px-4 py-2.5 transition hover:bg-white/[0.03]",
+                        (focused || drawerOpen) && "bg-[#e5a93c]/10"
+                      )}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setLockedMarketSymbol(c.symbol);
+                          const idx = scoreList.findIndex((s) => s.symbol === c.symbol);
+                          if (idx >= 0) setSelectedSymbolIdx(idx);
+                        }}
+                        className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                      >
+                        <span className="font-mono text-xs font-semibold text-text">{c.symbol}</span>
+                        <span className="rounded-md bg-violet/12 px-1.5 py-0.5 text-[10.5px] font-semibold text-violet">
+                          {c.manipulation_type}
+                        </span>
+                        <span className="truncate font-mono text-[10.5px] text-text-3">{c.lifecycle_stage}</span>
+                        <span className="tnum ml-auto font-mono text-xs font-semibold text-accent-text">
+                          {normalizePct(c.confidence).toFixed(0)}%
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setActiveCaseId(c.id)}
+                        title="打开完整案件档案"
+                        className="inline-flex items-center gap-1 rounded-md border border-white/[0.08] bg-[#141821] px-2 py-1 font-mono text-[10px] text-[#cbd5e1] transition hover:border-[#e5a93c]/45 hover:text-[#e5a93c]"
+                      >
+                        档案 <ArrowRight className="size-3" />
+                      </button>
+                    </div>
                   );
                 })}
+
                 {marketHits.length === 0 && filteredCases.length === 0 && (
                   <EmptyState
                     compact
                     icon={<Crosshair />}
                     title="等待扫盘捕获目标"
-                    description="点击右上「扫全市场 · 发现异动」自动发现高波动/放量/疑似操纵标的。"
+                    description="点击右上「扫全市场 · 发现异动」或创建指定标的审计任务，自动载入主舞台。"
                   />
                 )}
               </div>
             </VoltCard>
           </FadeIn>
 
+          {/* 2. 5 层操纵指纹矩阵 (A-E) */}
           <FadeIn index={4}>
+            <VoltCard spotlight className="p-4">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#eef0f3]">
+                  5 层操纵指纹矩阵 (A–E) · {activeTargetSymbol}
+                </span>
+                <span className="rounded bg-[#e5a93c]/12 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-[#e5a93c]">
+                  {lead ? `${lead.risk_level.toUpperCase()} · ${leadScorePct}/100` : "待扫盘评分"}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-5 gap-1.5">
+                {Object.entries(LAYER_LABELS).map(([key, label]) => {
+                  const layer = stageCaseDetail?.evidence_layers?.[key];
+                  const rawScore = layer?.score ?? layerFallbackScores[key];
+                  const scorePct = rawScore !== null && rawScore !== undefined ? Math.round(normalizePct(rawScore)) : null;
+                  const active = selectedLayerKey === key;
+                  const danger = scorePct !== null && scorePct >= 70;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setSelectedLayerKey(key)}
+                      className={cn(
+                        "rounded-lg border px-2 py-2 text-left transition",
+                        active
+                          ? "border-[#e5a93c] bg-[#e5a93c]/15"
+                          : "border-white/[0.08] bg-[#121620] hover:border-white/20"
+                      )}
+                    >
+                      <div className="truncate font-mono text-[10px] text-[#949ba6]">{label}</div>
+                      <div
+                        className={cn(
+                          "tnum mt-1 font-mono text-sm font-bold",
+                          scorePct === null ? "text-[#6b7280]" : danger ? "text-[#ef455a]" : "text-[#e5a93c]"
+                        )}
+                      >
+                        {scorePct === null ? "--" : scorePct}
+                      </div>
+                      <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-white/[0.06]">
+                        <div
+                          className="h-full rounded-full transition-all"
+                          style={{
+                            width: `${scorePct ?? 0}%`,
+                            background: danger ? "#ef455a" : "#e5a93c",
+                          }}
+                        />
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="mt-3 rounded-lg border border-white/[0.07] bg-[#0b0e14] p-3 text-xs">
+                <div className="flex items-center justify-between gap-2 font-mono text-[10.5px]">
+                  <span className="font-semibold text-[#e5a93c]">
+                    {LAYER_LABELS[selectedLayerKey] ?? selectedLayerKey} 明细解读
+                  </span>
+                  <span className="text-text-3">
+                    {selectedLayerDetail
+                      ? selectedLayerDetail.available
+                        ? `数据完整度 ${Math.round(normalizePct(selectedLayerDetail.data_quality))}%`
+                        : "数据源待接入"
+                      : lead
+                      ? "实时雷达切片"
+                      : "暂无案件快照"}
+                  </span>
+                </div>
+                <p className="mt-1.5 leading-relaxed text-text-2">
+                  {selectedLayerDetail?.reason
+                    ? selectedLayerDetail.reason
+                    : lead
+                    ? `${activeTargetSymbol} 当前 ${LAYER_LABELS[selectedLayerKey]} 异常读数为 ${
+                        layerFallbackScores[selectedLayerKey] !== null
+                          ? `${Math.round(layerFallbackScores[selectedLayerKey]!)} / 100`
+                          : "--"
+                      }，点击上方「建案详情」可查看更多时序切片。`
+                    : `点击右上角扫盘或创建 ${activeTargetSymbol} 审计后，此处展示该层的异常原因与原始特征数值。`}
+                </p>
+                {selectedLayerDetail?.features && selectedLayerDetail.features.length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {selectedLayerDetail.features.slice(0, 4).map((f) => (
+                      <span
+                        key={f.name}
+                        className="rounded border border-white/[0.08] bg-[#141821] px-2 py-0.5 font-mono text-[10px] text-[#cbd5e1]"
+                      >
+                        {f.name}: <span className="text-[#e5a93c]">{Number(f.value).toFixed(2)}</span>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </VoltCard>
+          </FadeIn>
+
+          {/* 3. 双向反制与策略联动 */}
+          <FadeIn index={5}>
+            <VoltCard spotlight className="space-y-3 p-4">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#e5a93c]">
+                  双向反制与策略联动 · {activeTargetSymbol}
+                </span>
+                <span className="font-mono text-[10px] text-text-3">直连策略工坊与 Paper 模拟盘</span>
+              </div>
+
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3 xl:grid-cols-1 2xl:grid-cols-3">
+                <GlareHover
+                  width="100%"
+                  height="auto"
+                  borderRadius="10px"
+                  background="#0b0e14"
+                  borderColor="rgba(239,69,90,0.28)"
+                  glareColor="#ef455a"
+                  glareOpacity={0.14}
+                >
+                  <button
+                    type="button"
+                    aria-label={`避险加过滤 · 拦截 ${activeTargetSymbol}`}
+                    onClick={() => navigate(`/factory?tab=compose&keyword=${encodeURIComponent(activeTargetSymbol)}`)}
+                    className="flex w-full flex-col items-start gap-1 p-2.5 text-left"
+                  >
+                    <span className="flex items-center gap-1.5 text-[12px] font-semibold text-bear">
+                      <ShieldAlert className="size-3.5" /> ① 避险加过滤
+                    </span>
+                    <span className="text-[10.5px] leading-snug text-text-3">
+                      拦截诱多/插针币对新开仓位
+                    </span>
+                  </button>
+                </GlareHover>
+
+                <GlareHover
+                  width="100%"
+                  height="auto"
+                  borderRadius="10px"
+                  background="#0b0e14"
+                  borderColor="rgba(20,200,120,0.28)"
+                  glareColor="#14c878"
+                  glareOpacity={0.14}
+                >
+                  <button
+                    type="button"
+                    aria-label={`开启 ${activeTargetSymbol} Paper 跟单模拟验证`}
+                    disabled={promoteHitMut.isPending || pushSignalMut.isPending}
+                    onClick={() => {
+                      if (activeStageCase?.id) {
+                        pushSignalMut.mutate(
+                          { caseId: activeStageCase.id, profile: "aggressive", timeframe: "15m" },
+                          {
+                            onSuccess: () =>
+                              notify("已推入 Paper 跟单", `${activeTargetSymbol} 反庄信号已写入模拟策略队列`, "bull"),
+                            onError: (e) => notify("跟单触发失败", e instanceof Error ? e.message : "请重试", "bear"),
+                          }
+                        );
+                      } else if (activeMarketHit?.id) {
+                        promoteHitMut.mutate(
+                          { hitId: activeMarketHit.id, openPaper: true },
+                          {
+                            onSuccess: (r) =>
+                              notify("已开启 Paper 跟单", `${r.symbol} 已生成信号并开始 72h 零资金模拟验证`, "bull"),
+                            onError: (e) =>
+                              notify("触发失败", e instanceof Error ? e.message : "请先扫描生成目标", "bear"),
+                          }
+                        );
+                      } else {
+                        handleFullMarketRadarSweep();
+                      }
+                    }}
+                    className="flex w-full flex-col items-start gap-1 p-2.5 text-left"
+                  >
+                    <span className="flex items-center gap-1.5 text-[12px] font-semibold text-[#14c878]">
+                      {activeStageCase?.id ? <Send className="size-3.5" /> : <ShieldCheck className="size-3.5" />} ② Paper 跟单
+                    </span>
+                    <span className="text-[10.5px] leading-snug text-text-3">
+                      {activeStageCase?.id || activeMarketHit?.id
+                        ? "按当前雷达反制信号开启模拟验证"
+                        : "点击先全市场扫盘捕捉目标"}
+                    </span>
+                  </button>
+                </GlareHover>
+
+                <GlareHover
+                  width="100%"
+                  height="auto"
+                  borderRadius="10px"
+                  background="#0b0e14"
+                  borderColor="rgba(229,169,60,0.28)"
+                  glareColor="#e5a93c"
+                  glareOpacity={0.14}
+                >
+                  <button
+                    type="button"
+                    aria-label="注入全市场历史回测验证"
+                    onClick={() => navigate("/factory?tab=backtest")}
+                    className="flex w-full flex-col items-start gap-1 p-2.5 text-left"
+                  >
+                    <span className="flex items-center gap-1.5 text-[12px] font-semibold text-[#e5a93c]">
+                      <TrendingUp className="size-3.5" /> ③ 注入回测
+                    </span>
+                    <span className="text-[10.5px] leading-snug text-text-3">
+                      在全市场历史回放验证盈亏比
+                    </span>
+                  </button>
+                </GlareHover>
+              </div>
+
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 text-xs">
+                <div
+                  className={cn(
+                    "rounded-lg border p-2.5",
+                    leadScorePct >= 70 ? "border-bear/35 bg-bear/10" : "border-white/[0.08] bg-[#141821]"
+                  )}
+                >
+                  <div className="font-semibold text-white">保守避险策略组</div>
+                  <div className={cn("mt-1 font-mono text-[11px]", leadScorePct >= 70 ? "text-bear" : "text-bull")}>
+                    {conservativeSignal?.action
+                      ? `${conservativeSignal.action} (${conservativeSignal.sizing || "standard"})`
+                      : leadScorePct >= 70
+                      ? "禁止新开多单 (HARD BLOCK)"
+                      : "环境平稳 · 1.0x 正常放行"}
+                  </div>
+                </div>
+                <div
+                  className={cn(
+                    "rounded-lg border p-2.5",
+                    leadScorePct >= 70 ? "border-warn/35 bg-warn/10" : "border-white/[0.08] bg-[#141821]"
+                  )}
+                >
+                  <div className="font-semibold text-white">激进趋势策略组</div>
+                  <div className={cn("mt-1 font-mono text-[11px]", leadScorePct >= 70 ? "text-warn" : "text-bull")}>
+                    {aggressiveSignal?.action
+                      ? `${aggressiveSignal.action} (${aggressiveSignal.sizing || "reduced"})`
+                      : leadScorePct >= 70
+                      ? "仓位锁定 0.5x 严防反抽"
+                      : "允许追踪量比与相对强弱突破"}
+                  </div>
+                </div>
+              </div>
+            </VoltCard>
+          </FadeIn>
+
+          {/* 4. 实时威胁告警流 */}
+          <FadeIn index={6}>
             <VoltCard spotlight className="overflow-hidden">
-              <div className="flex items-center justify-between border-b border-border px-5 py-3">
+              <div className="flex items-center justify-between border-b border-border px-4 py-3">
                 <span className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
                   <Activity className="size-4 text-[#e5a93c]" />
                   实时威胁告警流
                 </span>
-                <StatusMark status={scopedAlerts.length > 0 ? "running" : "done"} size={14} color="#e5a93c" />
+                <div className="flex items-center gap-2">
+                  {scopedAlerts.length > 0 && <AlertTriangle className="size-3.5 text-[#ef455a]" />}
+                  <StatusMark status={scopedAlerts.length > 0 ? "running" : "done"} size={14} color="#e5a93c" />
+                </div>
               </div>
               {scopedAlerts.length === 0 ? (
-                <div className="px-5 py-5 text-center text-xs text-text-3">当前市场暂无极端操控告警推送。</div>
+                <div className="px-4 py-4 text-center text-xs text-text-3">当前市场暂无极端操控告警推送。</div>
               ) : (
                 <div className="divide-y divide-border/50">
                   {scopedAlerts.slice(0, 4).map((a, idx) => (
-                    <div key={a.id ?? idx} className="flex items-center justify-between px-5 py-2.5 text-xs">
+                    <button
+                      key={a.id ?? idx}
+                      type="button"
+                      onClick={() => setLockedMarketSymbol(a.symbol)}
+                      className="flex w-full items-center justify-between gap-2 px-4 py-2.5 text-left text-xs transition hover:bg-white/[0.03]"
+                    >
                       <span className="font-mono font-semibold text-text">{a.symbol}</span>
-                      <span className="text-text-2">{a.message ?? a.manipulation_type ?? "异常波动"}</span>
-                      <span className="font-mono text-[11px] text-[#e5a93c]">{a.lifecycle_stage ?? a.severity ?? "ALERT"}</span>
-                    </div>
+                      <span className="min-w-0 flex-1 truncate text-text-2">
+                        {a.message ?? a.manipulation_type ?? "异常波动"}
+                      </span>
+                      <span className="font-mono text-[11px] text-[#e5a93c]">
+                        {a.lifecycle_stage ?? a.severity ?? "ALERT"}
+                      </span>
+                    </button>
                   ))}
                 </div>
               )}
             </VoltCard>
           </FadeIn>
         </div>
+        )}
       </div>
 
       {showCreate && <RadarCreateModal initialSymbol={createSymbol} onClose={() => setShowCreate(false)} />}

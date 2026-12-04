@@ -1,5 +1,5 @@
 import type { MouseEvent, ReactNode } from "react";
-import { Cpu, History, PlayCircle, Rocket, ShieldCheck } from "lucide-react";
+import { Cpu, History, PlayCircle, Rocket, ShieldCheck, Trash2 } from "lucide-react";
 import GlareHover from "@/components/GlareHover";
 import { useStrategyWorkspace } from "@/lib/hooks";
 import { statusTone } from "@/lib/statusTone";
@@ -33,7 +33,15 @@ function MiniBtn({ icon, label, onClick }: { icon: ReactNode; label: string; onC
   );
 }
 
-function StrategyCard({ strategy, onOpen }: { strategy: StrategyCardBrief; onOpen: (id: string, tab: WorkspaceTab) => void }) {
+function StrategyCard({
+  strategy,
+  onOpen,
+  onDelete,
+}: {
+  strategy: StrategyCardBrief;
+  onOpen: (id: string, tab: WorkspaceTab) => void;
+  onDelete?: (strategy: StrategyCardBrief) => void;
+}) {
   const { data: ws } = useStrategyWorkspace(strategy.id);
   const w = ws as Record<string, unknown> | undefined;
   const versions = (w?.versions as Record<string, unknown>[] | undefined) ?? [];
@@ -57,8 +65,8 @@ function StrategyCard({ strategy, onOpen }: { strategy: StrategyCardBrief; onOpe
       width="100%"
       height="auto"
       borderRadius="14px"
-      background="#0f1218"
-      borderColor="rgba(255,255,255,0.08)"
+      background="var(--card)"
+      borderColor="var(--border)"
       glareColor="#e5a93c"
       glareOpacity={0.14}
       rimGlint
@@ -67,7 +75,7 @@ function StrategyCard({ strategy, onOpen }: { strategy: StrategyCardBrief; onOpe
         onClick={() => onOpen(strategy.id, "canvas")}
         className="obsidian-hairline w-full cursor-pointer p-5"
       >
-      {/* 头部:名称 + 状态 */}
+      {/* 头部:名称 + 状态 + 删除 */}
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2.5">
           <span className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-accent-soft">
@@ -78,12 +86,28 @@ function StrategyCard({ strategy, onOpen }: { strategy: StrategyCardBrief; onOpe
             <div className="font-mono text-[10px] text-text-3">{strategy.strategy_type} · v{versionNo}</div>
           </div>
         </div>
-        <span
-          className="shrink-0 rounded-md px-2 py-0.5 text-[10.5px] font-semibold"
-          style={{ color: statusTone(strategy.status), background: `color-mix(in srgb, ${statusTone(strategy.status)} 12%, transparent)` }}
-        >
-          {strategy.status}
-        </span>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <span
+            className="rounded-md px-2 py-0.5 text-[10.5px] font-semibold"
+            style={{ color: statusTone(strategy.status), background: `color-mix(in srgb, ${statusTone(strategy.status)} 12%, transparent)` }}
+          >
+            {strategy.status}
+          </span>
+          {onDelete && (
+            <button
+              type="button"
+              aria-label={`删除策略 ${strategy.name}`}
+              title="删除策略"
+              onClick={(e) => {
+                e.stopPropagation();
+                onDelete(strategy);
+              }}
+              className="flex size-7 items-center justify-center rounded-lg border border-border/70 bg-surface/60 text-text-2 transition-colors hover:border-bear/45 hover:bg-bear/10 hover:text-bear"
+            >
+              <Trash2 className="size-3.5" />
+            </button>
+          )}
+        </div>
       </div>
 
       {/* 就绪度 */}
@@ -138,11 +162,19 @@ function StrategyCard({ strategy, onOpen }: { strategy: StrategyCardBrief; onOpe
   );
 }
 
-export function StrategyCardGrid({ strategies, onOpen }: { strategies: StrategyCardBrief[]; onOpen: (id: string, tab: WorkspaceTab) => void }) {
+export function StrategyCardGrid({
+  strategies,
+  onOpen,
+  onDelete,
+}: {
+  strategies: StrategyCardBrief[];
+  onOpen: (id: string, tab: WorkspaceTab) => void;
+  onDelete?: (strategy: StrategyCardBrief) => void;
+}) {
   return (
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
       {strategies.map((s) => (
-        <StrategyCard key={s.id} strategy={s} onOpen={onOpen} />
+        <StrategyCard key={s.id} strategy={s} onOpen={onOpen} onDelete={onDelete} />
       ))}
     </div>
   );

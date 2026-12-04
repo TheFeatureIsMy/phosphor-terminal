@@ -35,7 +35,7 @@ export function VoltCard({
         "hover:-translate-y-0.5 hover:shadow-elevated",
         voltBorder
           ? "border-accent/45 hover:border-accent/65 shadow-[0_0_28px_-8px_var(--glow-accent)]"
-          : "border-white/[0.08] hover:border-white/[0.16]",
+          : "border-border hover:border-border-hover",
         className
       )}
       {...rest}

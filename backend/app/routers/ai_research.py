@@ -229,11 +229,18 @@ def publish_research_signal(run_id: int, db: Session = Depends(get_db)):
 
 
 @router.post("/v2/runs", response_model=AIResearchRunResponse, status_code=status.HTTP_201_CREATED)
-def create_research_run_v2(request: ResearchRunCreateV2, db: Session = Depends(get_db)):
-    """Create a v2 research run with structured output support."""
+async def create_research_run_v2(request: ResearchRunCreateV2, db: Session = Depends(get_db)):
+    """Create a v2 research run with structured output and prompt-aware symbol resolution."""
+    from app.services.research.symbol_resolver import resolve_symbol_and_market
+
+    resolved_symbol, resolved_market = await resolve_symbol_and_market(
+        request.user_prompt,
+        explicit_symbol=request.symbol,
+        explicit_market=request.market,
+    )
     run = AIResearchRun(
-        symbol=request.symbol.upper(),
-        asset_type=request.market,
+        symbol=resolved_symbol.upper(),
+        asset_type=resolved_market,
         analysis_date=request.analysis_date,
         provider="llm_structured",
         runtime_config={
@@ -245,6 +252,7 @@ def create_research_run_v2(request: ResearchRunCreateV2, db: Session = Depends(g
             "max_debate_rounds": request.max_debate_rounds,
             "max_risk_rounds": request.max_risk_rounds,
             "timeframe": request.timeframe,
+            "user_prompt": request.user_prompt,
         },
         status="pending",
     )
@@ -277,6 +285,10 @@ async def execute_research_run_v2(
         timeframe=config.get("timeframe", "1d"),
         analysis_date=str(run.analysis_date),
         selected_analysts=config.get("selected_analysts", ["market", "social", "news", "fundamentals"]),
+        user_prompt=config.get("user_prompt"),
+        llm_provider=config.get("llm_provider"),
+        max_debate_rounds=int(config.get("max_debate_rounds") or 1),
+        max_risk_rounds=int(config.get("max_risk_rounds") or 1),
     )
     db.refresh(report)
     db.refresh(run)

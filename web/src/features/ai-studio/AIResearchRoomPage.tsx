@@ -1,34 +1,27 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Brain, ChevronDown, ChevronUp, Play, Plus, Sparkles, Square, TestTube } from "lucide-react";
-import GlareHover from "@/components/GlareHover";
-import LatticeLoader from "@/components/LatticeLoader";
+import { AnimatePresence, motion } from "motion/react";
+import { Brain, Search, Settings2, SlidersHorizontal, Sparkles } from "lucide-react";
 import PromptBar from "@/components/PromptBar";
 import RubberSegment from "@/components/RubberSegment";
 import SpringCheck from "@/components/SpringCheck";
-import StatusMark from "@/components/StatusMark";
 import WakeSlider from "@/components/WakeSlider";
 import WarmTooltip from "@/components/WarmTooltip";
 import { FadeIn } from "@/components/effects/FadeIn";
-import { EmptyState } from "@/components/shell/EmptyState";
 import { PageHeader } from "@/components/shell/PageHeader";
-import { VoltButton } from "@/components/shell/VoltButton";
-import { VoltCard } from "@/components/shell/VoltCard";
 import {
   useAdminProviders,
   useAIResearchRuns,
   useCreateResearchRunV2,
-  useExecuteResearchRun,
   useExecuteResearchRunV2,
-  useTestProvider,
-  useToggleProvider,
 } from "@/lib/hooks";
+import { useMarketScope } from "@/lib/market";
+import { resolvePromptTarget } from "@/lib/symbolResolver";
 import { useToast } from "@/lib/toast";
-import { inferMarketFromSymbol, useMarketScope } from "@/lib/market";
+import { useZenMode } from "@/lib/zen";
 import { cn } from "@/lib/utils";
-import { AIReasoningTheater } from "./AIReasoningTheater";
-import { DebateReportPanel } from "./DebateReportPanel";
 import { FactorLabPanel, RagWorkspacePanel } from "./FactorRagSubViews";
+import { ResearchReportShowcase } from "./ResearchReportShowcase";
 
 const ANALYST_OPTIONS = [
   { key: "market", label: "技术结构 (Market)" },
@@ -37,54 +30,27 @@ const ANALYST_OPTIONS = [
   { key: "fundamentals", label: "基本面 (Fundamentals)" },
 ];
 
-function ratingTone(rating: string | null): string {
+const EFFORT_LEVEL_CONFIG: Record<string, { riskRounds: number; badge: string; detail: string }> = {
+  极速: { riskRounds: 1, badge: "FAST · 风控 1 轮", detail: "低延迟快速直觉判断 + 1 轮基础风控校验，适合高频点检。" },
+  均衡: { riskRounds: 1, badge: "BALANCED · 风控 1 轮", detail: "标准双核思维推演 + 1 轮事实验证与风控口径校准。" },
+  深度推演: { riskRounds: 2, badge: "DEEP · 风控 2 轮", detail: "拉深跨维证据核验与反证强度 + 2 轮风控压力复核。" },
+  极致多轮: { riskRounds: 3, badge: "MAX · 风控 3 轮", detail: "全维极限深度思考 + 3 轮风险仲裁与极端黑天鹅压力校验。" },
+};
+
+function ratingBadgeStyle(rating: string | null): { text: string; cls: string } {
   const k = (rating ?? "").toLowerCase();
-  if (k === "buy" || k === "overweight") return "var(--bull)";
-  if (k === "sell" || k === "underweight") return "var(--bear)";
-  return "var(--warn)";
-}
-
-const NON_SYMBOL_WORDS = new Set([
-  "DEBATE",
-  "BULL",
-  "BEAR",
-  "LONG",
-  "SHORT",
-  "HOLD",
-  "BUY",
-  "SELL",
-  "HIGH",
-  "LOW",
-  "ALL",
-  "TEST",
-  "RAG",
-  "DSL",
-  "JSON",
-  "TOP",
-  "VS",
-  "RISK",
-]);
-
-function extractSymbolFromPrompt(text: string, fallbackSymbol = "BTC/USDT", market = "crypto"): string {
-  const cleaned = text.trim().replace(/^\/[a-z0-9_-]+\s*/i, "");
-  const atMatch = cleaned.toUpperCase().match(/@([A-Z0-9]{2,10}(?:\/[A-Z]{2,6}|\.(?:SH|SZ|HK))?)/);
-  if (atMatch) {
-    const sym = atMatch[1];
-    if (sym.includes("/") || sym.includes(".")) return sym;
-    return market === "crypto" ? `${sym}/USDT` : sym;
+  if (k === "buy" || k === "overweight") {
+    return { text: k === "buy" ? "买入" : "增持", cls: "border-[#14c878]/35 bg-[#14c878]/12 text-[#34d399]" };
   }
-  const equityCnHk = cleaned.toUpperCase().match(/(\d{5,6}\.(?:SH|SZ|HK))/);
-  if (equityCnHk) return equityCnHk[1];
-  const pairMatch = cleaned.toUpperCase().match(/([A-Z0-9]{2,10}\/[A-Z]{2,6})/);
-  if (pairMatch) return pairMatch[1];
-  const tokens = cleaned.toUpperCase().match(/\b([A-Z]{2,6})\b/g) ?? [];
-  const ticker = tokens.find((t) => !NON_SYMBOL_WORDS.has(t));
-  if (!ticker) return fallbackSymbol;
-  return market === "crypto" || market === "all" ? `${ticker}/USDT` : ticker;
+  if (k === "sell" || k === "underweight") {
+    return { text: k === "sell" ? "卖出" : "减持", cls: "border-[#ef455a]/35 bg-[#ef455a]/12 text-[#fb7185]" };
+  }
+  return { text: rating ? "观望" : "待裁决", cls: "border-[#e5a93c]/30 bg-[#e5a93c]/10 text-[#f3c368]" };
 }
 
 export default function AIResearchRoomPage() {
   const { notify } = useToast();
+  const { zenMode } = useZenMode();
   const { market, meta } = useMarketScope();
   const [searchParams] = useSearchParams();
   const urlSymbol = searchParams.get("symbol");
@@ -92,23 +58,38 @@ export default function AIResearchRoomPage() {
   const { data: providers } = useAdminProviders();
   const createV2 = useCreateResearchRunV2();
   const execV2 = useExecuteResearchRunV2();
-  const execV1 = useExecuteResearchRun();
 
   const [workspaceTab, setWorkspaceTab] = useState<"debate" | "factors" | "rag">("debate");
-  const [expandedRunId, setExpandedRunId] = useState<number | null>(null);
+  const [selectedRunId, setSelectedRunId] = useState<number | null>(null);
   const [externalDraft, setExternalDraft] = useState<{ text: string; seq: number } | null>(null);
+  const [railFilter, setRailFilter] = useState("");
+  const [paramsOpen, setParamsOpen] = useState(false);
+
+  const [activeSubmission, setActiveSubmission] = useState<{
+    prompt: string;
+    symbol: string;
+    model: string;
+    runId?: number;
+  } | null>(null);
 
   const [timeframe, setTimeframe] = useState("1d");
   const [debateRounds, setDebateRounds] = useState(2);
+  const [thinkingEffort, setThinkingEffort] = useState("均衡");
   const [analysts, setAnalysts] = useState<string[]>(["market", "social", "news", "fundamentals"]);
+  const riskRounds = EFFORT_LEVEL_CONFIG[thinkingEffort]?.riskRounds ?? 1;
 
   useEffect(() => {
-    setExpandedRunId(null);
+    setSelectedRunId(null);
   }, [market]);
 
   const llmProviders = useMemo(
     () => (providers ?? []).filter((p) => String(p.category) === "llm"),
     [providers]
+  );
+
+  const activeLlmProvider = useMemo(
+    () => llmProviders.find((p) => p.enabled !== false && String(p.status) === "active") ?? llmProviders[0],
+    [llmProviders]
   );
 
   const promptModels = useMemo(() => {
@@ -126,6 +107,7 @@ export default function AIResearchRoomPage() {
 
   const handlePromptSend = (text: string, detail?: { attachments: string[]; model?: { key: string } }) => {
     const trimmed = text.trim();
+    if (!trimmed) return;
     if (trimmed.startsWith("/factor")) {
       setWorkspaceTab("factors");
       return;
@@ -135,36 +117,55 @@ export default function AIResearchRoomPage() {
       return;
     }
 
-    const attachedSym = detail?.attachments?.find((a) => a.includes("/") || a.includes(".") || /^[A-Z]{2,6}$/.test(a));
-    const targetSymbol = attachedSym || extractSymbolFromPrompt(trimmed, meta.defaultSymbol, market);
-    const today = new Date().toISOString().slice(0, 10);
-
+    const attachedSym = detail?.attachments?.find(
+      (a) => a.includes("/") || a.includes(".") || /^[A-Z]{2,6}$/.test(a) || /^[\u4e00-\u9fa5]{2,10}$/.test(a)
+    );
+    const resolved = attachedSym
+      ? resolvePromptTarget(`@${attachedSym}`, meta.defaultSymbol, market)
+      : resolvePromptTarget(trimmed, meta.defaultSymbol, market);
+    const requestSymbol = resolved.matchedExplicit ? resolved.symbol : "AUTO";
     const resolvedMarket =
       market === "all"
-        ? (() => {
-            const m = inferMarketFromSymbol(targetSymbol);
-            return m === "crypto" ? "crypto" : m;
-          })()
+        ? resolved.matchedExplicit
+          ? resolved.market
+          : "all"
+        : resolved.matchedExplicit && resolved.market !== market
+        ? resolved.market
         : market;
+
+    const chosenModel = detail?.model?.key ?? promptModels[0]?.key ?? "openai";
+    const today = new Date().toISOString().slice(0, 10);
+    setActiveSubmission({
+      prompt: trimmed,
+      symbol: resolved.matchedExplicit ? resolved.symbol : resolved.market === "macro" ? "MACRO · 全球宏观" : "识别标的中…",
+      model: chosenModel,
+    });
 
     createV2.mutate(
       {
-        symbol: targetSymbol,
+        symbol: requestSymbol,
         market: resolvedMarket,
         timeframe,
         analysis_date: today,
         selected_analysts: analysts,
-        llm_provider: detail?.model?.key ?? promptModels[0]?.key ?? "openai",
+        llm_provider: chosenModel,
         max_debate_rounds: debateRounds,
-        max_risk_rounds: 1,
+        max_risk_rounds: riskRounds,
+        user_prompt: trimmed,
       },
       {
         onSuccess: (run) => {
-          setExpandedRunId(run.id);
-          notify("研究已建档", `#${run.id} · ${run.symbol} 正在启动多 Agent 辩论…`, "amber");
+          setSelectedRunId(run.id);
+          setActiveSubmission({
+            prompt: trimmed,
+            symbol: run.symbol,
+            model: chosenModel,
+            runId: run.id,
+          });
+          notify("开始推演", `#${run.id} · ${run.symbol}（${chosenModel}）已建档执行`, "amber");
           execV2.mutate(run.id, {
-            onSuccess: () => notify("多 Agent 研报已生成", `${run.symbol} 四层隔离结论就绪`, "bull"),
-            onError: (e) => notify("研究执行受阻", e instanceof Error ? e.message : "请检查 LLM Provider 与数据源", "bear"),
+            onSuccess: () => notify("研报已就绪", `#${run.id} ${run.symbol} 结论与多空交锋已更新至主舞台`, "bull"),
+            onError: (e) => notify("研究执行受阻", e instanceof Error ? e.message : "请检查模型配置", "bear"),
           });
         },
         onError: (e) => notify("创建研究失败", e instanceof Error ? e.message : "请求失败", "bear"),
@@ -172,37 +173,101 @@ export default function AIResearchRoomPage() {
     );
   };
 
+  const orderedRuns = useMemo(() => {
+    const list = [...(runs ?? [])].sort((a, b) => b.id - a.id);
+    if (!railFilter.trim()) return list;
+    const q = railFilter.trim().toLowerCase();
+    return list.filter((r) => {
+      const prompt = String(r.runtime_config?.user_prompt ?? "").toLowerCase();
+      return (
+        r.symbol.toLowerCase().includes(q) ||
+        prompt.includes(q) ||
+        String(r.final_decision ?? "").toLowerCase().includes(q)
+      );
+    });
+  }, [runs, railFilter]);
+
+  const focusedRun = useMemo(() => {
+    const all = runs ?? [];
+    if (selectedRunId != null) {
+      const match = all.find((r) => r.id === selectedRunId);
+      if (match) return match;
+    }
+    return [...all].sort((a, b) => b.id - a.id)[0] ?? null;
+  }, [runs, selectedRunId]);
+
+  const activePromptDisplay =
+    activeSubmission?.prompt ||
+    (typeof focusedRun?.runtime_config?.user_prompt === "string" ? focusedRun.runtime_config.user_prompt : "");
+  const activeModelDisplay =
+    activeSubmission?.model ||
+    (typeof focusedRun?.runtime_config?.llm_provider === "string"
+      ? focusedRun.runtime_config.llm_provider
+      : promptModels[0]?.key);
+
+  const quickExamples = [
+    { label: "宁德时代 · 趋势评估", text: "评估下宁德时代当前趋势结构与回撤风险" },
+    { label: "美股半导体 · 板块趋势", text: "近期针对美股半导体你有什么看法，核心驱动与风险在哪" },
+    { label: "宏观 · 流动性周期", text: "当前美联储利率路径与跨市场风险偏好怎么看" },
+    { label: "BTC/USDT · 突破赔率", text: "@BTC/USDT 分析当前结构突破概率与主要回撤风险" },
+  ];
+
   return (
-    <div className="mx-auto w-full max-w-[1520px] space-y-3.5 px-5 py-3.5">
+    <div className="w-full space-y-4 px-5 py-3.5 xl:px-7 2xl:px-8">
       <FadeIn index={0}>
         <PageHeader
           eyebrow="MULTI-AGENT RESEARCH STUDIO · AI 投研室"
-          title="多 Agent 投研辩论 · 因子与知识库"
-          subtitle="强制隔离「客观事实 / 模型解读 / 交易含义 / 风险警示」，直出可校验信号与 JSON DSL 策略草稿。"
+          title="多 Agent 投研决策工作台"
+          subtitle="支持个股/币种、行业板块或自由宏观提问，直出多智能体推理轨迹、分歧结论与可执行风控边界。"
           trailing={
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2.5">
+              {/* Compact Model Pool Status Pill (replaces bottom clutter) */}
+              <Link
+                to="/connections?group=model"
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 font-mono text-[11px] transition",
+                  activeLlmProvider
+                    ? "border-white/10 bg-[#121620] text-[#cbd5e1] hover:border-[#e5a93c]/45"
+                    : "border-[#ef455a]/40 bg-[#ef455a]/10 text-[#fb7185]"
+                )}
+              >
+                <span
+                  className={cn(
+                    "h-1.5 w-1.5 rounded-full",
+                    activeLlmProvider ? "bg-[#14c878]" : "bg-[#ef455a]"
+                  )}
+                />
+                <span>
+                  {activeLlmProvider
+                    ? `${String(activeLlmProvider.provider_name ?? "LLM")} 已就绪`
+                    : "未配置模型密钥"}
+                </span>
+                <Settings2 className="size-3 text-[#949ba6]" />
+              </Link>
+
               {urlSymbol && (
                 <button
                   type="button"
-                  onClick={() => handlePromptSend(`@${urlSymbol} 综合市场结构与操纵风险评估 4H 交易机会`)}
+                  onClick={() => handlePromptSend(`@${urlSymbol} 综合市场结构与风险评估`)}
                   className="rounded-lg border border-[#14c878]/40 bg-[#14c878]/10 px-2.5 py-1 font-mono text-[11px] font-semibold text-[#14c878] hover:bg-[#14c878]/20"
                 >
-                  ⚡ 立即辩论 {urlSymbol}
+                  立即研究 {urlSymbol}
                 </button>
               )}
+
               <RubberSegment
-              items={[
-                { value: "debate", label: "多 Agent 辩论" },
-                { value: "factors", label: "因子实验室" },
-                { value: "rag", label: "RAG 知识库" },
-              ]}
-              value={workspaceTab}
-              onChange={(v) => setWorkspaceTab(v as "debate" | "factors" | "rag")}
-              size="sm"
-              trackColor="#121620"
-              thumbColor="#e5a93c"
-              textColor="#949ba6"
-              activeTextColor="#08090c"
+                items={[
+                  { value: "debate", label: "多 Agent 辩论" },
+                  { value: "factors", label: "因子实验室" },
+                  { value: "rag", label: "RAG 知识库" },
+                ]}
+                value={workspaceTab}
+                onChange={(v) => setWorkspaceTab(v as "debate" | "factors" | "rag")}
+                size="sm"
+                trackColor="#121620"
+                thumbColor="#e5a93c"
+                textColor="#949ba6"
+                activeTextColor="#08090c"
               />
             </div>
           }
@@ -211,92 +276,34 @@ export default function AIResearchRoomPage() {
 
       {workspaceTab === "debate" && (
         <>
-          {/* Hero Research Command Studio — spacious multi-line PromptBar + visible scenarios & parameters */}
+          {/* Compact Natural Command Bar */}
           <FadeIn index={1} className="relative z-30">
-            <div className="relative z-30 space-y-3.5 overflow-visible rounded-2xl border border-[#e5a93c]/30 bg-gradient-to-b from-[#131823] via-[#0e121a] to-[#0a0c11] p-5 shadow-[0_12px_40px_rgba(0,0,0,0.45)]">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2 text-xs text-[#949ba6]">
-                  <Brain className="size-4 text-[#e5a93c]" />
-                  <span>
-                    AI 投研指令台 · 当前域：<strong className="text-[#eef0f3]">{meta.label}</strong>（{meta.settlement}）· 输入{" "}
-                    <code className="rounded bg-white/5 px-1 font-mono text-[#e5a93c]">@</code> 选择标的
-                  </span>
-                </div>
-                <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10.5px]">
-                  <span className="text-[#6b7280]">快速载入标的：</span>
-                  {meta.watchSymbols.map((sym) => (
-                    <button
-                      key={sym}
-                      type="button"
-                      onClick={() =>
-                        setExternalDraft({
-                          text: `@${sym} 结合 ${meta.label} 规则与近期结构评估突破持续性与风险边界`,
-                          seq: Date.now(),
-                        })
-                      }
-                      className="rounded-md border border-white/[0.08] bg-[#141821] px-2 py-0.5 text-[#cbd5e1] transition hover:border-[#e5a93c]/60 hover:text-[#e5a93c]"
-                    >
-                      @{sym}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* 4 Market-tailored Research Scenario Presets */}
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
-                {[
-                  {
-                    tag: "突破持续性",
-                    desc: `评估 ${meta.defaultSymbol} 放量突破与赔率`,
-                    prompt: `@${meta.defaultSymbol} 评估放量突破持续性、多空盈亏比与止损失效边界`,
-                  },
-                  {
-                    tag: "防骗炮审计",
-                    desc: "5维识庄与假突破插针排雷",
-                    prompt: `@${meta.defaultSymbol} 审计是否存在诱多插针、盘口流动性陷阱与高危风险`,
-                  },
-                  {
-                    tag: "事件催化 RAG",
-                    desc: "新闻热点 + 历史剧本匹配",
-                    prompt: `@${meta.watchSymbols[1] ?? meta.defaultSymbol} 结合近期事件催化、X舆情与RAG历史复盘给出观点`,
-                  },
-                  {
-                    tag: "跨标的对冲",
-                    desc: "对比板块强弱与组合风控",
-                    prompt: `对比 @${meta.defaultSymbol} 与 @${meta.watchSymbols[1] ?? meta.defaultSymbol} 的动量强弱并输出对冲建议`,
-                  },
-                ].map((sc) => (
-                  <button
-                    key={sc.tag}
-                    type="button"
-                    onClick={() => setExternalDraft({ text: sc.prompt, seq: Date.now() })}
-                    className="flex items-start gap-2.5 rounded-xl border border-white/[0.07] bg-[#11151f]/90 p-2.5 text-left transition hover:border-[#e5a93c]/45 hover:bg-[#161c29]"
-                  >
-                    <Sparkles className="mt-0.5 size-3.5 shrink-0 text-[#e5a93c]" />
-                    <div className="min-w-0">
-                      <div className="font-mono text-[11px] font-semibold text-[#eef0f3]">{sc.tag}</div>
-                      <div className="truncate text-[10.5px] text-[#949ba6]">{sc.desc}</div>
-                    </div>
-                  </button>
-                ))}
-              </div>
-
+            <div className="space-y-2.5 rounded-2xl border border-border bg-card p-4 shadow-card">
               <PromptBar
                 width="full"
                 placement="bottom"
-                minRows={3}
-                maxRows={7}
+                minRows={2}
+                maxRows={6}
                 externalDraft={externalDraft}
                 background="#141824"
                 color="#eef0f3"
                 menuBackground="#181d29"
                 sparkColor="#e5a93c"
-                placeholder={`输入清晰的研究目标或假设，例如：@${meta.defaultSymbol} 当前放量突破是否为有效趋势起点？若入场，合理止损与失效条件是什么？（支持 @标的 与多行输入，Enter 发送，Shift+Enter 换行）`}
-                sources={meta.watchSymbols.map((sym) => ({
-                  key: sym,
-                  name: sym,
-                  description: `${meta.shortLabel} 观察标的 · 结构与风险上下文`,
-                }))}
+                placeholder={`输入研究问题或标的，例如：「评估下宁德时代」「@BTC/USDT 当前放量突破是否有效？」（支持中文公司名、@ 选标，Enter 发送）`}
+                sources={[
+                  ...meta.watchSymbols.map((sym) => ({
+                    key: sym,
+                    name: sym,
+                    description: `${meta.shortLabel} 观察标的 · 结构与风险上下文`,
+                  })),
+                  ...(market === "all"
+                    ? [
+                        { key: "300750.SZ", name: "300750.SZ", description: "宁德时代 · 沪深A股新能源龙头" },
+                        { key: "AAPL", name: "AAPL", description: "苹果 · 美股科技龙头" },
+                        { key: "TSLA", name: "TSLA", description: "特斯拉 · 美股电动与AI" },
+                      ].filter((extra) => !meta.watchSymbols.includes(extra.key))
+                    : []),
+                ]}
                 commands={[
                   { key: "debate", name: `/debate ${meta.defaultSymbol}`, description: `对 ${meta.defaultSymbol} 发起多 Agent 结构化研究` },
                   { key: "factor", name: "/factor", description: "切换到量化因子实验室" },
@@ -305,190 +312,232 @@ export default function AIResearchRoomPage() {
                 models={promptModels}
                 efforts={["极速", "均衡", "深度推演", "极致多轮"]}
                 defaultEffort="均衡"
-                onEffortChange={(lvl) => {
-                  const map: Record<string, number> = { 极速: 1, 均衡: 2, 深度推演: 3, 极致多轮: 5 };
-                  if (map[lvl]) setDebateRounds(map[lvl]);
-                }}
+                effortDescriptions={EFFORT_LEVEL_CONFIG}
+                onEffortChange={setThinkingEffort}
                 busy={busy}
+                onStop={() =>
+                  notify("模型推演中", "正在等待大模型返回完整结构化结论，右侧主舞台将在就绪后自动呈现。", "amber")
+                }
                 onSend={handlePromptSend}
               />
 
-              {/* Always-visible compact parameters strip */}
-              <div className="grid grid-cols-1 gap-3 rounded-xl border border-white/[0.07] bg-[#0a0c11]/80 px-4 py-3 lg:grid-cols-12 lg:items-center">
-                <div className="flex flex-wrap items-center gap-2.5 lg:col-span-4">
-                  <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#949ba6]">分析周期</span>
-                  <RubberSegment
-                    items={["15m", "1h", "4h", "1d"]}
-                    value={timeframe}
-                    onChange={setTimeframe}
-                    size="sm"
-                    trackColor="#141821"
-                    thumbColor="#e5a93c"
-                    textColor="#949ba6"
-                    activeTextColor="#08090c"
-                  />
-                </div>
-                <div className="flex items-center gap-3 lg:col-span-3">
-                  <span className="shrink-0 font-mono text-[10px] uppercase tracking-[0.08em] text-[#949ba6]">
-                    辩论 <strong className="text-[#e5a93c]">{debateRounds}轮</strong>
-                  </span>
-                  <div className="flex-1">
-                    <WakeSlider
-                      value={debateRounds}
-                      min={1}
-                      max={5}
-                      step={1}
-                      fillColor="#e5a93c"
-                      trackColor="#1a1f2b"
-                      crestColor="#f5c96e"
-                      onChange={setDebateRounds}
-                    />
+              {/* Single Clean Row: Quick Example Chips + Collapsible Config Pill (hidden in Focus Mode) */}
+              {!zenMode && (
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="inline-flex items-center gap-1 pr-1 font-mono text-[10.5px] text-[#949ba6]">
+                      <Sparkles className="size-3 text-[#e5a93c]" /> 示例：
+                    </span>
+                    {quickExamples.map((sc) => (
+                      <button
+                        key={sc.label}
+                        type="button"
+                        onClick={() => setExternalDraft({ text: sc.text, seq: Date.now() })}
+                        className="rounded-lg border border-white/[0.08] bg-[#11151f] px-2.5 py-1 text-[11px] text-[#cbd5e1] transition hover:border-[#e5a93c]/45 hover:text-[#f3c368]"
+                      >
+                        {sc.label}
+                      </button>
+                    ))}
                   </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setParamsOpen((v) => !v)}
+                    className={cn(
+                      "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 font-mono text-[11px] transition",
+                      paramsOpen
+                        ? "border-[#e5a93c]/45 bg-[#e5a93c]/12 text-[#f3c368]"
+                        : "border-white/[0.08] bg-[#10141d] text-[#949ba6] hover:text-[#eef0f3]"
+                    )}
+                  >
+                    <SlidersHorizontal className="size-3" />
+                    <span>
+                      参数：{timeframe} · 对抗{debateRounds}轮 · {analysts.length}席
+                    </span>
+                  </button>
                 </div>
-                <div className="flex flex-wrap items-center gap-3 lg:col-span-5 lg:justify-end">
-                  {ANALYST_OPTIONS.map((opt) => {
-                    const checked = analysts.includes(opt.key);
-                    return (
-                      <SpringCheck
-                        key={opt.key}
-                        label={opt.label.split(" ")[0]}
-                        checked={checked}
-                        onChange={(next) =>
-                          setAnalysts((prev) =>
-                            next ? [...new Set([...prev, opt.key])] : prev.filter((x) => x !== opt.key)
-                          )
-                        }
-                        color="#cbd5e1"
-                        fillColor="#e5a93c"
-                        checkColor="#08090c"
-                        strike="none"
-                        fontSize={11}
-                      />
-                    );
-                  })}
-                </div>
-              </div>
+              )}
+
+              {/* Collapsible Advanced Parameters Drawer */}
+              <AnimatePresence initial={false}>
+                {paramsOpen && !zenMode && (
+                  <motion.div
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: "auto" }}
+                    exit={{ opacity: 0, height: 0 }}
+                    transition={{ duration: 0.18 }}
+                    className="overflow-hidden"
+                  >
+                    <div className="mt-1 grid grid-cols-1 gap-3 rounded-xl border border-white/[0.07] bg-[#0a0c11]/90 px-4 py-3 lg:grid-cols-12 lg:items-center">
+                      <div className="flex flex-wrap items-center gap-2.5 lg:col-span-4">
+                        <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#949ba6]">K线周期</span>
+                        <RubberSegment
+                          items={["15m", "1h", "4h", "1d"]}
+                          value={timeframe}
+                          onChange={setTimeframe}
+                          size="sm"
+                          trackColor="#141821"
+                          thumbColor="#e5a93c"
+                          textColor="#949ba6"
+                          activeTextColor="#08090c"
+                        />
+                      </div>
+                      <div className="flex items-center gap-3 lg:col-span-4">
+                        <WarmTooltip content="控制 Bull/Bear 交叉对抗轮次（1~5轮），与思考深度独立">
+                          <span className="shrink-0 cursor-help font-mono text-[10px] uppercase tracking-[0.08em] text-[#949ba6]">
+                            多空对抗 <strong className="text-[#e5a93c]">{debateRounds}轮</strong>
+                            <span className="ml-1 text-[#6b7280]">· 风控{riskRounds}轮</span>
+                          </span>
+                        </WarmTooltip>
+                        <div className="flex-1">
+                          <WakeSlider
+                            value={debateRounds}
+                            min={1}
+                            max={5}
+                            step={1}
+                            bars={24}
+                            height={30}
+                            restHeight={8}
+                            fillColor="#e5a93c"
+                            trackColor="#1a1f2b"
+                            crestColor="#f5c96e"
+                            ariaLabel="多空对抗辩论轮次"
+                            onChange={setDebateRounds}
+                          />
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-3 lg:col-span-4 lg:justify-end">
+                        {ANALYST_OPTIONS.map((opt) => {
+                          const checked = analysts.includes(opt.key);
+                          return (
+                            <SpringCheck
+                              key={opt.key}
+                              label={opt.label.split(" ")[0]}
+                              checked={checked}
+                              onChange={(next) =>
+                                setAnalysts((prev) =>
+                                  next ? [...new Set([...prev, opt.key])] : prev.filter((x) => x !== opt.key)
+                                )
+                              }
+                              color="#cbd5e1"
+                              fillColor="#e5a93c"
+                              checkColor="#08090c"
+                              strike="none"
+                              fontSize={11}
+                            />
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
           </FadeIn>
 
-          {/* Always-Visible Multi-Agent DAG Reasoning Theater */}
+          {/* 2-Column Research Desk (Left Rail automatically hidden in Focus Mode for full-width reading/graphing) */}
           <FadeIn index={2}>
-            <AIReasoningTheater
-              runs={runs ?? []}
-              activeRunId={expandedRunId}
-              busy={busy}
-              effort={debateRounds >= 4 ? "极致多轮" : debateRounds === 3 ? "深度推演" : debateRounds === 2 ? "均衡" : "极速"}
-              debateRounds={debateRounds}
-              analysts={analysts}
-              onTriggerRun={(sym, promptText) => handlePromptSend(promptText || `@${sym}`)}
-              onExpandRun={(id) => setExpandedRunId(id)}
-            />
-          </FadeIn>
+            <div className={cn(
+              "grid grid-cols-1 items-start gap-4",
+              !zenMode && "lg:grid-cols-[288px_minmax(0,1fr)] 2xl:grid-cols-[316px_minmax(0,1fr)]"
+            )}>
+              {/* Left Sticky Research Session Rail */}
+              {!zenMode && (
+                <aside className="rounded-2xl border border-white/[0.08] bg-[#0b0e15] p-3.5 lg:sticky lg:top-4">
+                <div className="flex items-center justify-between px-1 pb-2.5">
+                  <span className="flex items-center gap-1.5 font-display text-[13.5px] font-bold text-[#f1f5f9]">
+                    <Brain className="size-3.5 text-[#e5a93c]" /> 投研档案
+                  </span>
+                  <span className="tnum font-mono text-[10.5px] text-[#949ba6]">
+                    {orderedRuns.length} 条记录
+                  </span>
+                </div>
 
-          {/* Research Runs Timeline + Inline V2 Report Accordion */}
-          <FadeIn index={3}>
-            {(runs ?? []).length === 0 ? (
-              <VoltCard>
-                <EmptyState
-                  icon={<Brain />}
-                  title="暂无投研运行记录"
-                  description={`在上方多行指令台输入或点击场景卡，即可围绕 ${meta.label} (${meta.defaultSymbol}) 启动 7-Agent DAG 辩论。`}
-                  action={
-                    <VoltButton size="sm" icon={<Plus />} onClick={() => handlePromptSend(`@${meta.defaultSymbol} 综合行情结构与风险评估`)}>
-                      一键试跑 {meta.defaultSymbol} 研究
-                    </VoltButton>
-                  }
-                />
-              </VoltCard>
-            ) : (
-              <div className="space-y-3.5">
-                {runs!.map((r) => {
-                  const isOpen = expandedRunId === r.id;
-                  return (
-                    <VoltCard key={r.id} spotlight className="p-5">
-                      <div className="flex flex-wrap items-center gap-3">
-                        <span className="font-mono text-[11px] text-[#6b7280]">#{r.id}</span>
-                        <span className="font-display text-[16px] font-bold text-text">{r.symbol}</span>
-                        <span className="rounded-md bg-surface px-2 py-0.5 font-mono text-[11px] text-text-2">
-                          {r.provider}
-                        </span>
-                        <span
-                          className="rounded-md px-2 py-0.5 text-[11px] font-semibold"
-                          style={{
-                            color: ratingTone(r.rating),
-                            background: `color-mix(in srgb, ${ratingTone(r.rating)} 12%, transparent)`,
-                          }}
+                <div className="relative mb-2.5">
+                  <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-[#64748b]" />
+                  <input
+                    type="text"
+                    value={railFilter}
+                    onChange={(e) => setRailFilter(e.target.value)}
+                    placeholder="过滤标的或问题…"
+                    className="w-full rounded-lg border border-white/[0.07] bg-[#07090e] py-1.5 pr-2.5 pl-8 text-[12px] text-[#e2e8f0] placeholder:text-[#64748b] focus:border-[#e5a93c]/45 focus:outline-none"
+                  />
+                </div>
+
+                <div className="max-h-[620px] space-y-1.5 overflow-y-auto pr-0.5">
+                  {orderedRuns.length === 0 ? (
+                    <div className="rounded-xl border border-white/[0.05] bg-[#090b10] px-3 py-6 text-center text-xs text-[#949ba6]">
+                      暂无匹配的投研记录
+                    </div>
+                  ) : (
+                    orderedRuns.map((r) => {
+                      const active = focusedRun?.id === r.id;
+                      const badge = ratingBadgeStyle(r.rating);
+                      const question =
+                        (typeof r.runtime_config?.user_prompt === "string" && r.runtime_config.user_prompt) ||
+                        r.final_decision ||
+                        `${r.symbol} 多智能体研判`;
+                      const isWorking = r.status === "running" || r.status === "pending";
+                      return (
+                        <button
+                          key={r.id}
+                          type="button"
+                          onClick={() => setSelectedRunId(r.id)}
+                          className={cn(
+                            "w-full rounded-xl border p-3 text-left transition",
+                            active
+                              ? "border-[#e5a93c]/55 bg-[#151a26] shadow-[0_6px_18px_rgba(0,0,0,0.35)]"
+                              : "border-white/[0.05] bg-[#090b10]/80 hover:border-white/[0.15] hover:bg-[#10141e]"
+                          )}
                         >
-                          {r.rating ?? "—"}
-                        </span>
-                        {r.confidence != null && (
-                          <span className="tnum font-mono text-[12px] font-semibold text-accent-text">
-                            {(r.confidence * 100).toFixed(0)}%
-                          </span>
-                        )}
-
-                        {r.status === "pending" && (
-                          <VoltButton
-                            size="sm"
-                            disabled={execV2.isPending || execV1.isPending}
-                            onClick={() => {
-                              setExpandedRunId(r.id);
-                              if (r.provider === "llm_structured") {
-                                execV2.mutate(r.id);
-                              } else {
-                                execV1.mutate(r.id);
-                              }
-                            }}
-                          >
-                            <Play className="size-3.5" /> 执行研究
-                          </VoltButton>
-                        )}
-
-                        <div className="ml-auto flex items-center gap-2">
-                          {r.status === "running" && <LatticeLoader pattern="orbit" color="#e5a93c" cellSize={4} gap={2} />}
-                          <span
-                            className={cn(
-                              "rounded-md px-2 py-0.5 text-[11px] font-semibold",
-                              r.status === "completed"
-                                ? "bg-bull/12 text-bull"
-                                : r.status === "failed" || r.status === "degraded"
-                                ? "bg-bear/12 text-bear"
-                                : "bg-warn/12 text-warn"
-                            )}
-                          >
-                            {r.status}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => setExpandedRunId(isOpen ? null : r.id)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#141821] px-2.5 py-1 font-mono text-[11px] text-[#cbd5e1] transition hover:border-[#e5a93c]/40"
-                          >
-                            {isOpen ? (
-                              <>收起研报 <ChevronUp className="size-3.5" /></>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="truncate font-display text-[13.5px] font-bold text-[#f1f5f9]">
+                              {r.symbol}
+                            </span>
+                            {isWorking ? (
+                              <span className="shrink-0 rounded border border-[#e5a93c]/35 bg-[#e5a93c]/12 px-1.5 py-0.5 font-mono text-[10px] text-[#f3c368]">
+                                推演中
+                              </span>
                             ) : (
-                              <>展开辩论研报 <ChevronDown className="size-3.5" /></>
+                              <span className={cn("shrink-0 rounded border px-1.5 py-0.5 font-mono text-[10px]", badge.cls)}>
+                                {badge.text}
+                              </span>
                             )}
-                          </button>
-                        </div>
-                      </div>
+                          </div>
+                          <p className="mt-1.5 line-clamp-2 text-[11.5px] leading-snug text-[#94a3b8]">
+                            {question}
+                          </p>
+                          <div className="mt-2 flex items-center justify-between font-mono text-[10px] text-[#64748b]">
+                            <span>#{r.id}</span>
+                            <span>
+                              {r.confidence != null ? `置信 ${Math.round(r.confidence * 100)}%` : r.status}
+                            </span>
+                          </div>
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              </aside>
+              )}
 
-                      {!isOpen && r.final_decision && (
-                        <p className="mt-2.5 line-clamp-2 text-[13px] leading-relaxed text-text-2">{r.final_decision}</p>
-                      )}
-                      {r.error_message && (
-                        <p className="mt-2 font-mono text-[11px] text-bear">{r.error_message}</p>
-                      )}
-
-                      {isOpen && <DebateReportPanel runId={r.id} />}
-                    </VoltCard>
-                  );
-                })}
-              </div>
-            )}
-          </FadeIn>
-
-          <FadeIn index={3}>
-            <LLMProviderSection />
+              {/* Right Focused Research Showcase Stage */}
+              <main className="min-w-0">
+                <ResearchReportShowcase
+                  runs={runs ?? []}
+                  focusedRun={focusedRun}
+                  busy={busy}
+                  effort={thinkingEffort}
+                  debateRounds={debateRounds}
+                  riskRounds={riskRounds}
+                  analysts={analysts}
+                  activePrompt={activePromptDisplay}
+                  activeModel={activeModelDisplay ?? "deepseek"}
+                  onRefillPrompt={(promptText) => setExternalDraft({ text: promptText, seq: Date.now() })}
+                  onTriggerRun={(sym, promptText) => handlePromptSend(promptText || `@${sym}`)}
+                />
+              </main>
+            </div>
           </FadeIn>
         </>
       )}
@@ -505,102 +554,5 @@ export default function AIResearchRoomPage() {
         </FadeIn>
       )}
     </div>
-  );
-}
-
-/* ---------------- LLM Provider 管理 ---------------- */
-
-function LLMProviderSection() {
-  const { notify } = useToast();
-  const { data: providers } = useAdminProviders();
-  const toggle = useToggleProvider();
-  const test = useTestProvider();
-
-  const llmProviders = (providers ?? []).filter((p) => String(p.category) === "llm");
-
-  if (llmProviders.length === 0) {
-    return (
-      <GlareHover width="100%" height="auto" borderRadius="12px" background="#0f1218" borderColor="rgba(255,255,255,0.08)" glareColor="#e5a93c" glareOpacity={0.12}>
-        <div className="flex w-full items-center gap-3 px-5 py-4">
-          <Brain className="size-4 text-accent-text" />
-          <span className="text-[13px] text-text-2">尚未配置 LLM Provider，多 Agent 辩论需要至少一个可用的模型服务。</span>
-          <Link
-            to="/connections?group=model"
-            className="ml-auto rounded-lg bg-accent-soft px-3 py-1.5 text-[12px] font-semibold text-accent-text transition-colors hover:bg-accent-soft/80"
-          >
-            去连接配置 →
-          </Link>
-        </div>
-      </GlareHover>
-    );
-  }
-
-  return (
-    <VoltCard spotlight className="overflow-hidden">
-      <div className="flex items-center justify-between border-b border-border px-5 py-3.5">
-        <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
-          LLM Provider 路由池
-        </span>
-        <span className="font-mono text-[10px] text-text-3">{llmProviders.length} 个已配置</span>
-      </div>
-      <div className="divide-y divide-border/50">
-        {llmProviders.map((p) => {
-          const id = Number(p.id);
-          const enabled = p.enabled !== false;
-          const active = enabled && String(p.status) === "active";
-          return (
-            <div key={String(p.id)} className="flex items-center gap-3 px-5 py-3">
-              <StatusMark status={active ? "done" : enabled ? "running" : "cancelled"} size={14} color={active ? "#14c878" : "#e5a93c"} />
-              <span className="font-semibold text-text">{String(p.provider_name ?? p.name ?? p.id)}</span>
-              {p.instance_name != null && (
-                <span className="font-mono text-[11px] text-text-3">{String(p.instance_name)}</span>
-              )}
-              {p.config != null && typeof p.config === "object" && (p.config as Record<string, unknown>).model != null && (
-                <span className="rounded-md bg-surface px-2 py-0.5 font-mono text-[10px] text-text-3">
-                  {String((p.config as Record<string, unknown>).model)}
-                </span>
-              )}
-              <div className="ml-auto flex items-center gap-2">
-                <WarmTooltip content="测试模型连通性">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      test.mutate(id, {
-                        onSuccess: () => notify("Provider 测试发起", "已返回健康状态", "bull"),
-                      })
-                    }
-                    disabled={test.isPending}
-                    className="rounded-lg p-1.5 text-text-3 transition-colors hover:bg-surface-hover hover:text-text"
-                  >
-                    <TestTube className="size-3.5" />
-                  </button>
-                </WarmTooltip>
-                <WarmTooltip content={enabled ? "停用模型" : "启用模型"}>
-                  <button
-                    type="button"
-                    onClick={() => toggle.mutate({ id, enable: !enabled })}
-                    disabled={toggle.isPending}
-                    className={cn(
-                      "rounded-lg p-1.5 transition-colors",
-                      enabled ? "text-bull hover:bg-bull/10" : "text-text-3 hover:bg-surface-hover hover:text-text"
-                    )}
-                  >
-                    {enabled ? <Square className="size-3.5" /> : <Play className="size-3.5" />}
-                  </button>
-                </WarmTooltip>
-                <span
-                  className={cn(
-                    "rounded-md px-2 py-0.5 text-[11px] font-semibold",
-                    !enabled ? "bg-surface text-text-3" : active ? "bg-bull/12 text-bull" : "bg-warn/12 text-warn"
-                  )}
-                >
-                  {!enabled ? "disabled" : String(p.status ?? "unknown")}
-                </span>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </VoltCard>
   );
 }

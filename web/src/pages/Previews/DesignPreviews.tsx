@@ -31,7 +31,7 @@ export default function DesignPreviews() {
     return (
       <div className="relative h-screen w-full overflow-hidden bg-[#06080d]">
         <ReactBitsTerminalStudio />
-        <div className="fixed top-2.5 left-1/2 z-40 hidden -translate-x-1/2 items-center gap-1 rounded-full border border-white/10 bg-[#0b0e16]/85 px-2.5 py-0.5 text-[11px] text-slate-400 backdrop-blur-md 2xl:flex">
+        <div className="fixed top-2.5 left-1/2 z-40 flex -translate-x-1/2 items-center gap-1 rounded-full border border-white/10 bg-[#0b0e16]/85 px-2.5 py-0.5 text-[11px] text-slate-400 backdrop-blur-md">
           {VIEWS.map((v) => (
             <button
               key={v.id}

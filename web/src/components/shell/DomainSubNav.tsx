@@ -18,9 +18,9 @@ export function DomainSubNav() {
   if (subRoutes.length <= 1) return null;
 
   return (
-    <div className="border-b border-white/[0.06] bg-[#0a0d13]/75 px-5 py-2 backdrop-blur-md">
-      <div className="mx-auto flex max-w-[1440px] flex-wrap items-center gap-1.5">
-        <span className="mr-1 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#6b7280]">
+    <div className="border-b border-border bg-card/85 px-5 py-2 backdrop-blur-md xl:px-7 2xl:px-8">
+      <div className="flex w-full flex-wrap items-center gap-1.5">
+        <span className="mr-1 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-text-3">
           {domain.shortLabel}
         </span>
         {subRoutes.map((route) => {
@@ -34,8 +34,8 @@ export function DomainSubNav() {
               className={cn(
                 "relative inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[12px] font-medium transition-colors",
                 active
-                  ? "text-[#08090c]"
-                  : "text-[#949ba6] hover:bg-white/[0.05] hover:text-[#eef0f3]"
+                  ? "text-on-accent"
+                  : "text-text-2 hover:bg-surface-hover hover:text-text"
               )}
             >
               {active && (

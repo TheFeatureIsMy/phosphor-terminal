@@ -225,22 +225,22 @@ export function DebateReportPanel({ runId }: { runId: number }) {
           onClose={() => setDraft(null)}
           tone={draft.dsl_valid ? "bull" : "danger"}
           maxWidth="max-w-[680px]"
-          eyebrow="AI STRATEGY DRAFT · JSON DSL"
+          eyebrow="AI 策略生成 · 规则校验 (Rule DSL v2.5)"
           title={draft.name}
-          subtitle={draft.description || "人工确认后写入策略工作台（status=draft），不会自动启动实盘交易。"}
+          subtitle={draft.description || "人工确认后写入策略工坊（status=draft），不会自动启动实盘交易。"}
           footer={
             <div className="flex w-full flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2 text-xs">
                 <StatusMark status={draft.dsl_valid ? "done" : "failed"} size={16} color={draft.dsl_valid ? "#14c878" : "#ef455a"} />
                 <span className={draft.dsl_valid ? "text-bull" : "text-bear"}>
-                  {draft.dsl_valid ? "Rule DSL 校验通过" : `校验发现 ${draft.dsl_errors.length} 项错误`}
+                  {draft.dsl_valid ? "策略规则校验通过" : `校验发现 ${draft.dsl_errors.length} 项错误`}
                 </span>
               </div>
               <div className="flex items-center gap-2.5">
                 <VoltButton variant="secondary" onClick={() => setDraft(null)}>关闭</VoltButton>
                 <SlideCommit
-                  label="右滑确认写入策略工作台"
-                  doneLabel="已写入策略工作台"
+                  label="右滑确认写入策略工坊"
+                  doneLabel="已写入策略工坊"
                   disabled={!draft.dsl_valid || confirmDraft.isPending}
                   successColor="#14c878"
                   trackColor="#181c26"
@@ -248,7 +248,7 @@ export function DebateReportPanel({ runId }: { runId: number }) {
                   width={240}
                   onConfirm={async () => {
                     await confirmDraft.mutateAsync(draft.id);
-                    notify("策略草稿已确认", `${draft.name} 已写入策略工作台`, "bull");
+                    notify("已写入策略工坊", `${draft.name} 已写入策略工坊`, "bull");
                     window.setTimeout(() => setDraft(null), 800);
                   }}
                 />

@@ -22,7 +22,7 @@ export function RadarWorkspace({
   const [selectedAxis, setSelectedAxis] = useState("M4");
 
   return (
-    <div className="mx-auto flex max-w-[1520px] flex-col gap-3.5">
+    <div className="flex w-full flex-col gap-3.5">
       {/* 5-Stage Manipulation Lifecycle FSM synced to Symbol */}
       <div className="grid grid-cols-2 gap-2 rounded-xl border border-white/[0.08] bg-[#0f1218] p-3 text-center font-mono text-xs md:grid-cols-5">
         {FSM_STEPS.map((st, idx) => (

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { resolveThemeColor } from '@/theme/resolveToken';
 
 export type HoldButtonSize = 'sm' | 'md' | 'lg';
 export type HoldButtonDirection = 'right' | 'up';
@@ -297,9 +298,9 @@ const HoldButton: React.FC<HoldButtonProps> = ({
 
   const cssVars = {
     '--hb-radius': `${radius}px`,
-    '--hb-bg': backgroundColor,
+    '--hb-bg': resolveThemeColor(backgroundColor, 'var(--surface-elevated)'),
     '--hb-fill': fillColor,
-    '--hb-text': textColor,
+    '--hb-text': resolveThemeColor(textColor, 'var(--text)'),
     '--hb-fill-text': fillTextColor,
     '--hb-hold': `${holdTime}ms`,
     '--hb-cycles': holdTime / 1100,

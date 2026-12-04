@@ -116,7 +116,7 @@ export default function DashboardPage() {
   const venue = process.data?.venue === "binance_demo" ? "币安 Demo" : "模拟进程";
 
   return (
-    <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-4 px-7 py-6">
+    <div className="flex w-full flex-col gap-4 px-5 py-6 xl:px-7 2xl:px-8">
       <PageHeader
         eyebrow="DESK"
         title="总览"

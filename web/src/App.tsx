@@ -16,9 +16,11 @@ import { getAuthToken } from "@/lib/api";
 import { MarketScopeProvider } from "@/lib/market";
 import { ALL_ROUTES } from "@/lib/nav";
 import { ToastProvider } from "@/lib/toast";
-import { ZenProvider } from "@/lib/zen";
+import { useZenMode, ZenProvider } from "@/lib/zen";
 import { LandingPage } from "@/pages/Landing/LandingPage";
-import DesignPreviews from "@/pages/Previews/DesignPreviews";
+import { useTheme } from "@/theme/ThemeProvider";
+
+const DesignPreviews = lazy(() => import("@/pages/Previews/DesignPreviews"));
 
 const CombatTerminalPage = lazy(() =>
   import("@/features/workbenches").then((m) => ({ default: m.CombatTerminalPage }))
@@ -91,17 +93,26 @@ const EXTRA_ROUTES: Record<string, ComponentType> = {
 /** 全量阶段前的占位页 */
 function PlaceholderPage({ title }: { title: string }) {
   return (
-    <div className="mx-auto w-full max-w-[1340px] px-7 py-6">
+    <div className="w-full px-5 py-6 xl:px-7 2xl:px-8">
       <PageHeader eyebrow="COMING SOON" title={title} subtitle="该页面将在全量迁移阶段交付" />
     </div>
   );
 }
 
-function Shell() {
-  const [paletteOpen, setPaletteOpen] = useState(false);
-  const [ignitionOpen, setIgnitionOpen] = useState(false);
-  const navigate = useNavigate();
+function ShellFrame({
+  paletteOpen,
+  setPaletteOpen,
+  ignitionOpen,
+  setIgnitionOpen,
+}: {
+  paletteOpen: boolean;
+  setPaletteOpen: (v: boolean) => void;
+  ignitionOpen: boolean;
+  setIgnitionOpen: (v: boolean) => void;
+}) {
   const { pathname } = useLocation();
+  const { isDark } = useTheme();
+  const { zenMode } = useZenMode();
   const [entered, setEntered] = useState(
     () => sessionStorage.getItem("alphaloop-launched") === "1"
   );
@@ -111,6 +122,93 @@ function Shell() {
       return () => window.clearTimeout(t);
     }
   }, [entered]);
+
+  return (
+    <div
+      className="relative flex h-full flex-col overflow-hidden bg-bg text-text transition-opacity duration-400 ease-out"
+      style={{ opacity: entered ? 1 : 0 }}
+    >
+      {/* Obsidian atmospheric lighting backdrop (dark mode only, hidden in Zen Focus mode) */}
+      {isDark && !zenMode && (
+        <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden" aria-hidden="true">
+          <LightRays
+            raysOrigin="top-center"
+            raysColor="#cbd5e1"
+            opacity={0.06}
+            rayLength={1.25}
+            lightSpread={1.15}
+            fadeDistance={1.1}
+            followMouse
+            mouseInfluence={0.05}
+          />
+          <Noise opacity={0.018} fps={10} blendMode="overlay" />
+        </div>
+      )}
+
+      <GlobalStatusBar
+        onOpenPalette={() => setPaletteOpen(true)}
+        onOpenIgnition={() => setIgnitionOpen(true)}
+      />
+
+      <main className={`relative z-10 flex min-h-0 flex-1 flex-col overflow-y-auto ${zenMode ? "pb-[24px]" : "pb-[102px]"}`}>
+        <ErrorBoundary resetKey={pathname}>
+          <Suspense fallback={<PageLoader />}>
+            <AnimatedContent
+              key={pathname}
+              trigger="mount"
+              distance={6}
+              duration={0.2}
+              blur={0}
+              className="flex min-h-0 w-full flex-1 flex-col"
+            >
+              <Routes>
+                <Route path="/" element={<CombatTerminalPage />} />
+                {ALL_ROUTES.filter((r) => r.id !== "dashboard").map((r) => {
+                  const Impl = EXTRA_ROUTES[r.id];
+                  return (
+                    <Route
+                      key={r.id}
+                      path={r.path}
+                      element={Impl ? <Impl /> : <PlaceholderPage title={r.label} />}
+                    />
+                  );
+                })}
+                {LEGACY_REDIRECTS.map(([from, to]) => (
+                  <Route key={from} path={from} element={<Navigate to={to} replace />} />
+                ))}
+              </Routes>
+            </AnimatedContent>
+          </Suspense>
+        </ErrorBoundary>
+      </main>
+
+      {!zenMode && (
+        <GradualBlur
+          position="bottom"
+          target="parent"
+          height="42px"
+          strength={1.3}
+          opacity={0.78}
+          tint={isDark ? "rgba(7, 9, 13, 0.84)" : "rgba(243, 245, 248, 0.88)"}
+          zIndex={30}
+        />
+      )}
+
+      <CommandDock />
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        onOpenIgnition={() => setIgnitionOpen(true)}
+      />
+      <LiveIgnitionDrawer open={ignitionOpen} onClose={() => setIgnitionOpen(false)} />
+    </div>
+  );
+}
+
+function Shell() {
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [ignitionOpen, setIgnitionOpen] = useState(false);
+  const navigate = useNavigate();
 
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
@@ -136,74 +234,13 @@ function Shell() {
     <ToastProvider>
       <MarketScopeProvider>
         <ZenProvider>
-        <div
-          className="relative flex h-full flex-col overflow-hidden bg-[#07090d] text-text transition-opacity duration-400 ease-out"
-          style={{ opacity: entered ? 1 : 0 }}
-        >
-          {/* Obsidian atmospheric lighting backdrop */}
-          <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden" aria-hidden="true">
-            <LightRays
-              raysOrigin="top-center"
-              raysColor="#cbd5e1"
-              opacity={0.06}
-              rayLength={1.25}
-              lightSpread={1.15}
-              fadeDistance={1.1}
-              followMouse
-              mouseInfluence={0.05}
-            />
-            <Noise opacity={0.018} fps={10} blendMode="overlay" />
-          </div>
-
-          <GlobalStatusBar
-            onOpenPalette={() => setPaletteOpen(true)}
-            onOpenIgnition={() => setIgnitionOpen(true)}
+          <ShellFrame
+            paletteOpen={paletteOpen}
+            setPaletteOpen={setPaletteOpen}
+            ignitionOpen={ignitionOpen}
+            setIgnitionOpen={setIgnitionOpen}
           />
-
-          <main className="relative z-10 flex min-h-0 flex-1 flex-col overflow-y-auto pb-32">
-            <ErrorBoundary resetKey={pathname}>
-              <Suspense fallback={<PageLoader />}>
-                <AnimatedContent key={pathname} trigger="mount" distance={6} duration={0.2} blur={0}>
-                  <Routes>
-                    <Route path="/" element={<CombatTerminalPage />} />
-                    {ALL_ROUTES.filter((r) => r.id !== "dashboard").map((r) => {
-                      const Impl = EXTRA_ROUTES[r.id];
-                      return (
-                        <Route
-                          key={r.id}
-                          path={r.path}
-                          element={Impl ? <Impl /> : <PlaceholderPage title={r.label} />}
-                        />
-                      );
-                    })}
-                    {LEGACY_REDIRECTS.map(([from, to]) => (
-                      <Route key={from} path={from} element={<Navigate to={to} replace />} />
-                    ))}
-                  </Routes>
-                </AnimatedContent>
-              </Suspense>
-            </ErrorBoundary>
-          </main>
-
-          <GradualBlur
-            position="bottom"
-            target="parent"
-            height="42px"
-            strength={1.3}
-            opacity={0.78}
-            tint="rgba(7, 9, 13, 0.84)"
-            zIndex={30}
-          />
-
-          <CommandDock />
-        </div>
-        <CommandPalette
-          open={paletteOpen}
-          onClose={() => setPaletteOpen(false)}
-          onOpenIgnition={() => setIgnitionOpen(true)}
-        />
-        <LiveIgnitionDrawer open={ignitionOpen} onClose={() => setIgnitionOpen(false)} />
-      </ZenProvider>
+        </ZenProvider>
       </MarketScopeProvider>
     </ToastProvider>
   );
@@ -211,7 +248,13 @@ function Shell() {
 
 function AppFrame() {
   const { pathname } = useLocation();
-  if (pathname.startsWith("/previews")) return <DesignPreviews />;
+  if (pathname.startsWith("/previews")) {
+    return (
+      <Suspense fallback={<PageLoader />}>
+        <DesignPreviews />
+      </Suspense>
+    );
+  }
   return <Shell />;
 }
 

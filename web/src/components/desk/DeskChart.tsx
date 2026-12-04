@@ -13,6 +13,7 @@ import {
   type SeriesMarker,
   type Time,
 } from "lightweight-charts";
+import { useTheme } from "@/theme/ThemeProvider";
 
 export interface DeskCandle {
   time: number;
@@ -61,6 +62,16 @@ export function DeskChart({
   down?: string;
   crosshairColor?: string;
 }) {
+  const { isDark } = useTheme();
+  const darkBgSet = new Set(["#07080b", "#090b0f", "#0b0d10", "#0e1116"]);
+  const darkGridSet = new Set(["#141820", "#151922", "#171b24", "#1a2030"]);
+  const resolvedBg = !isDark && darkBgSet.has(background.toLowerCase()) ? "#ffffff" : background;
+  const resolvedText = !isDark && (text.toLowerCase() === "#949ba6" || text.toLowerCase() === "#8b93a3" || text.toLowerCase() === "#9aa3b2") ? "#475569" : text;
+  const resolvedGrid = !isDark && darkGridSet.has(grid.toLowerCase()) ? "#e2e8f0" : grid;
+  const resolvedScaleBorder = isDark ? "#202530" : "#cbd5e1";
+  const resolvedCrosshairLabelBg = isDark ? "#171b24" : "#f1f5f9";
+  const resolvedCrosshair = !isDark && crosshairColor.toLowerCase() === "#e5a93c" ? "#b45309" : crosshairColor;
+
   const node = useRef<HTMLDivElement>(null);
   const chart = useRef<IChartApi | null>(null);
   const series = useRef<ISeriesApi<"Candlestick"> | null>(null);
@@ -74,21 +85,21 @@ export function DeskChart({
     const next = createChart(el, {
       autoSize: true,
       layout: {
-        background: { type: ColorType.Solid, color: background },
-        textColor: text,
+        background: { type: ColorType.Solid, color: resolvedBg },
+        textColor: resolvedText,
         fontFamily: '"JetBrains Mono", ui-monospace, monospace',
         fontSize: 11,
         attributionLogo: false,
       },
       grid: {
-        vertLines: { color: grid },
-        horzLines: { color: grid },
+        vertLines: { color: resolvedGrid },
+        horzLines: { color: resolvedGrid },
       },
-      rightPriceScale: { borderColor: "#202530" },
-      timeScale: { borderColor: "#202530", timeVisible: true, secondsVisible: false },
+      rightPriceScale: { borderColor: resolvedScaleBorder },
+      timeScale: { borderColor: resolvedScaleBorder, timeVisible: true, secondsVisible: false },
       crosshair: {
-        vertLine: { color: crosshairColor, labelBackgroundColor: "#171b24" },
-        horzLine: { color: crosshairColor, labelBackgroundColor: "#171b24" },
+        vertLine: { color: resolvedCrosshair, labelBackgroundColor: resolvedCrosshairLabelBg },
+        horzLine: { color: resolvedCrosshair, labelBackgroundColor: resolvedCrosshairLabelBg },
       },
       handleScroll: true,
       handleScale: true,
@@ -112,9 +123,14 @@ export function DeskChart({
     series.current = price;
     markersPlugin.current = createSeriesMarkers(price, []);
     volumeSeries.current = bars;
-    const observer = new ResizeObserver(() => next.timeScale().fitContent());
+    let resizeRaf = 0;
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(resizeRaf);
+      resizeRaf = requestAnimationFrame(() => next.timeScale().fitContent());
+    });
     observer.observe(el);
     return () => {
+      cancelAnimationFrame(resizeRaf);
       observer.disconnect();
       markersPlugin.current?.detach();
       markersPlugin.current = null;
@@ -124,7 +140,7 @@ export function DeskChart({
       series.current = null;
       volumeSeries.current = null;
     };
-  }, [background, text, grid, up, down, volume, crosshairColor]);
+  }, [resolvedBg, resolvedText, resolvedGrid, resolvedScaleBorder, resolvedCrosshair, resolvedCrosshairLabelBg, up, down, volume]);
 
   useEffect(() => {
     if (!series.current || candles.length === 0) return;

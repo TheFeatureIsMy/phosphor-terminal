@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
+import { resolveThemeColor } from '@/theme/resolveToken';
 
 type Variant = 'streak' | 'twin' | 'sheen';
 type Mode = 'hover' | 'follow' | 'loop' | 'click';
@@ -319,9 +320,9 @@ const GlareHover = ({
       style={{
         width,
         height,
-        background,
+        background: resolveThemeColor(background),
         borderRadius,
-        borderColor,
+        borderColor: resolveThemeColor(borderColor),
         ...style
       }}
     >

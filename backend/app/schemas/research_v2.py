@@ -169,6 +169,7 @@ class ResearchRunCreateV2(BaseModel):
     quick_think_llm: str = "gpt-5.4-mini"
     max_debate_rounds: int = Field(default=1, ge=1, le=5)
     max_risk_rounds: int = Field(default=1, ge=1, le=5)
+    user_prompt: Optional[str] = Field(default=None, max_length=2000)
 
 
 class GenerateDraftRequest(BaseModel):

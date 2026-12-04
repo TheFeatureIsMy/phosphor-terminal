@@ -28,7 +28,7 @@ export const NAV_GROUPS: NavGroup[] = [
     routes: [
       { id: "dashboard", path: "/", label: "作战终端", icon: LayoutGrid, shortcut: 1, implemented: true },
       { id: "radar", path: "/radar", label: "全景雷达", icon: Radar, shortcut: 2, implemented: true },
-      { id: "quantFactory", path: "/factory", label: "量化工厂", icon: Cpu, shortcut: 3, implemented: true },
+      { id: "quantFactory", path: "/factory", label: "策略工坊", icon: Cpu, shortcut: 3, implemented: true },
       { id: "tradeRisk", path: "/trade", label: "实盘与风控", icon: Shield, shortcut: 4, implemented: true },
       { id: "researchStats", path: "/research", label: "投研与战绩", icon: Brain, shortcut: 5, implemented: true },
     ],

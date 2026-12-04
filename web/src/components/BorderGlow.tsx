@@ -1,6 +1,8 @@
 'use client';
 
 import { useRef, useCallback, useState, useEffect, type ReactNode } from 'react';
+import { useTheme } from '@/theme/ThemeProvider';
+import { resolveThemeColor } from '@/theme/resolveToken';
 
 interface BorderGlowProps {
   children?: ReactNode;
@@ -182,11 +184,13 @@ const BorderGlow: React.FC<BorderGlowProps> = ({
     ? Math.max(0, (edgeProximity * 100 - edgeSensitivity) / (100 - edgeSensitivity))
     : 0;
 
+  const resolvedBg = resolveThemeColor(backgroundColor, 'var(--card)');
+  const { isDark } = useTheme();
   const meshGradients = buildMeshGradients(colors);
   const borderBg = meshGradients.map(g => `${g} border-box`);
   const fillBg = meshGradients.map(g => `${g} padding-box`);
   const angleDeg = `${cursorAngle.toFixed(3)}deg`;
-  const lightSurface = isLightColor(backgroundColor);
+  const lightSurface = !isDark || isLightColor(resolvedBg);
 
   return (
     <div
@@ -196,12 +200,12 @@ const BorderGlow: React.FC<BorderGlowProps> = ({
       onPointerLeave={() => setIsHovered(false)}
       className={`relative grid isolate border ${className}`}
       style={{
-        background: backgroundColor,
-        borderColor: lightSurface ? 'rgb(24 24 27 / 12%)' : 'rgb(255 255 255 / 15%)',
+        background: resolvedBg,
+        borderColor: lightSurface ? 'var(--border)' : 'rgb(255 255 255 / 15%)',
         borderRadius: `${borderRadius}px`,
         transform: 'translate3d(0, 0, 0.01px)',
         boxShadow: lightSurface
-          ? 'rgb(24 24 27 / 4%) 0 1px 2px, rgb(24 24 27 / 5%) 0 8px 24px'
+          ? 'var(--shadow-card)'
           : 'rgba(0,0,0,0.1) 0 1px 2px, rgba(0,0,0,0.1) 0 2px 4px, rgba(0,0,0,0.1) 0 4px 8px, rgba(0,0,0,0.1) 0 8px 16px, rgba(0,0,0,0.1) 0 16px 32px, rgba(0,0,0,0.1) 0 32px 64px',
       }}
     >
@@ -211,7 +215,7 @@ const BorderGlow: React.FC<BorderGlowProps> = ({
         style={{
           border: '1px solid transparent',
           background: [
-            `linear-gradient(${backgroundColor} 0 100%) padding-box`,
+            `linear-gradient(${resolvedBg} 0 100%) padding-box`,
             'linear-gradient(rgb(255 255 255 / 0%) 0% 100%) border-box',
             ...borderBg,
           ].join(', '),

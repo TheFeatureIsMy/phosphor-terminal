@@ -42,7 +42,7 @@ export default function MarketSentimentPage() {
   const clampedScore = Number.isFinite(scoreVal) ? Math.min(100, Math.max(0, Math.round(scoreVal))) : 50;
 
   return (
-    <div className="mx-auto w-full max-w-[1520px] space-y-3.5 px-5 py-3.5">
+    <div className="w-full space-y-3.5 px-5 py-3.5 xl:px-7 2xl:px-8">
       <FadeIn index={0}>
         <PageHeader
           eyebrow="MARKET SENTIMENT"

@@ -26,6 +26,7 @@ import {
 } from "@/lib/hooks";
 import { useMarketScope } from "@/lib/market";
 import { useToast } from "@/lib/toast";
+import { useZenMode } from "@/lib/zen";
 import { cn } from "@/lib/utils";
 
 
@@ -130,11 +131,11 @@ function NewRunDialog({ onClose, onCreated }: { onClose: () => void; onCreated: 
       );
       const list = Array.isArray(versions) ? versions : [];
       if (list.length === 0) {
-        throw new Error("该策略还没有可回测的版本,请先在策略工作台保存一个 DSL 版本");
+        throw new Error("该策略还没有可回测的版本,请先在策略工坊保存一个策略规则版本");
       }
       const latest = [...list].sort((a, b) => (b.version_no ?? 0) - (a.version_no ?? 0))[0];
       if (!latest.rule_dsl) {
-        throw new Error("该版本没有规则，先在策略工作台保存。");
+        throw new Error("该版本没有规则，先在策略工坊保存。");
       }
       await api.post("/api/v2/backtest", backtestRequestBody({
         dsl: latest.rule_dsl,
@@ -166,10 +167,10 @@ function NewRunDialog({ onClose, onCreated }: { onClose: () => void; onCreated: 
           compact
           icon={<PlayCircle />}
           title="暂无可选策略"
-          description="先在策略工作台创建策略并发布版本,然后回到这里发起回测或模拟。"
+          description="先在策略工坊创建策略并保存策略规则版本,然后回到这里发起回测或模拟。"
           action={
             <Link to="/strategy">
-              <VoltButton size="md">去策略工作台</VoltButton>
+              <VoltButton size="md">去策略工坊</VoltButton>
             </Link>
           }
         />
@@ -445,6 +446,7 @@ function ProcessStat({ label, value }: { label: string; value: string }) {
 
 export default function BacktestSimulationPage() {
   const { notify } = useToast();
+  const { zenMode } = useZenMode();
   const queryClient = useQueryClient();
   const { data: runs } = useStrategyRuns();
   const syncDryRun = useSyncDryRun();
@@ -476,7 +478,7 @@ export default function BacktestSimulationPage() {
   const showProcess = tab !== "backtest";
 
   return (
-    <div className="mx-auto w-full max-w-[1520px] space-y-3.5 px-5 py-3.5">
+    <div className="w-full space-y-3.5 px-5 py-3.5 xl:px-7 2xl:px-8">
       <FadeIn index={0}>
         <PageHeader
           eyebrow="BACKTEST & DRYRUN"
@@ -537,25 +539,29 @@ export default function BacktestSimulationPage() {
                 {process?.reachable ? (process.state === "running" ? "运行中" : process.state) : "未连接"}
               </span>
             </div>
-            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <ProcessStat label="持仓" value={String(process?.open_trades ?? 0)} />
-              <ProcessStat label="已平仓" value={String(process?.closed_trades ?? 0)} />
-              <ProcessStat label="单笔" value={process?.stake_amount ? `${process.stake_amount} ${process.stake_currency ?? ""}` : "—"} />
-              <ProcessStat label="最多开仓" value={process?.max_open_trades != null ? String(process.max_open_trades) : "—"} />
-            </div>
-            <div className="mt-3 font-mono text-[12px] text-text-2">
-              {(process?.balances ?? []).map((row) => `${row.currency} ${row.balance}`).join(" · ") || "暂无余额"}
-              {process?.total != null ? ` · 合计 ${process.total.toFixed(2)}` : ""}
-            </div>
-            <div className="mt-2 text-[12px] text-text-3">
-              {process?.reachable
-                ? process.open_trades === 0 && process.closed_trades === 0
-                  ? "进程在跑。这一档还没有成交，要等 15 分钟信号出现才会下单。"
-                  : `${process.trading_mode ?? "spot"} · 开仓 ${process.open_trades} · 已平 ${process.closed_trades}`
-                : "8080 上的模拟进程没有连上。"}
-            </div>
+            {!zenMode && (
+              <>
+                <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  <ProcessStat label="持仓" value={String(process?.open_trades ?? 0)} />
+                  <ProcessStat label="已平仓" value={String(process?.closed_trades ?? 0)} />
+                  <ProcessStat label="单笔" value={process?.stake_amount ? `${process.stake_amount} ${process.stake_currency ?? ""}` : "—"} />
+                  <ProcessStat label="最多开仓" value={process?.max_open_trades != null ? String(process.max_open_trades) : "—"} />
+                </div>
+                <div className="mt-3 font-mono text-[12px] text-text-2">
+                  {(process?.balances ?? []).map((row) => `${row.currency} ${row.balance}`).join(" · ") || "暂无余额"}
+                  {process?.total != null ? ` · 合计 ${process.total.toFixed(2)}` : ""}
+                </div>
+                <div className="mt-2 text-[12px] text-text-3">
+                  {process?.reachable
+                    ? process.open_trades === 0 && process.closed_trades === 0
+                      ? "进程在跑。这一档还没有成交，要等 15 分钟信号出现才会下单。"
+                      : `${process.trading_mode ?? "spot"} · 开仓 ${process.open_trades} · 已平 ${process.closed_trades}`
+                    : "8080 上的模拟进程没有连上。"}
+                </div>
+              </>
+            )}
             {simRuns.length > 0 && (
-              <div className="mt-4 space-y-2 border-t border-white/[0.06] pt-3">
+              <div className="mt-4 space-y-2 border-t border-border pt-3">
                 <div className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-text-3">
                   应用内模拟运行 ({simRuns.length})
                 </div>
@@ -563,8 +569,8 @@ export default function BacktestSimulationPage() {
                   const idNum = Number(sr.id);
                   const active = sr.status === "running" || sr.status === "pending";
                   return (
-                    <div key={String(sr.id)} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/[0.06] bg-[#121620] px-3 py-2 text-xs">
-                      <span className="font-mono text-white">DryRun #{sr.id}</span>
+                    <div key={String(sr.id)} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-xs">
+                      <span className="font-mono text-text">DryRun #{sr.id}</span>
                       <span className="font-mono text-text-3">{sr.mode} · {sr.status}</span>
                       <div className="flex items-center gap-2">
                         {Number.isFinite(idNum) && (

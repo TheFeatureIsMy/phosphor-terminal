@@ -14,6 +14,7 @@ import React, {
   type ReactNode
 } from 'react';
 import { animate, useMotionValue, useMotionValueEvent, useReducedMotion } from 'motion/react';
+import { resolveThemeColor } from '@/theme/resolveToken';
 import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react';
 import {
   ArrowDown01Icon,
@@ -80,6 +81,7 @@ export interface PromptBarProps {
   effortTitle?: string;
   effortFastLabel?: string;
   effortSmartLabel?: string;
+  effortDescriptions?: Record<string, { badge?: string; detail: string }>;
   radius?: number;
   minRows?: number;
   maxRows?: number;
@@ -163,13 +165,17 @@ const pathAt = (a: number[], b: number[], t: number) => {
 };
 
 const parseToken = (draft: string): Token | null => {
-  const m = /(^|\s)([@/])([\w-]*)$/.exec(draft);
+  const m = /(^|\s)([@/])([\w\u4e00-\u9fa5./-]*)$/.exec(draft);
   if (!m) return null;
   return { kind: m[2] === '@' ? 'at' : 'slash', query: m[3].toLowerCase(), start: m.index + m[1].length };
 };
 
-const renderIcon = (icon: ReactNode | IconSvgElement, size: number) =>
-  isValidElement(icon) ? icon : <HugeiconsIcon icon={icon as IconSvgElement} size={size} strokeWidth={1.8} />;
+const renderIcon = (icon: ReactNode | IconSvgElement | undefined, size: number) => {
+  if (!icon) {
+    return <HugeiconsIcon icon={ChartLineData01Icon} size={size} strokeWidth={1.8} />;
+  }
+  return isValidElement(icon) ? icon : <HugeiconsIcon icon={icon as IconSvgElement} size={size} strokeWidth={1.8} />;
+};
 
 function SendGlyph({ busy, morphDuration, squash, tilt }: SendGlyphProps) {
   const reduce = useReducedMotion();
@@ -215,9 +221,17 @@ function SendGlyph({ busy, morphDuration, squash, tilt }: SendGlyphProps) {
   );
 }
 
+const TIER_PALETTE = [
+  { key: 'fast', color: '#38bdf8', glow: 'rgba(56, 189, 248, 0.14)', pillBg: 'rgba(56, 189, 248, 0.12)', sparkCount: 0, badge: 'FAST · 直觉快扫', detail: '低延迟单程研判，适合实时快讯初筛与常规标的点检。' },
+  { key: 'balanced', color: '#14c878', glow: 'rgba(20, 200, 120, 0.16)', pillBg: 'rgba(20, 200, 120, 0.12)', sparkCount: 0, badge: 'BALANCED · 均衡校准', detail: '标准双核逻辑推演与 1 轮风控校验，兼顾深度与响应速度。' },
+  { key: 'deep', color: '#e5a93c', glow: 'rgba(229, 169, 60, 0.22)', pillBg: 'rgba(229, 169, 60, 0.14)', sparkCount: 10, badge: 'DEEP · 深度交叉核验', detail: '强化跨市场证据交叉核对与 2 轮风控复核，减少单侧推理盲区。' },
+  { key: 'max', color: '#fbbf24', glow: 'rgba(251, 191, 36, 0.34)', pillBg: 'rgba(251, 191, 36, 0.18)', sparkCount: 30, badge: 'MAX · 极致多轮仲裁', detail: '全维深潜推演 + 3 轮极限风控反证仲裁，输出最严密裁决结论。' },
+] as const;
+
 const STYLE = `
 @keyframes prompt-bar-pop { from { opacity: 0; transform: translateY(4px) scale(0.98); } }
 @keyframes prompt-bar-eq { 0%, 100% { transform: scaleY(0.35); } 50% { transform: scaleY(1); } }
+@keyframes prompt-bar-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.45); } 50% { box-shadow: 0 0 0 5px rgba(251, 191, 36, 0); } }
 `;
 
 const PromptBar: React.FC<PromptBarProps> = ({
@@ -244,6 +258,7 @@ const PromptBar: React.FC<PromptBarProps> = ({
   effortTitle = '推理深度',
   effortFastLabel = '快速响应',
   effortSmartLabel = '深度推演',
+  effortDescriptions,
   radius = 16,
   minRows = 1,
   maxRows = 6,
@@ -279,6 +294,8 @@ const PromptBar: React.FC<PromptBarProps> = ({
     const i = efforts.indexOf(defaultEffort);
     return i >= 0 ? i : Math.max(0, Math.floor((efforts.length - 1) / 2));
   });
+  const [dragRatio, setDragRatio] = useState<number | null>(null);
+  const [draggingEffort, setDraggingEffort] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const [active, setActive] = useState(0);
   const [listening, setListening] = useState(false);
@@ -289,7 +306,11 @@ const PromptBar: React.FC<PromptBarProps> = ({
   const open = plusOpen ? 'at' : (token?.kind ?? (modelOpen ? 'model' : effortOpen ? 'effort' : null));
   const query = plusOpen ? '' : (token?.query ?? '');
   const list = useMemo<Row[]>(() => {
-    if (open === 'at') return sources.filter(s => s.name.toLowerCase().includes(query));
+    if (open === 'at') {
+      return sources.filter(
+        s => s.name.toLowerCase().includes(query) || (s.description?.toLowerCase().includes(query) ?? false)
+      );
+    }
     if (open === 'slash') return commands.filter(c => c.name.replace(/^\//, '').toLowerCase().startsWith(query));
     if (open === 'model') return models;
     return [];
@@ -298,6 +319,14 @@ const PromptBar: React.FC<PromptBarProps> = ({
   const canSend = draft.trim().length > 0 || attachments.length > 0;
   const armed = busy || canSend;
   const level = efforts[effortIndex] ?? '';
+  const effortRatio = efforts.length > 1 ? effortIndex / (efforts.length - 1) : 1;
+  const activeRatio = dragRatio ?? effortRatio;
+  const tierIdx = Math.min(
+    TIER_PALETTE.length - 1,
+    Math.max(0, Math.round(activeRatio * (TIER_PALETTE.length - 1)))
+  );
+  const tierTheme = TIER_PALETTE[tierIdx];
+  const activeEffortDesc = effortDescriptions?.[level];
   const maxed = efforts.length > 1 && effortIndex === efforts.length - 1;
 
   const focusInput = () => {
@@ -372,7 +401,8 @@ const PromptBar: React.FC<PromptBarProps> = ({
 
   useEffect(() => {
     const canvas = sparkRef.current;
-    if (!maxed || reduce || !canvas) return undefined;
+    const sparkCap = tierTheme.sparkCount;
+    if (sparkCap <= 0 || reduce || !canvas) return undefined;
     const ctx = canvas.getContext('2d');
     if (!ctx) return undefined;
     typing.current.strokes = 0;
@@ -385,6 +415,7 @@ const PromptBar: React.FC<PromptBarProps> = ({
     let pulse = 0;
     const parts: Spark[] = [];
     let resizePending = false;
+    const spawnCadence = sparkCap >= 25 ? 0.12 : 0.28;
     const resize = () => {
       const rect = canvas.getBoundingClientRect();
       const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -398,8 +429,8 @@ const PromptBar: React.FC<PromptBarProps> = ({
       parts.push({
         x: Math.random() * w,
         y: burst ? h * (0.2 + Math.random() * 0.8) : h + 3,
-        r: 0.9 + Math.random() * 1.1,
-        vy: -(7 + Math.random() * 9),
+        r: (sparkCap >= 25 ? 0.9 : 0.7) + Math.random() * (sparkCap >= 25 ? 1.15 : 0.8),
+        vy: -((sparkCap >= 25 ? 8 : 5) + Math.random() * (sparkCap >= 25 ? 10 : 6)),
         sway: (Math.random() - 0.5) * 10,
         phase: Math.random() * Math.PI * 2,
         life: burst ? Math.random() * 1.2 : 0,
@@ -424,14 +455,14 @@ const PromptBar: React.FC<PromptBarProps> = ({
       const energy = typed.energy * gain;
       speed += (1 + energy * 6 - speed) * (1 - Math.exp(-dt / 0.15));
       due += dt;
-      while (due > 0.14) {
-        due -= 0.14;
-        if (parts.length < 30) spawn(false);
+      while (due > spawnCadence) {
+        due -= spawnCadence;
+        if (parts.length < sparkCap) spawn(false);
       }
       ctx.clearRect(0, 0, w, h);
-      ctx.fillStyle = sparkColor;
-      ctx.shadowColor = sparkColor;
-      ctx.shadowBlur = 6 + energy * 10 + pulse * 6;
+      ctx.fillStyle = tierTheme.color || sparkColor;
+      ctx.shadowColor = tierTheme.color || sparkColor;
+      ctx.shadowBlur = (sparkCap >= 25 ? 7 : 4) + energy * 10 + pulse * 6;
       for (let i = parts.length - 1; i >= 0; i -= 1) {
         const p = parts[i];
         p.life += dt;
@@ -447,7 +478,8 @@ const PromptBar: React.FC<PromptBarProps> = ({
           p.x = Math.random() * w;
         }
         const edge = Math.min(1, Math.max(0, p.y / 14), Math.max(0, (h - p.y) / 14));
-        ctx.globalAlpha = Math.min(1, Math.sin(k * Math.PI) * (0.9 + energy * 0.25) * twinkle) * edge;
+        const tierAlpha = sparkCap >= 25 ? 0.95 : 0.55;
+        ctx.globalAlpha = Math.min(1, Math.sin(k * Math.PI) * (tierAlpha + energy * 0.25) * twinkle) * edge;
         ctx.beginPath();
         ctx.arc(
           p.x + Math.sin((now / 900) * (1 + energy * 0.8) + p.phase) * p.sway,
@@ -461,7 +493,7 @@ const PromptBar: React.FC<PromptBarProps> = ({
       raf = requestAnimationFrame(tick);
     };
     resize();
-    for (let i = 0; i < 26; i += 1) spawn(true);
+    for (let i = 0; i < Math.min(26, sparkCap); i += 1) spawn(true);
     const ro = new ResizeObserver(() => {
       resizePending = true;
     });
@@ -472,7 +504,7 @@ const PromptBar: React.FC<PromptBarProps> = ({
       ro.disconnect();
       ctx.clearRect(0, 0, w, h);
     };
-  }, [maxed, reduce, sparkColor]);
+  }, [tierTheme.sparkCount, tierTheme.color, reduce, sparkColor]);
 
   const setEffort = (i: number) => {
     const next = Math.max(0, Math.min(efforts.length - 1, i));
@@ -480,10 +512,19 @@ const PromptBar: React.FC<PromptBarProps> = ({
     setEffortIndex(next);
     latest.current.onEffortChange?.(efforts[next]);
   };
-  const effortFromPointer = (e: PointerEvent<HTMLDivElement>) => {
+  const ratioFromPointer = (e: PointerEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
-    const k = (e.clientX - rect.left - EDGE) / Math.max(1, rect.width - 2 * EDGE);
+    const raw = (e.clientX - rect.left - EDGE) / Math.max(1, rect.width - 2 * EDGE);
+    return Math.max(0, Math.min(1, raw));
+  };
+  const effortFromPointer = (e: PointerEvent<HTMLDivElement>) => {
+    const k = ratioFromPointer(e);
+    setDragRatio(k);
     setEffort(Math.round(k * (efforts.length - 1)));
+  };
+  const releaseEffortDrag = () => {
+    setDraggingEffort(false);
+    setDragRatio(null);
   };
   const onEffortKey = (e: KeyboardEvent<HTMLDivElement>) => {
     const step =
@@ -502,8 +543,11 @@ const PromptBar: React.FC<PromptBarProps> = ({
       focusInput();
     }
   };
-  const stepAt = (i: number) => `calc(${EDGE}px + (100% - ${EDGE * 2}px) * ${i / Math.max(1, efforts.length - 1)})`;
-  const fillAt = (i: number) => (i === efforts.length - 1 ? '100%' : `calc(${stepAt(i)} + 7px)`);
+  const ratioToX = (ratio: number) => `calc(${EDGE}px + (100% - ${EDGE * 2}px) * ${ratio})`;
+  const stepAt = (i: number) => ratioToX(i / Math.max(1, efforts.length - 1));
+  const thumbX = ratioToX(activeRatio);
+  const fillWidth =
+    activeRatio >= 0.995 ? '100%' : `calc(${EDGE}px + (100% - ${EDGE * 2}px) * ${activeRatio} + 7px)`;
 
   const pick = (row: Row) => {
     if (open === 'model') {
@@ -601,12 +645,14 @@ const PromptBar: React.FC<PromptBarProps> = ({
       data-max={maxed ? '' : undefined}
       style={
         {
-          '--pb-bg': background,
-          '--pb-ink': color,
-          '--pb-menu': menuBackground,
+          '--pb-bg': resolveThemeColor(background, 'var(--surface)'),
+          '--pb-ink': resolveThemeColor(color, 'var(--text)'),
+          '--pb-menu': resolveThemeColor(menuBackground, 'var(--card)'),
           '--pb-w': width === 'full' ? '100%' : `${width}px`,
           '--pb-radius': `${radius}px`,
           '--pb-spark': sparkColor,
+          '--pb-tier': tierTheme.color,
+          '--pb-tier-glow': tierTheme.glow,
           '--pb-press': pressScale
         } as CSSProperties
       }
@@ -614,7 +660,7 @@ const PromptBar: React.FC<PromptBarProps> = ({
       <style>{STYLE}</style>
       {open ? (
         <div
-          className={`absolute inset-x-0 z-40 rounded-xl border border-white/[0.1] p-1 shadow-[0_14px_36px_-10px_rgba(0,0,0,0.65),0_2px_6px_rgba(0,0,0,0.2)] [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both] [background:var(--pb-menu)] max-w-[calc(100vw-2.5rem)] data-[kind=model]:right-auto data-[kind=model]:w-[220px] data-[kind=effort]:right-auto data-[kind=effort]:w-[260px] data-[kind=effort]:px-3.5 data-[kind=effort]:pt-3 data-[kind=effort]:pb-3.5 motion-reduce:[animation:none] ${
+          className={`absolute inset-x-0 z-40 rounded-xl border border-white/[0.1] p-1 shadow-[0_14px_36px_-10px_rgba(0,0,0,0.65),0_2px_6px_rgba(0,0,0,0.2)] [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both] [background:var(--pb-menu)] max-w-[calc(100vw-2.5rem)] data-[kind=model]:right-auto data-[kind=model]:w-[220px] data-[kind=effort]:right-auto data-[kind=effort]:w-[310px] data-[kind=effort]:px-3.5 data-[kind=effort]:pt-3 data-[kind=effort]:pb-3.5 motion-reduce:[animation:none] ${
             placement === 'bottom'
               ? 'top-[calc(100%+8px)] origin-top data-[kind=model]:origin-top-left data-[kind=effort]:origin-top-left'
               : 'bottom-[calc(100%+8px)] origin-bottom data-[kind=model]:origin-bottom-left data-[kind=effort]:origin-bottom-left'
@@ -629,20 +675,28 @@ const PromptBar: React.FC<PromptBarProps> = ({
             <>
               <div className="flex items-center gap-2 text-[13px] leading-[18px]">
                 <span className="[color:color-mix(in_srgb,var(--pb-ink)_55%,transparent)]">{effortTitle}</span>
-                <span className="font-medium text-[#e5a93c]">{level}</span>
                 <span
-                  className="ml-auto inline-flex [color:color-mix(in_srgb,var(--pb-ink)_55%,transparent)]"
-                  title="更高的推理深度会增加多 Agent 对抗辩论轮次与证据检索范围"
+                  className="rounded-md px-1.5 py-0.5 font-mono text-[11px] font-semibold transition-colors duration-300"
+                  style={{ color: tierTheme.color, backgroundColor: tierTheme.pillBg }}
+                >
+                  {level}
+                </span>
+                <span className="ml-auto font-mono text-[10px] text-[#949ba6]">
+                  {activeEffortDesc?.badge ?? tierTheme.badge}
+                </span>
+                <span
+                  className="inline-flex [color:color-mix(in_srgb,var(--pb-ink)_55%,transparent)]"
+                  title="控制 AI 思考深度与风控仲裁轮次（不影响下方多空对抗辩论轮数）"
                 >
                   <HugeiconsIcon icon={HelpCircleIcon} size={14} strokeWidth={1.8} />
                 </span>
               </div>
-              <div className="mt-3 flex justify-between text-[12px] leading-4 [color:color-mix(in_srgb,var(--pb-ink)_55%,transparent)]">
+              <div className="mt-2.5 flex justify-between text-[11px] leading-4 [color:color-mix(in_srgb,var(--pb-ink)_50%,transparent)]">
                 <span>{effortFastLabel}</span>
                 <span>{effortSmartLabel}</span>
               </div>
               <div
-                className="relative mt-2 h-[22px] cursor-pointer touch-none rounded-[11px] outline-none select-none [background:color-mix(in_srgb,var(--pb-ink)_8%,transparent)]"
+                className="relative mt-2 h-[24px] cursor-grab touch-none rounded-[12px] outline-none select-none active:cursor-grabbing [background:color-mix(in_srgb,var(--pb-ink)_8%,transparent)]"
                 role="slider"
                 tabIndex={0}
                 aria-label="Effort"
@@ -651,7 +705,10 @@ const PromptBar: React.FC<PromptBarProps> = ({
                 aria-valuenow={effortIndex}
                 aria-valuetext={level}
                 style={
-                  { '--pb-effort-x': stepAt(effortIndex), '--pb-effort-fill': fillAt(effortIndex) } as CSSProperties
+                  {
+                    '--pb-effort-x': thumbX,
+                    '--pb-effort-fill': fillWidth,
+                  } as CSSProperties
                 }
                 onPointerDown={e => {
                   if (e.button !== 0) return;
@@ -659,22 +716,83 @@ const PromptBar: React.FC<PromptBarProps> = ({
                     e.currentTarget.setPointerCapture(e.pointerId);
                   } catch {}
                   e.currentTarget.focus({ preventScroll: true });
+                  setDraggingEffort(true);
                   effortFromPointer(e);
                 }}
                 onPointerMove={e => {
                   if (e.buttons & 1) effortFromPointer(e);
                 }}
+                onPointerUp={releaseEffortDrag}
+                onPointerCancel={releaseEffortDrag}
                 onKeyDown={onEffortKey}
               >
-                <span className="absolute inset-y-0 left-0 rounded-[11px] [width:var(--pb-effort-fill)] [background:color-mix(in_srgb,var(--pb-ink)_18%,transparent)] [transition:width_220ms_cubic-bezier(0.23,1,0.32,1),background-color_300ms_ease] group-data-[max]:[background:color-mix(in_srgb,var(--pb-spark)_35%,transparent)] motion-reduce:[transition:background-color_300ms_ease]" />
-                {efforts.map((label, i) => (
-                  <i
-                    key={label}
-                    className="absolute top-1/2 -mt-0.5 -ml-0.5 h-1 w-1 rounded-full [background:color-mix(in_srgb,var(--pb-ink)_30%,transparent)]"
-                    style={{ left: stepAt(i) }}
-                  />
-                ))}
-                <span className="absolute -top-[3px] -ml-[7px] h-7 w-3.5 rounded-[7px] shadow-[0_2px_6px_rgba(0,0,0,0.25)] [left:var(--pb-effort-x)] [background:var(--pb-ink)] [transition:left_220ms_cubic-bezier(0.23,1,0.32,1),background-color_300ms_ease] group-data-[max]:[background:var(--pb-spark)] motion-reduce:[transition:background-color_300ms_ease]" />
+                <span
+                  className="absolute inset-y-0 left-0 rounded-[12px] [width:var(--pb-effort-fill)]"
+                  style={{
+                    background: `linear-gradient(90deg, color-mix(in srgb, ${tierTheme.color} 22%, transparent), color-mix(in srgb, ${tierTheme.color} 58%, transparent))`,
+                    transition: draggingEffort
+                      ? 'background 260ms ease'
+                      : 'width 320ms cubic-bezier(0.16, 1, 0.3, 1), background 280ms ease',
+                  }}
+                />
+                {efforts.map((label, i) => {
+                  const passed = i <= effortIndex;
+                  return (
+                    <i
+                      key={label}
+                      className="absolute top-1/2 -mt-[3px] -ml-[3px] h-1.5 w-1.5 rounded-full transition-all duration-250"
+                      style={{
+                        left: stepAt(i),
+                        backgroundColor: passed ? tierTheme.color : 'color-mix(in srgb, var(--pb-ink) 28%, transparent)',
+                        opacity: passed ? 0.95 : 0.7,
+                        transform: passed ? 'scale(1.15)' : 'scale(1)',
+                      }}
+                    />
+                  );
+                })}
+                <span
+                  className="absolute -top-[2px] -ml-[8px] h-7 w-4 rounded-[8px] [left:var(--pb-effort-x)]"
+                  style={{
+                    backgroundColor: tierTheme.color,
+                    boxShadow: `0 2px 10px color-mix(in srgb, ${tierTheme.color} 55%, transparent), 0 0 0 ${maxed ? '2px' : '0px'} rgba(251, 191, 36, 0.35)`,
+                    transform: draggingEffort ? 'scale(1.12, 1.06)' : maxed ? 'scale(1.04)' : 'scale(1)',
+                    animation: maxed && !draggingEffort && !reduce ? 'prompt-bar-pulse 1.8s ease-in-out infinite' : undefined,
+                    transition: draggingEffort
+                      ? 'transform 120ms ease, background-color 220ms ease, box-shadow 220ms ease'
+                      : 'left 320ms cubic-bezier(0.16, 1, 0.3, 1), transform 220ms cubic-bezier(0.16, 1, 0.3, 1), background-color 280ms ease, box-shadow 280ms ease',
+                  }}
+                />
+              </div>
+              <div className="mt-2 grid gap-1" style={{ gridTemplateColumns: `repeat(${efforts.length}, minmax(0, 1fr))` }}>
+                {efforts.map((label, i) => {
+                  const active = i === effortIndex;
+                  return (
+                    <button
+                      key={label}
+                      type="button"
+                      onMouseDown={e => e.preventDefault()}
+                      onClick={() => setEffort(i)}
+                      className="cursor-pointer rounded-md py-1 text-center font-mono text-[10.5px] transition-all duration-200"
+                      style={{
+                        color: active ? tierTheme.color : '#949ba6',
+                        backgroundColor: active ? tierTheme.pillBg : 'transparent',
+                        fontWeight: active ? 600 : 400,
+                      }}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+              <div
+                className="mt-2.5 rounded-lg border px-2.5 py-2 text-[11px] leading-relaxed transition-colors duration-300"
+                style={{
+                  borderColor: `color-mix(in srgb, ${tierTheme.color} 28%, var(--border))`,
+                  backgroundColor: `color-mix(in srgb, ${tierTheme.color} 8%, var(--surface))`,
+                  color: 'var(--text-2)',
+                }}
+              >
+                {activeEffortDesc?.detail ?? tierTheme.detail}
               </div>
             </>
           ) : (
@@ -735,7 +853,21 @@ const PromptBar: React.FC<PromptBarProps> = ({
       ) : null}
 
       <div
-        className="relative isolate flex cursor-text flex-col gap-2 p-3 [background:var(--pb-bg)] [border-radius:var(--pb-radius)] before:pointer-events-none before:absolute before:inset-0 before:-z-10 before:rounded-[inherit] before:opacity-0 before:content-[''] before:[background:radial-gradient(140%_120%_at_0%_100%,color-mix(in_srgb,var(--pb-spark)_26%,transparent),transparent_62%)] before:[transition:opacity_500ms_ease] data-[max]:before:opacity-100"
+        className="relative isolate flex cursor-text flex-col gap-2 border p-3 transition-[border-color,box-shadow] duration-500 [background:var(--pb-bg)] [border-radius:var(--pb-radius)] before:pointer-events-none before:absolute before:inset-0 before:-z-10 before:rounded-[inherit] before:content-[''] before:[background:radial-gradient(140%_120%_at_0%_100%,var(--pb-tier-glow),transparent_64%)] before:[transition:opacity_450ms_ease,background_450ms_ease]"
+        style={{
+          borderColor: maxed
+            ? 'rgba(251, 191, 36, 0.45)'
+            : tierIdx === 2
+            ? 'rgba(229, 169, 60, 0.28)'
+            : tierIdx === 1
+            ? 'rgba(20, 200, 120, 0.22)'
+            : 'rgba(56, 189, 248, 0.2)',
+          boxShadow: maxed
+            ? '0 0 28px -8px rgba(251, 191, 36, 0.35)'
+            : tierIdx === 2
+            ? '0 0 20px -10px rgba(229, 169, 60, 0.22)'
+            : undefined,
+        }}
         role="presentation"
         data-max={maxed ? '' : undefined}
         onPointerDown={e => {
@@ -832,7 +964,15 @@ const PromptBar: React.FC<PromptBarProps> = ({
           {efforts.length > 0 ? (
             <button
               type="button"
-              className="inline-flex h-7 flex-none cursor-pointer touch-manipulation items-center gap-1 rounded-lg border-0 bg-transparent px-2 text-[12px] font-medium outline-none select-none [color:color-mix(in_srgb,var(--pb-ink)_70%,transparent)] [font:inherit] [-webkit-tap-highlight-color:transparent] [transition:background-color_150ms_ease,color_150ms_ease] data-[on]:[background:color-mix(in_srgb,var(--pb-ink)_8%,transparent)] data-[on]:[color:var(--pb-ink)] [@media(hover:hover)_and_(pointer:fine)]:hover:[background:color-mix(in_srgb,var(--pb-ink)_8%,transparent)] [@media(hover:hover)_and_(pointer:fine)]:hover:[color:var(--pb-ink)] data-[max]:[color:var(--pb-spark)]! "
+              className="inline-flex h-7 flex-none cursor-pointer touch-manipulation items-center gap-1.5 rounded-lg border px-2 text-[12px] font-medium outline-none select-none [font:inherit] [-webkit-tap-highlight-color:transparent] [transition:background-color_240ms_ease,color_240ms_ease,border-color_240ms_ease,box-shadow_240ms_ease]"
+              style={{
+                color: tierTheme.color,
+                backgroundColor: effortOpen || maxed ? tierTheme.pillBg : 'transparent',
+                borderColor: effortOpen || tierIdx >= 2
+                  ? `color-mix(in srgb, ${tierTheme.color} 38%, transparent)`
+                  : 'transparent',
+                boxShadow: maxed ? `0 0 12px -4px ${tierTheme.glow}` : undefined,
+              }}
               aria-label="Choose effort"
               aria-expanded={effortOpen}
               data-on={effortOpen ? '' : undefined}

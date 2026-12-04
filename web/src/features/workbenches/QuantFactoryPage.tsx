@@ -86,58 +86,82 @@ export default function QuantFactoryPage() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {/* 紧凑 Horizon 4 步向导导航栏 */}
-      <div className="sticky top-0 z-20 border-b border-white/[0.06] bg-[#0a0d13]/88 px-5 py-2 backdrop-blur-xl">
-        <div className="mx-auto grid max-w-[1520px] grid-cols-2 gap-2 lg:grid-cols-4">
-          {STEPS.map((s) => {
-            const Icon = s.icon;
-            const active = tab === s.id;
-            return (
-              <GlareHover
-                key={s.id}
-                width="100%"
-                height="auto"
-                borderRadius="10px"
-                background={active ? "rgba(229,169,60,0.12)" : "#0f1218"}
-                borderColor={active ? "rgba(229,169,60,0.5)" : "rgba(255,255,255,0.07)"}
-                glareColor="#e5a93c"
-                glareOpacity={active ? 0.16 : 0.08}
-              >
+      {/* 紧凑 Horizon 4 步向导导航栏（专注模式下收起为极简单行步骤条） */}
+      <div className={cn(
+        "sticky top-0 z-20 border-b border-border bg-card/90 px-5 backdrop-blur-xl xl:px-7 2xl:px-8",
+        zenMode ? "py-1.5" : "py-2"
+      )}>
+        {zenMode ? (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {STEPS.map((s) => {
+              const Icon = s.icon;
+              const active = tab === s.id;
+              return (
                 <button
+                  key={s.id}
                   type="button"
                   onClick={() => setTab(s.id)}
                   className={cn(
-                    "relative flex w-full items-center gap-2.5 px-3 py-2 text-left transition-colors",
-                    active ? "text-[#e5a93c]" : "text-text-2 hover:text-text"
+                    "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 font-mono text-[11px] font-semibold transition",
+                    active ? "bg-accent text-on-accent" : "text-text-2 hover:bg-surface-hover hover:text-text"
                   )}
                 >
-                  {active && (
-                    <motion.span
-                      layoutId="factory-step-bar"
-                      transition={{ type: "spring", stiffness: 460, damping: 36 }}
-                      className="absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-[#e5a93c]"
-                    />
-                  )}
-                  <Icon className="size-4 shrink-0" />
-                  <div className="min-w-0">
-                    <div className="truncate font-mono text-[10.5px] font-bold uppercase tracking-wider">
-                      {s.step} · {s.title}
-                    </div>
-                    {!zenMode && (
+                  <Icon className="size-3.5" />
+                  {s.step} · {s.title}
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="grid w-full grid-cols-2 gap-2 lg:grid-cols-4">
+            {STEPS.map((s) => {
+              const Icon = s.icon;
+              const active = tab === s.id;
+              return (
+                <GlareHover
+                  key={s.id}
+                  width="100%"
+                  height="auto"
+                  borderRadius="10px"
+                  background={active ? "rgba(229,169,60,0.12)" : "#0f1218"}
+                  borderColor={active ? "rgba(229,169,60,0.5)" : "rgba(255,255,255,0.07)"}
+                  glareColor="#e5a93c"
+                  glareOpacity={active ? 0.16 : 0.08}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setTab(s.id)}
+                    className={cn(
+                      "relative flex w-full items-center gap-2.5 px-3 py-2 text-left transition-colors",
+                      active ? "text-[#e5a93c]" : "text-text-2 hover:text-text"
+                    )}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="factory-step-bar"
+                        transition={{ type: "spring", stiffness: 460, damping: 36 }}
+                        className="absolute inset-x-4 bottom-0.5 h-[2px] rounded-full bg-[#e5a93c]"
+                      />
+                    )}
+                    <Icon className="size-4 shrink-0" />
+                    <div className="min-w-0">
+                      <div className="truncate font-mono text-[10.5px] font-bold uppercase tracking-wider">
+                        {s.step} · {s.title}
+                      </div>
                       <div className="mt-0.5 hidden truncate text-[10.5px] opacity-70 sm:block">
                         {s.desc}
                       </div>
-                    )}
-                  </div>
-                </button>
-              </GlareHover>
-            );
-          })}
-        </div>
+                    </div>
+                  </button>
+                </GlareHover>
+              );
+            })}
+          </div>
+        )}
       </div>
 
-      {hotspotKeyword && (
-        <div className="mx-auto mt-3 w-full max-w-[1520px] px-5">
+      {hotspotKeyword && !zenMode && (
+        <div className="mt-3 w-full px-5 xl:px-7 2xl:px-8">
           <BorderGlow
             borderRadius={12}
             glowColor="40 85 58"
@@ -168,7 +192,7 @@ export default function QuantFactoryPage() {
           {tab === "backtest" && <BacktestSimulationPage />}
           {tab === "readiness" && <LiveReadinessPage />}
           {tab === "evolve" && (
-            <div className="mx-auto w-full max-w-[1520px] space-y-3 px-5 py-3">
+            <div className="w-full space-y-3 px-5 py-3 xl:px-7 2xl:px-8">
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-[#0f1218] px-4 py-2.5">
                 <div className="font-mono text-[11px] font-semibold uppercase tracking-[0.1em] text-[#949ba6]">
                   EVOLUTION PIPELINE · 策略自适应进化流

@@ -5,7 +5,9 @@ import { api } from "@/lib/api";
 import { backtestRequestBody } from "@/lib/backtest-request";
 import {
   AlertTriangle,
+  Archive,
   ArrowLeft,
+  ArrowRight,
   CheckCircle2,
   Cpu,
   GitBranch,
@@ -15,6 +17,8 @@ import {
   Rocket,
   Shield,
   ShieldCheck,
+  Sparkles,
+  Trash2,
   XCircle,
 } from "lucide-react";
 import { EmptyState } from "@/components/shell/EmptyState";
@@ -24,14 +28,18 @@ import { VoltButton } from "@/components/shell/VoltButton";
 import { VoltCard } from "@/components/shell/VoltCard";
 import RubberSegment from "@/components/RubberSegment";
 import SpecularButton from "@/components/SpecularButton";
-import { useCreateVersion, useStrategyWorkspace, useValidateDSL } from "@/lib/hooks";
+import { ApiError } from "@/lib/api";
+import { useArchiveStrategy, useCreateVersion, useDeleteStrategy, useStrategyWorkspace, useValidateDSL } from "@/lib/hooks";
 import { useMarketScope } from "@/lib/market";
+import { useToast } from "@/lib/toast";
+import { useZenMode } from "@/lib/zen";
 import { cn } from "@/lib/utils";
 import { statusTone } from "@/lib/statusTone";
 
 import { CanvasEditor } from "@/canvas/CanvasEditor";
 import { PageHeader } from "@/components/shell/PageHeader";
-import { StrategyCardGrid, type WorkspaceTab } from "./StrategyCardGrid";
+import { AIStrategyBuilderModal } from "./AIStrategyBuilderModal";
+import { StrategyCardGrid, type StrategyCardBrief, type WorkspaceTab } from "./StrategyCardGrid";
 import { VersionTimeline, type VersionItem } from "./VersionTimeline";
 import { PublishFlow } from "./PublishFlow";
 
@@ -124,24 +132,42 @@ const TABS: { id: TabId; label: string; icon: typeof Cpu }[] = [
 ];
 
 export default function StrategyWorkspacePage() {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const keywordHint = searchParams.get("keyword");
+  const strategyIdHint = searchParams.get("strategyId");
+  const openTabHint = searchParams.get("openTab") as TabId | null;
   const { meta } = useMarketScope();
+  const { notify } = useToast();
+  const { zenMode } = useZenMode();
   const { data: strategiesRaw } = useQuery({
     queryKey: ["strategies", "list"],
     queryFn: () => api.get<StrategyBrief[]>("/api/v2/strategies"),
   });
   const strategies = Array.isArray(strategiesRaw) ? strategiesRaw : [];
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [tab, setTab] = useState<TabId>("canvas");
-  const [view, setView] = useState<"grid" | "detail">("grid");
+  const [selectedId, setSelectedId] = useState<string | null>(strategyIdHint);
+  const [tab, setTab] = useState<TabId>(openTabHint ?? "canvas");
+  const [view, setView] = useState<"grid" | "detail">(strategyIdHint ? "detail" : "grid");
+
+  useEffect(() => {
+    if (strategyIdHint) {
+      setSelectedId(strategyIdHint);
+      setTab(openTabHint ?? "backtest");
+      setView("detail");
+    }
+  }, [strategyIdHint, openTabHint]);
+
   // grid 视图不预选策略;进入详情才确定 activeId
   const activeId = view === "detail" ? (selectedId ?? strategies[0]?.id ?? null) : null;
 
   const { data: workspace, isLoading } = useStrategyWorkspace(activeId);
   const validate = useValidateDSL();
   const createVersion = useCreateVersion(activeId);
+  const deleteStrategy = useDeleteStrategy();
+  const archiveStrategy = useArchiveStrategy();
   const [saveMsg, setSaveMsg] = useState("");
+  const [showAIBuilder, setShowAIBuilder] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<StrategyCardBrief | null>(null);
+  const [deleteConflict, setDeleteConflict] = useState<{ message: string; hint?: string } | null>(null);
 
   const qc = useQueryClient();
   const [showNew, setShowNew] = useState(false);
@@ -210,23 +236,52 @@ export default function StrategyWorkspacePage() {
     <div className="flex h-full flex-col">
       {view === "grid" ? (
         /* 卡片网格视图(整页) */
-        <div className="mx-auto min-h-0 w-full max-w-[1520px] flex-1 overflow-y-auto px-5 py-4">
+        <div className="min-h-0 w-full flex-1 overflow-y-auto px-5 py-4 xl:px-7 2xl:px-8">
           <PageHeader
-            eyebrow="STRATEGY WORKBENCH"
-            title="策略工作台"
-            subtitle="每个策略一张卡 · 点卡片进入画布 / 校验 / 回测 / 版本 / 发布"
+            eyebrow="STRATEGY STUDIO · 策略工坊"
+            title="策略工坊"
+            subtitle="支持 AI 对话生成策略规则、画布可视化编排、校验、历史回测、模拟与删除管理"
             trailing={
-              <VoltButton size="md" icon={<Plus />} onClick={() => setShowNew(true)}>新建策略</VoltButton>
+              <div className="flex flex-wrap items-center gap-2">
+                <SpecularButton
+                  size="sm"
+                  tint="#e5a93c"
+                  tintOpacity={0.28}
+                  onClick={() => setShowAIBuilder(true)}
+                >
+                  <Sparkles className="size-3.5" />
+                  AI 对话生成策略
+                </SpecularButton>
+                <VoltButton size="md" variant="secondary" icon={<Plus />} onClick={() => setShowNew(true)}>
+                  新建策略
+                </VoltButton>
+              </div>
             }
           />
           {(strategies ?? []).length === 0 ? (
             <div className="mt-4 space-y-4">
-              <EmptyState
-                icon={<Cpu />}
-                title="尚无策略，可从下方任一架构模板起步"
-                description="所有积木均接入真实 DSL 校验与回测引擎，创建后可在可视化画布自由增删修改。"
-              />
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+              <div className="obsidian-hairline flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-card px-5 py-4">
+                <div className="flex items-center gap-3.5">
+                  <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-[#e5a93c]/30 bg-[#e5a93c]/12 text-[#e5a93c]">
+                    <Cpu className="size-5" />
+                  </div>
+                  <div>
+                    <div className="font-display text-[15px] font-bold text-text">尚无策略 · 用 AI 对话生成或从蓝图起步</div>
+                    <p className="mt-0.5 text-xs text-text-2">
+                      用自然语言即可生成策略规则并自动校准，或选用蓝图直连可视化画布与全市场回测引擎。
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <VoltButton size="sm" variant="primary" icon={<Sparkles />} onClick={() => setShowAIBuilder(true)}>
+                    AI 对话生成策略
+                  </VoltButton>
+                  <VoltButton size="sm" variant="secondary" icon={<Plus />} onClick={() => setShowNew(true)}>
+                    从零新建空白策略
+                  </VoltButton>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 gap-3.5 md:grid-cols-3">
                 {STARTER_TEMPLATES.map((tpl) => (
                   <button
                     key={tpl.id}
@@ -236,50 +291,95 @@ export default function StrategyWorkspacePage() {
                       setNewName(tpl.name);
                       setShowNew(true);
                     }}
-                    className="obsidian-hairline rounded-xl border border-white/[0.08] bg-[#0f1218] p-4 text-left transition hover:border-[#e5a93c]/50 hover:bg-[#131822]"
+                    className="obsidian-hairline group flex cursor-pointer flex-col justify-between gap-4 rounded-xl border border-white/[0.08] bg-[#0f1218] p-5 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-[#e5a93c]/50 hover:bg-[#131822]"
                   >
-                    <div className="font-mono text-[10px] uppercase tracking-wider text-[#e5a93c]">STARTER TEMPLATE</div>
-                    <div className="mt-1 font-display text-[14px] font-bold text-white">{tpl.name}</div>
-                    <div className="mt-1 text-xs text-[#949ba6]">{tpl.desc}</div>
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#e5a93c]">
+                          STARTER BLUEPRINT
+                        </span>
+                        <span className="rounded border border-white/[0.08] bg-[#141821] px-1.5 py-0.5 font-mono text-[10px] text-text-2">
+                          DSL v2.5
+                        </span>
+                      </div>
+                      <div className="mt-2 font-display text-[16px] font-bold text-text group-hover:text-accent-text">
+                        {tpl.name}
+                      </div>
+                      <div className="mt-1.5 text-xs leading-relaxed text-text-2">{tpl.desc}</div>
+                    </div>
+                    <div className="flex items-center justify-between border-t border-white/[0.06] pt-3 font-mono text-[11px] text-[#e5a93c]">
+                      <span>加载蓝图进可视化画布</span>
+                      <ArrowRight className="size-3.5 transition-transform duration-150 group-hover:translate-x-0.5" />
+                    </div>
                   </button>
                 ))}
               </div>
             </div>
           ) : (
             <div className="mt-4">
-              <StrategyCardGrid strategies={strategies ?? []} onOpen={openStrategy} />
+              <StrategyCardGrid
+                strategies={strategies ?? []}
+                onOpen={openStrategy}
+                onDelete={(s) => {
+                  setDeleteConflict(null);
+                  setDeleteTarget(s);
+                }}
+              />
             </div>
           )}
         </div>
       ) : (
       <>
-      {/* 顶部 HUD */}
-      <div className="flex items-center gap-3 border-b border-border px-7 py-3">
-        <button onClick={() => setView("grid")} className="flex items-center gap-1 rounded-lg px-2 py-1 text-[12.5px] font-semibold text-text-2 transition-colors hover:bg-surface-hover hover:text-text">
-          <ArrowLeft className="size-3.5" />返回
-        </button>
-        <div className="flex-1" />
-        {active && (
-          <>
-            <span className="font-display text-[15px] font-bold text-text">{active.name}</span>
-            <span className="rounded-md bg-accent-soft px-2 py-0.5 font-mono text-[11px] font-semibold text-accent-text">
-              v{String(latest?.version_no ?? "—")}
-            </span>
-            <span
-              className="rounded-md px-2 py-0.5 text-[11px] font-semibold"
-              style={{
-                color: statusTone(active.status),
-                background: `color-mix(in srgb, ${statusTone(active.status)} 12%, transparent)`,
-              }}
-            >
-              {active.status}
-            </span>
-          </>
-        )}
-      </div>
+      {/* 顶部 HUD（专注模式下自动收起，仅在标签栏保留返回与当前策略名） */}
+      {!zenMode && (
+        <div className="flex items-center gap-3 border-b border-border px-7 py-3">
+          <button onClick={() => setView("grid")} className="flex items-center gap-1 rounded-lg px-2 py-1 text-[12.5px] font-semibold text-text-2 transition-colors hover:bg-surface-hover hover:text-text">
+            <ArrowLeft className="size-3.5" />返回
+          </button>
+          <div className="flex-1" />
+          {active && (
+            <>
+              <span className="font-display text-[15px] font-bold text-text">{active.name}</span>
+              <span className="rounded-md bg-accent-soft px-2 py-0.5 font-mono text-[11px] font-semibold text-accent-text">
+                v{String(latest?.version_no ?? "—")}
+              </span>
+              <span
+                className="rounded-md px-2 py-0.5 text-[11px] font-semibold"
+                style={{
+                  color: statusTone(active.status),
+                  background: `color-mix(in srgb, ${statusTone(active.status)} 12%, transparent)`,
+                }}
+              >
+                {active.status}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setDeleteConflict(null);
+                  setDeleteTarget(active);
+                }}
+                className="ml-1 inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1 text-[11.5px] font-semibold text-text-3 transition hover:border-bear/45 hover:bg-bear/10 hover:text-bear"
+              >
+                <Trash2 className="size-3.5" />
+                删除
+              </button>
+            </>
+          )}
+        </div>
+      )}
 
       {/* Tab 栏 */}
-      <div className="border-b border-border px-7 py-2.5">
+      <div className={zenMode ? "flex flex-wrap items-center gap-3 border-b border-border px-5 py-1.5" : "border-b border-border px-7 py-2.5"}>
+        {zenMode && (
+          <div className="flex items-center gap-2">
+            <button onClick={() => setView("grid")} className="flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] font-semibold text-text-2 transition-colors hover:bg-surface-hover hover:text-text">
+              <ArrowLeft className="size-3.5" />返回
+            </button>
+            {active && (
+              <span className="font-display text-[13px] font-bold text-text">{active.name}</span>
+            )}
+          </div>
+        )}
         <RubberSegment
           items={TABS.map((t) => ({
             value: t.id,
@@ -453,7 +553,7 @@ export default function StrategyWorkspacePage() {
                         : "border-white/[0.07] bg-[#121620] hover:border-white/20"
                     )}
                   >
-                    <div className="text-xs font-semibold text-white">{tpl.name}</div>
+                    <div className="text-xs font-semibold text-text">{tpl.name}</div>
                     <div className="mt-0.5 text-[11px] text-[#949ba6]">{tpl.desc}</div>
                   </button>
                 );
@@ -462,6 +562,123 @@ export default function StrategyWorkspacePage() {
           </div>
           {createStrategy.isError && (
             <div className="mt-2 rounded-lg bg-bear/10 px-3 py-2 text-[12px] text-bear">创建失败,请重试</div>
+          )}
+        </ObsidianModal>
+      )}
+
+      {/* AI 对话生成策略工作台 */}
+      {showAIBuilder && (
+        <AIStrategyBuilderModal
+          open
+          onClose={() => setShowAIBuilder(false)}
+          onCreated={(newId) => {
+            qc.invalidateQueries({ queryKey: ["strategies"] });
+            setSelectedId(newId);
+            setTab("canvas");
+            setView("detail");
+          }}
+        />
+      )}
+
+      {/* 删除 / 归档确认弹窗 */}
+      {deleteTarget && (
+        <ObsidianModal
+          open
+          onClose={() => {
+            setDeleteTarget(null);
+            setDeleteConflict(null);
+          }}
+          tone="danger"
+          maxWidth="max-w-[460px]"
+          eyebrow="STRATEGY STUDIO · LIFECYCLE"
+          title={`删除策略「${deleteTarget.name}」`}
+          subtitle="删除后将永久移除该策略草稿及其未绑定版本，不可撤销。"
+          footer={
+            <div className="flex w-full items-center justify-end gap-2">
+              <VoltButton
+                variant="secondary"
+                onClick={() => {
+                  setDeleteTarget(null);
+                  setDeleteConflict(null);
+                }}
+              >
+                取消
+              </VoltButton>
+              {deleteConflict ? (
+                <VoltButton
+                  variant="primary"
+                  disabled={archiveStrategy.isPending}
+                  onClick={async () => {
+                    try {
+                      await archiveStrategy.mutateAsync(deleteTarget.id);
+                      notify("已归档策略", `${deleteTarget.name} 已设为 archived`, "amber");
+                      setDeleteTarget(null);
+                      setDeleteConflict(null);
+                    } catch (err) {
+                      notify("归档失败", err instanceof Error ? err.message : "操作失败", "bear");
+                    }
+                  }}
+                >
+                  <Archive className="size-3.5" />
+                  {archiveStrategy.isPending ? "归档中…" : "改为归档 (Archived)"}
+                </VoltButton>
+              ) : (
+                <VoltButton
+                  variant="primary"
+                  disabled={deleteStrategy.isPending}
+                  onClick={async () => {
+                    const target = deleteTarget;
+                    try {
+                      await deleteStrategy.mutateAsync(target.id);
+                      if (selectedId === target.id) {
+                        setSelectedId(null);
+                        setView("grid");
+                      }
+                      if (strategyIdHint === target.id) {
+                        const nextParams = new URLSearchParams(searchParams);
+                        nextParams.delete("strategyId");
+                        nextParams.delete("openTab");
+                        setSearchParams(nextParams, { replace: true });
+                      }
+                      notify("策略已删除", target.name, "bull");
+                      setDeleteTarget(null);
+                    } catch (err) {
+                      if (err instanceof ApiError && err.status === 409) {
+                        try {
+                          const parsed = JSON.parse(err.message);
+                          const d = parsed?.detail ?? parsed;
+                          setDeleteConflict({
+                            message: d?.message || "该策略存在历史回测或资金关联记录，无法直接物理删除",
+                            hint: d?.hint,
+                          });
+                          return;
+                        } catch {
+                          setDeleteConflict({
+                            message: "该策略存在关联运行记录，建议改为归档以保留审计历史。",
+                          });
+                          return;
+                        }
+                      }
+                      notify("删除失败", err instanceof Error ? err.message : "请重试", "bear");
+                    }
+                  }}
+                >
+                  <Trash2 className="size-3.5" />
+                  {deleteStrategy.isPending ? "删除中…" : "确认删除"}
+                </VoltButton>
+              )}
+            </div>
+          }
+        >
+          {deleteConflict ? (
+            <div className="space-y-2 rounded-xl border border-warn/35 bg-warn/10 p-3.5 text-[12.5px] leading-relaxed text-text">
+              <div className="font-semibold text-accent-text">{deleteConflict.message}</div>
+              {deleteConflict.hint && <div className="text-xs text-text-2">{deleteConflict.hint}</div>}
+            </div>
+          ) : (
+            <div className="rounded-xl border border-border bg-surface p-3.5 text-[12.5px] leading-relaxed text-text-2">
+              若该策略已关联历史回测或成长进化档案，系统会自动保护并发起归档提示，不会误删审计轨迹。
+            </div>
           )}
         </ObsidianModal>
       )}

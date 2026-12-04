@@ -46,14 +46,41 @@ class ResearchService:
         timeframe: str,
         analysis_date: str,
         selected_analysts: list[str],
+        user_prompt: str | None = None,
+        llm_provider: str | None = None,
+        max_debate_rounds: int = 1,
+        max_risk_rounds: int = 1,
     ) -> ResearchReportModel:
         run.status = "running"
         run.started_at = datetime.now(timezone.utc)
+        cfg = dict(run.runtime_config or {})
+        cfg["live_stage"] = {"stage": "fetching_market", "market_snapshot": None}
+        run.runtime_config = cfg
         self._db.commit()
 
+        def _update_stage(payload: dict[str, Any]) -> None:
+            latest_cfg = dict(run.runtime_config or {})
+            latest_cfg["live_stage"] = payload
+            run.runtime_config = latest_cfg
+            self._db.commit()
+
         report_data, llm_response, input_hash, output_hash = await build_research_report(
-            self._llm, symbol, market, timeframe, analysis_date, selected_analysts,
+            self._llm,
+            symbol,
+            market,
+            timeframe,
+            analysis_date,
+            selected_analysts,
+            user_prompt=user_prompt,
+            llm_provider=llm_provider,
+            max_debate_rounds=max_debate_rounds,
+            max_risk_rounds=max_risk_rounds,
+            on_stage=_update_stage,
         )
+        final_cfg = dict(run.runtime_config or {})
+        if isinstance(final_cfg.get("live_stage"), dict):
+            final_cfg["live_stage"] = {**final_cfg["live_stage"], "stage": "completed"}
+            run.runtime_config = final_cfg
 
         report_model = ResearchReportModel(
             run_id=run.id,
@@ -129,7 +156,16 @@ class ResearchService:
         candidate: SignalCandidateModel,
         report: ResearchReportModel,
         name_hint: str | None = None,
+        llm_provider: str | None = None,
     ) -> StrategyDraftModel:
+        effective_provider = llm_provider
+        if not effective_provider and getattr(report, "run_id", None) is not None:
+            run_row = self._db.get(AIResearchRun, report.run_id)
+            if run_row is not None and isinstance(run_row.runtime_config, dict):
+                cfg_provider = run_row.runtime_config.get("llm_provider")
+                if isinstance(cfg_provider, str) and cfg_provider.strip():
+                    effective_provider = cfg_provider.strip()
+
         candidate_data = SignalCandidateData(
             candidate_id=candidate.id,
             report_id=candidate.report_id,
@@ -145,7 +181,11 @@ class ResearchService:
         )
 
         draft_data, llm_response, input_hash, output_hash = await generate_strategy_draft(
-            self._llm, candidate_data, report.id, name_hint,
+            self._llm,
+            candidate_data,
+            report.id,
+            name_hint,
+            llm_provider=effective_provider,
         )
 
         draft_model = StrategyDraftModel(

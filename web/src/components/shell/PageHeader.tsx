@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import ShinyText from "@/components/reactbits/ShinyText/ShinyText";
 import DecryptedText from "@/components/reactbits/DecryptedText/DecryptedText";
 import { useEmbeddedWorkbench } from "./WorkbenchSection";
+import { useZenMode } from "@/lib/zen";
 import { cn } from "@/lib/utils";
 
 /** 每页面只播放一次解码动画(session 级) */
@@ -33,7 +34,20 @@ export function PageHeader({
   className?: string;
 }) {
   const embedded = useEmbeddedWorkbench();
+  const { zenMode } = useZenMode();
   const firstVisit = useFirstVisit(eyebrow);
+
+  if (zenMode) {
+    if (!trailing) return null;
+    return (
+      <div className={cn("flex flex-wrap items-center justify-between gap-2 pb-1", className)}>
+        <span className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.14em] text-accent-text">
+          {title}
+        </span>
+        <div className="flex flex-wrap items-center gap-2">{trailing}</div>
+      </div>
+    );
+  }
 
   if (embedded) {
     return (

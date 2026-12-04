@@ -10,6 +10,7 @@ import { MetricTileGrid } from "@/components/shell/MetricTile";
 import { FadeIn } from "@/components/effects/FadeIn";
 import { useDisableAuto, useExecutionCenter } from "@/lib/hooks";
 import { useToast } from "@/lib/toast";
+import { useZenMode } from "@/lib/zen";
 import { cn } from "@/lib/utils";
 
 const REASON_LABELS: Record<string, string> = {
@@ -25,19 +26,21 @@ function reasonText(codes: string[]): string {
 function heartbeatTone(h: string): { color: string; label: string } {
   const k = h.toLowerCase();
   if (k === "alive" || k === "ok" || k === "healthy") return { color: "var(--bull)", label: "ALIVE" };
-  if (k === "stale" || k === "unknown") return { color: "var(--warn)", label: h.toUpperCase() };
+  if (k === "unknown" || k === "standby" || k === "offline") return { color: "var(--text-2)", label: "STANDBY" };
+  if (k === "stale") return { color: "var(--warn)", label: "STALE" };
   return { color: "var(--bear)", label: h.toUpperCase() };
 }
 
 export default function ExecutionCenterPage() {
   const { notify } = useToast();
+  const { zenMode } = useZenMode();
   const { data, isLoading } = useExecutionCenter();
   const disableAuto = useDisableAuto();
   const healthy = data?.state === "running" || data?.state === "healthy";
   const hb = heartbeatTone(data?.freqtrade_heartbeat ?? "unknown");
 
   return (
-    <div className="mx-auto w-full max-w-[1520px] space-y-3.5 px-5 py-3.5">
+    <div className="w-full space-y-3.5 px-5 py-3.5 xl:px-7 2xl:px-8">
       <FadeIn index={0}>
         <PageHeader
           eyebrow="EXECUTION"
@@ -76,7 +79,7 @@ export default function ExecutionCenterPage() {
         />
       </FadeIn>
 
-      {!healthy && data && (
+      {!healthy && data && !zenMode && (
         <FadeIn index={1}>
           <div className="flex items-center gap-3 rounded-lg border border-warn/20 bg-warn/10 p-3">
             <span className="text-warn">⚠</span>
@@ -90,6 +93,7 @@ export default function ExecutionCenterPage() {
         </FadeIn>
       )}
 
+      {!zenMode && (
       <FadeIn index={2}>
         {isLoading ? (
           <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
@@ -108,11 +112,19 @@ export default function ExecutionCenterPage() {
               { label: "持仓", value: <CountUp to={data?.total_open_positions ?? 0} from={0} />, color: "var(--warn)", icon: <BarChart3 /> },
               { label: "挂单", value: <CountUp to={data?.total_pending_orders ?? 0} from={0} />, color: "var(--warn)", icon: <Clock /> },
               { label: "Freqtrade", value: hb.label, color: hb.color, icon: <Heart /> },
-              { label: "延迟", value: <><CountUp to={data?.execution_latency_ms ?? 0} from={0} />ms</>, color: "var(--accent-text)", icon: <Timer /> },
+              {
+                label: "延迟",
+                value: data?.execution_latency_ms != null && healthy
+                  ? <><CountUp to={data.execution_latency_ms} from={0} />ms</>
+                  : "—",
+                color: "var(--accent-text)",
+                icon: <Timer />,
+              },
             ]}
           />
         )}
       </FadeIn>
+      )}
 
       <FadeIn index={3}>
         <VoltCard spotlight className="overflow-hidden">

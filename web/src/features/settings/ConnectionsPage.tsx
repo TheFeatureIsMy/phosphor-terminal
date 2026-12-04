@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { ExternalLink } from "lucide-react";
+import { ExternalLink, ShieldCheck } from "lucide-react";
 import GlareHover from "@/components/GlareHover";
 import RubberSegment from "@/components/RubberSegment";
 import SpecularButton from "@/components/SpecularButton";
@@ -71,7 +71,7 @@ export default function ConnectionsPage() {
   }, [group, query]);
 
   return (
-    <div className="mx-auto w-full max-w-[980px] px-7 py-6">
+    <div className="w-full px-5 py-6 xl:px-7 2xl:px-8">
       <PageHeader
         eyebrow="CONNECTIONS · 多市场连接中心"
         title="连接与多资产数据源"
@@ -79,8 +79,9 @@ export default function ConnectionsPage() {
       />
 
       {GROUP_BENEFITS[group] && (
-        <div className="mt-4 rounded-xl border border-[#e5a93c]/20 bg-[#e5a93c]/[0.06] px-4 py-2.5 text-[12px] text-[#f3c368]">
-          {GROUP_BENEFITS[group]}
+        <div className="mt-4 flex items-center gap-2.5 rounded-xl border border-[#e5a93c]/25 bg-[#e5a93c]/[0.07] px-4 py-2.5 text-[12px] text-[#f3c368]">
+          <ShieldCheck className="size-4 shrink-0 text-[#e5a93c]" />
+          <span>{GROUP_BENEFITS[group]}</span>
         </div>
       )}
 
@@ -127,7 +128,7 @@ export default function ConnectionsPage() {
         </p>
       )}
 
-      <div className="mt-4 space-y-3">
+      <div className="mt-4 grid grid-cols-1 items-stretch gap-3.5 xl:grid-cols-2 2xl:grid-cols-3">
         {visible.length === 0 && (
           <p className="font-mono text-[12px] text-text-3">这一组没有匹配的连接。</p>
         )}
@@ -258,50 +259,56 @@ function ConnectionCard({ schema, providers }: { schema: ProviderSchema; provide
   return (
     <GlareHover
       width="100%"
-      height="auto"
+      height="100%"
       borderRadius="12px"
       background="#0f1218"
       borderColor={configured ? "rgba(20,200,120,0.28)" : "rgba(255,255,255,0.08)"}
       glareColor="#e5a93c"
       glareOpacity={0.12}
     >
-      <article className="obsidian-hairline w-full px-4 py-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <StatusMark
-                status={configured ? "done" : existing?.enabled === false ? "cancelled" : "running"}
-                size={14}
-                color={configured ? "#14c878" : "#e5a93c"}
-              />
-              <h3 className="text-[15px] font-semibold text-text">{schema.label}</h3>
-              <span className="font-mono text-[10px] tracking-wide text-text-3">
-                {CATEGORY_LABELS[schema.category] ?? schema.category}
-              </span>
-              <span className={cn("font-mono text-[10px] tracking-wide", badge.className)}>{badge.text}</span>
-              {chip && (
-                <span className="max-w-[280px] truncate rounded border border-white/10 bg-[#141821] px-1.5 py-0.5 font-mono text-[10px] text-text-2">
-                  {chip}
-                </span>
-              )}
-            </div>
-            <p className="mt-1 max-w-[640px] text-[13px] leading-5 text-text-2">{purpose}</p>
-            {existing?.last_error != null && String(existing.last_error) !== "" && (
-              <p className="mt-1 font-mono text-[11px] text-bear">{String(existing.last_error)}</p>
-            )}
-          </div>
+      <article className="obsidian-hairline flex h-full w-full flex-col justify-between gap-3 px-4 py-4">
+        <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            {href && hrefLabel && (
+            <StatusMark
+              status={configured ? "done" : existing?.enabled === false ? "cancelled" : "running"}
+              size={14}
+              color={configured ? "#14c878" : "#e5a93c"}
+            />
+            <h3 className="text-[15px] font-semibold text-text">{schema.label}</h3>
+            <span className="font-mono text-[10px] tracking-wide text-text-3">
+              {CATEGORY_LABELS[schema.category] ?? schema.category}
+            </span>
+            <span className={cn("ml-auto font-mono text-[10px] tracking-wide", badge.className)}>{badge.text}</span>
+          </div>
+          {chip && (
+            <div className="mt-1.5">
+              <span className="inline-block max-w-full truncate rounded border border-white/10 bg-[#141821] px-1.5 py-0.5 font-mono text-[10px] text-text-2">
+                {chip}
+              </span>
+            </div>
+          )}
+          <p className="mt-2 text-[13px] leading-5 text-text-2">{purpose}</p>
+          {existing?.last_error != null && String(existing.last_error) !== "" && (
+            <p className="mt-1 font-mono text-[11px] text-bear">{String(existing.last_error)}</p>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] pt-3">
+          <div>
+            {href && hrefLabel ? (
               <a
                 href={href}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-[#141821] px-3 py-1.5 font-mono text-[12px] text-text-2 transition hover:border-white/20 hover:text-white"
+                className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-[#141821] px-2.5 py-1.5 font-mono text-[11.5px] text-text-2 transition hover:border-white/20 hover:text-white"
               >
                 {hrefLabel}
                 <ExternalLink className="size-3" />
               </a>
+            ) : (
+              <span className="font-mono text-[10.5px] text-text-3">本地加密凭据托管</span>
             )}
+          </div>
+          <div className="flex items-center gap-2">
             {existing?.id != null && (
               <VoltButton
                 size="sm"

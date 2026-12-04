@@ -19,7 +19,25 @@ OPERATOR_VALUES = {e.value for e in DSLOperator}
 RULE_TYPE_VALUES = {e.value for e in DSLRuleType}
 INDICATORS_REQUIRING_PERIOD_VALUES = {e.value for e in INDICATORS_REQUIRING_PERIOD}
 
-_SYMBOL_RE = re.compile(r"^[A-Z0-9]{2,10}/[A-Z0-9]{2,10}$")
+_SYMBOL_RE = re.compile(
+    r"^(?:"
+    r"[A-Z0-9]{2,10}/[A-Z0-9]{2,10}"
+    r"|\d{6}\.(?:SH|SZ|BJ)"
+    r"|\d{5}\.HK"
+    r"|(?!.*(?:USDT|USDC|BUSD)$)[A-Z]{1,6}(?:\.[A-Z]{1,2})?"
+    r")$"
+)
+
+_DISALLOWED_PLACEHOLDER_SYMBOLS = {"BAD", "INVALID", "NONE", "NULL", "UNKNOWN", "TEST"}
+
+
+def _is_allowed_symbol(sym: Any) -> bool:
+    if not isinstance(sym, str):
+        return False
+    clean = sym.strip()
+    if clean.upper() in _DISALLOWED_PLACEHOLDER_SYMBOLS:
+        return False
+    return bool(_SYMBOL_RE.match(clean))
 
 SAFE_HOLD_CODES = {
     "DSL_SCHEMA_VERSION_UNSUPPORTED",
@@ -131,8 +149,8 @@ class DSLValidator:
             if tf is not None and tf not in ALLOWED_TIMEFRAMES:
                 errors.append(DSLError("DSL_TIMEFRAME_NOT_ALLOWED", "strategy.timeframe", f"timeframe '{tf}' not allowed"))
             sym = strategy.get("symbol")
-            if sym is not None and (not isinstance(sym, str) or not _SYMBOL_RE.match(sym)):
-                errors.append(DSLError("DSL_SYMBOL_NOT_ALLOWED", "strategy.symbol", f"symbol '{sym}' must match BASE/QUOTE format"))
+            if sym is not None and not _is_allowed_symbol(sym):
+                errors.append(DSLError("DSL_SYMBOL_NOT_ALLOWED", "strategy.symbol", f"symbol '{sym}' must match BASE/QUOTE or valid market ticker format"))
 
         self._check_rules_group(dsl, "entry_logic", errors, warnings)
         self._check_rules_group(dsl, "exit_logic", errors, warnings)
@@ -245,10 +263,10 @@ class DSLValidator:
             errors.append(DSLError("DSL_MISSING_REQUIRED_FIELD", "symbols", "symbols must be a non-empty list"))
             return
         for i, sym in enumerate(syms):
-            if not isinstance(sym, str) or not _SYMBOL_RE.match(sym):
+            if not _is_allowed_symbol(sym):
                 errors.append(DSLError(
                     "DSL_SYMBOL_NOT_ALLOWED", f"symbols[{i}]",
-                    f"symbol '{sym}' must match BASE/QUOTE format (e.g. BTC/USDT)",
+                    f"symbol '{sym}' must match BASE/QUOTE or valid market ticker format",
                 ))
 
     def _check_rules_group(self, dsl: dict, group_name: str, errors: list[DSLError], warnings: list[DSLError]):

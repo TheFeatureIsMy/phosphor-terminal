@@ -1,6 +1,8 @@
 'use client';
 
 import { type CSSProperties, type HTMLAttributes, useEffect, useMemo, useRef, useState } from 'react';
+import { useTheme } from '@/theme/ThemeProvider';
+import { resolveThemeColor } from '@/theme/resolveToken';
 
 type TileState = {
   current: string;
@@ -441,9 +443,18 @@ const SplitFlapText = ({
   ]
     .filter(Boolean)
     .join(' ');
+  const { isDark } = useTheme();
+  const resolvedTileColor = !isDark && ['#111827', '#141821', '#141720', '#0f1218'].includes(String(tileColor).trim().toLowerCase())
+    ? '#e2e8f0'
+    : resolveThemeColor(tileColor, 'var(--surface-elevated)');
+  const resolvedTextColor = !isDark && ['#f8fafc', '#f5f5f5', '#ffffff', '#eef0f3'].includes(String(textColor).trim().toLowerCase())
+    ? '#0f172a'
+    : !isDark && String(textColor).trim().toLowerCase() === '#14c878'
+      ? '#047857'
+      : resolveThemeColor(textColor, 'var(--text)');
   const componentStyle: CSSProperties & Record<string, string | number | undefined> = {
-    '--split-flap-tile-color': tileColor,
-    '--split-flap-text-color': textColor,
+    '--split-flap-tile-color': resolvedTileColor,
+    '--split-flap-text-color': resolvedTextColor,
     '--split-flap-radius': toCssUnit(tileRadius),
     '--split-flap-gap': toCssUnit(gap),
     '--split-flap-font-size': toCssUnit(fontSize),

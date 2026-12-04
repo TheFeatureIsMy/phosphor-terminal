@@ -131,7 +131,7 @@ const WakeSlider: React.FC<WakeSliderProps> = ({
   useMotionValueEvent(speed, 'change', schedule);
   useLayoutEffect(() => {
     paintRef.current(true);
-  });
+  }, [bars, pct, rest, reduce]);
 
   const commit = (next: number) => {
     const clean = snap(next, min, max, step);

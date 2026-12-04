@@ -67,7 +67,12 @@ class LLMService:
     def get_usage_stats(self) -> dict[str, Any]:
         return {"calls": 0, "tokens": 0, "providers": {}}
 
-    def select_provider(self, db, instance_name: str | None = None) -> ProviderConfig | None:
+    def select_provider(
+        self,
+        db,
+        instance_name: str | None = None,
+        provider_name: str | None = None,
+    ) -> ProviderConfig | None:
         rows = self._config_service.list(
             db,
             category=ProviderCategory.LLM.value,
@@ -76,7 +81,16 @@ class LLMService:
         )
         candidates = [r for r in rows if r.enabled and r.credential_status == "configured"]
         if instance_name:
-            candidates = [r for r in candidates if r.instance_name == instance_name]
+            matched = [r for r in candidates if r.instance_name == instance_name]
+            if matched:
+                candidates = matched
+        elif provider_name:
+            matched = [
+                r for r in candidates
+                if r.provider_name == provider_name or r.instance_name == provider_name
+            ]
+            if matched:
+                candidates = matched
         if not candidates:
             return None
         candidates.sort(key=lambda r: r.priority)
@@ -88,18 +102,19 @@ class LLMService:
         temperature: float = 0.3,
         max_tokens: int = 4096,
         instance_name: str | None = None,
+        provider_name: str | None = None,
     ) -> LLMResponse:
         """Send chat messages to the selected LLM provider and return response.
 
-        Selects the highest-priority enabled+configured LLM provider from DB.
-        Falls back to a degraded response if no provider is available.
+        Selects the requested or highest-priority enabled+configured LLM provider from DB.
+        Raises RuntimeError if no configured provider or adapter cannot chat.
         """
-        import json as _json
-        import time as _time
         from app.database import SessionLocal
 
         with SessionLocal() as db:
-            provider_config = self.select_provider(db, instance_name=instance_name)
+            provider_config = self.select_provider(
+                db, instance_name=instance_name, provider_name=provider_name,
+            )
 
         if provider_config is None:
             raise RuntimeError("No LLM provider configured. Add one via Settings > LLM Providers.")

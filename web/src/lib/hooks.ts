@@ -442,9 +442,15 @@ export function useGenerateShadowFromCluster() {
 
 export function useAIResearchRuns() {
   return useQuery({
-    placeholderData: keepPreviousData,    queryKey: ["ai-research", "runs"],
+    placeholderData: keepPreviousData,
+    queryKey: ["ai-research", "runs"],
     queryFn: () => api.get<AIResearchRun[]>("/api/ai-research/runs"),
-     select: (d) => unwrapList<AIResearchRun>(d),
+    select: (d) => unwrapList<AIResearchRun>(d),
+    refetchInterval: (query) => {
+      const rows = unwrapList<AIResearchRun>(query.state.data);
+      const hasActive = rows.some((r) => r.status === "running" || r.status === "pending");
+      return hasActive ? 1500 : false;
+    },
   });
 }
 
@@ -826,6 +832,32 @@ export function useTransitionVersion(strategyId: string | null) {
   });
 }
 
+export function useDeleteStrategy() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (strategyId: string) => api.del<void>(`/api/v2/strategies/${strategyId}`),
+    onSuccess: (_res, strategyId) => {
+      qc.removeQueries({ queryKey: ["strategies", strategyId] });
+      qc.setQueryData<Array<{ id: string }>>(["strategies", "list"], (old) =>
+        Array.isArray(old) ? old.filter((s) => s.id !== strategyId) : old
+      );
+      qc.invalidateQueries({ queryKey: ["strategies", "list"] });
+    },
+  });
+}
+
+export function useArchiveStrategy() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (strategyId: string) =>
+      api.patch(`/api/v2/strategies/${strategyId}`, { status: "archived" }),
+    onSuccess: (_res, strategyId) => {
+      qc.invalidateQueries({ queryKey: ["strategies"] });
+      qc.invalidateQueries({ queryKey: ["strategies", strategyId, "workspace"] });
+    },
+  });
+}
+
 /* ---------- Agent Platform ---------- */
 
 export function useAgentRuntimes() {
@@ -935,6 +967,14 @@ export function useManipulationSignals(profile: "conservative" | "aggressive" = 
 }
 
 // ── AI Research v2 + Factor Lab + RAG Hooks ───────────────────────
+function updateCachedRuns(old: unknown, updater: (list: AIResearchRun[]) => AIResearchRun[]): unknown {
+  if (Array.isArray(old)) return updater(old as AIResearchRun[]);
+  if (old && typeof old === "object" && "items" in old && Array.isArray((old as { items: AIResearchRun[] }).items)) {
+    return { ...(old as object), items: updater((old as { items: AIResearchRun[] }).items) };
+  }
+  return old;
+}
+
 export function useCreateResearchRunV2() {
   const qc = useQueryClient();
   return useMutation({
@@ -947,8 +987,15 @@ export function useCreateResearchRunV2() {
       llm_provider?: string;
       max_debate_rounds?: number;
       max_risk_rounds?: number;
+      user_prompt?: string;
     }) => api.post<AIResearchRun>("/api/ai-research/v2/runs", body),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["ai"] }),
+    onSuccess: (newRun) => {
+      qc.setQueryData(["ai-research", "runs"], (old: unknown) =>
+        updateCachedRuns(old, (list) => [newRun, ...list.filter((r) => r.id !== newRun.id)])
+      );
+      qc.invalidateQueries({ queryKey: ["ai-research"] });
+      qc.invalidateQueries({ queryKey: ["ai"] });
+    },
   });
 }
 
@@ -956,7 +1003,30 @@ export function useExecuteResearchRunV2() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (runId: number) => api.post<ResearchReportResponse>(`/api/ai-research/v2/runs/${runId}/execute`),
-    onSuccess: (_data, runId) => {
+    onSuccess: (reportData, runId) => {
+      qc.setQueryData(["ai", "report", runId], reportData);
+      qc.setQueryData(["ai-research", "runs"], (old: unknown) =>
+        updateCachedRuns(old, (list) =>
+          list.map((r) =>
+            r.id === runId
+              ? {
+                  ...r,
+                  status: "completed",
+                  rating: reportData.rating,
+                  confidence: reportData.confidence,
+                  final_decision: reportData.summary,
+                }
+              : r
+          )
+        )
+      );
+      qc.invalidateQueries({ queryKey: ["ai-research"] });
+      qc.invalidateQueries({ queryKey: ["ai"] });
+      qc.invalidateQueries({ queryKey: ["ai", "report", runId] });
+      qc.invalidateQueries({ queryKey: ["ai", "candidates", runId] });
+    },
+    onError: (_err, runId) => {
+      qc.invalidateQueries({ queryKey: ["ai-research"] });
       qc.invalidateQueries({ queryKey: ["ai"] });
       qc.invalidateQueries({ queryKey: ["ai", "report", runId] });
     },

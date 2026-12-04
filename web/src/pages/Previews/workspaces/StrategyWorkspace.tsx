@@ -27,7 +27,7 @@ export function StrategyWorkspace({
   const activeTrack = STRATEGY_TRACKS.find((t) => t.id === selTrack) ?? STRATEGY_TRACKS[0];
 
   return (
-    <div className="mx-auto flex max-w-[1520px] flex-col gap-3.5">
+    <div className="flex w-full flex-col gap-3.5">
       {/* Labeled 7-Stage Ignition Rail synced to selected Strategy Track */}
       <div className="grid grid-cols-2 gap-2 rounded-xl border border-white/[0.08] bg-[#0f1218] p-3 md:grid-cols-7">
         {IGNITION_STAGES.map((label, idx) => {

@@ -25,6 +25,7 @@ import {
 } from "@/lib/hooks";
 import { useTheme } from "@/theme/ThemeProvider";
 import { useMarketScope } from "@/lib/market";
+import { useZenMode } from "@/lib/zen";
 import { api, getAuthToken } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
@@ -45,10 +46,10 @@ type GroupId = (typeof GROUPS)[number]["id"];
 /* ---------------- 外观 ---------------- */
 
 function AppearanceSection() {
-  const { theme, setTheme } = useTheme();
+  const { theme, isDark, setTheme } = useTheme();
   const options = [
-    { id: "dark" as const, label: "Obsidian Terminal", desc: "黑曜石底盘 · 钨金琥珀 · 克制暗房(全天候)", icon: Moon },
-    { id: "light" as const, label: "Obsidian Daylight", desc: "兼容模式 · 映射至黑曜石高对比配色(全天候)", icon: SunMedium },
+    { id: "dark" as const, label: "Obsidian Dark", desc: "黑曜石底盘 · 钨金琥珀 · 克制暗房(默认)", icon: Moon },
+    { id: "light" as const, label: "Warm Daylight", desc: "晨曦纸墨 · 高对比柔和浅色模式(日间看盘)", icon: SunMedium },
   ];
   return (
     <VoltCard className="p-[22px]">
@@ -64,8 +65,8 @@ function AppearanceSection() {
               width="100%"
               height="auto"
               borderRadius="12px"
-              background={active ? "rgba(229,169,60,0.08)" : "#121620"}
-              borderColor={active ? "rgba(229,169,60,0.45)" : "rgba(255,255,255,0.08)"}
+              background={active ? "var(--accent-soft)" : "var(--surface)"}
+              borderColor={active ? "var(--accent)" : isDark ? "rgba(255,255,255,0.08)" : "rgba(15,23,42,0.12)"}
               glareColor="#e5a93c"
               glareOpacity={0.14}
               rimGlint={active}
@@ -997,33 +998,36 @@ function AuditSection() {
 /* ---------------- 页面 ---------------- */
 
 export default function SystemSettingsPage() {
+  const { zenMode } = useZenMode();
   const [group, setGroup] = useState<GroupId>("appearance");
   const [showSaasAdmin, setShowSaasAdmin] = useState(false);
   const visibleGroups = GROUPS.filter((g) => showSaasAdmin || !g.saas);
 
   return (
-    <div className="mx-auto w-full max-w-[1520px] space-y-3.5 px-5 py-3.5">
+    <div className="w-full space-y-3.5 px-5 py-3.5 xl:px-7 2xl:px-8">
       <FadeIn index={0}>
         <PageHeader
           eyebrow="WORKSTATION SETTINGS"
           title="工作站设置"
           subtitle="外观、执行引擎、告警规则与高级选项（默认隐藏商业 SaaS 平台管理项）"
           trailing={
-            <button
-              type="button"
-              onClick={() => setShowSaasAdmin((v) => !v)}
-              className="rounded-lg border border-border bg-surface px-3 py-1.5 font-mono text-[11px] text-text-2 transition-colors hover:border-accent-text/40 hover:text-text"
-            >
-              {showSaasAdmin ? "隐藏平台 SaaS 管理" : "显示平台 SaaS 管理"}
-            </button>
+            zenMode ? undefined : (
+              <button
+                type="button"
+                onClick={() => setShowSaasAdmin((v) => !v)}
+                className="rounded-lg border border-border bg-surface px-3 py-1.5 font-mono text-[11px] text-text-2 transition-colors hover:border-accent-text/40 hover:text-text"
+              >
+                {showSaasAdmin ? "隐藏平台 SaaS 管理" : "显示平台 SaaS 管理"}
+              </button>
+            )
           }
         />
       </FadeIn>
 
       <FadeIn index={1}>
-        <div className="flex gap-5">
-          {/* 分组 */}
-          <div className="w-44 shrink-0 space-y-1">
+        <div className={cn("flex gap-5", zenMode ? "flex-col gap-3" : "")}>
+          {/* 分组（专注模式下折叠为紧凑顶部切换条，释放设置内容主视区） */}
+          <div className={zenMode ? "flex flex-wrap items-center gap-1.5 rounded-xl border border-border bg-surface/60 p-1.5" : "w-44 shrink-0 space-y-1"}>
             {visibleGroups.map((g) => {
               const active = group === g.id;
               return (
@@ -1031,7 +1035,8 @@ export default function SystemSettingsPage() {
                   key={g.id}
                   onClick={() => setGroup(g.id)}
                   className={cn(
-                    "relative flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-[13.5px] font-medium transition-colors",
+                    "relative flex items-center rounded-lg font-medium transition-colors",
+                    zenMode ? "gap-1.5 px-2.5 py-1.5 text-[12px]" : "w-full gap-2.5 px-3 py-2.5 text-[13.5px]",
                     active ? "text-[#08090c]" : "text-text-2 hover:bg-surface-hover hover:text-text"
                   )}
                 >
@@ -1042,7 +1047,7 @@ export default function SystemSettingsPage() {
                       className="absolute inset-0 rounded-lg bg-[#e5a93c] shadow-[0_4px_14px_rgba(229,169,60,0.28)]"
                     />
                   )}
-                  <g.icon className="relative z-10 size-4" />
+                  <g.icon className={cn("relative z-10", zenMode ? "size-3.5" : "size-4")} />
                   <span className="relative z-10 font-semibold">{g.label}</span>
                 </button>
               );
@@ -1237,7 +1242,7 @@ function AlertRulesSection() {
                   onChange={(e) => setThreshold(e.target.value)}
                   inputMode="decimal"
                   placeholder={condType === "drawdown_exceeds" ? "如: 15" : "如: 70000"}
-                  className="tnum w-full rounded-lg border border-white/10 bg-[#141821] px-3 py-2.5 font-mono text-[13px] text-text outline-none focus:border-[#e5a93c]/60"
+                  className="tnum w-full rounded-lg border border-border bg-surface px-3 py-2.5 font-mono text-[13px] text-text outline-none focus:border-accent/60"
                 />
               </div>
             )}

@@ -11,6 +11,7 @@ import { useDashboard, useGlobalStatus, useLiveReadiness } from "@/lib/hooks";
 import { MARKET_LIST, useMarketScope } from "@/lib/market";
 import { cn } from "@/lib/utils";
 import { useZenMode } from "@/lib/zen";
+import { useTheme } from "@/theme/ThemeProvider";
 import { EmergencyStopDialog } from "./EmergencyStopDialog";
 import { NotificationPopover } from "./NotificationPopover";
 
@@ -56,6 +57,7 @@ export function GlobalStatusBar({
   const { data: readiness } = useLiveReadiness();
   const { data: dashboard } = useDashboard();
   const { zenMode, toggleZen } = useZenMode();
+  const { isDark } = useTheme();
   const { market, setMarket } = useMarketScope();
   const [showEmergency, setShowEmergency] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
@@ -73,54 +75,63 @@ export function GlobalStatusBar({
   const unreadAlerts = dashboard?.alerts?.length ?? 0;
 
   return (
-    <header className="sticky top-0 z-30 border-b border-white/[0.08] bg-[#0b0e14]/90 px-5 py-2 backdrop-blur-2xl">
-      <div className="mx-auto flex max-w-[1520px] flex-wrap items-center justify-between gap-2.5">
-        {/* Left: Looping Illuminated AlphaLoop Brand Logo + Multi-Asset Market Switcher */}
+    <header
+      className={cn(
+        "sticky top-0 z-30 border-b border-border bg-card/92 px-5 backdrop-blur-2xl xl:px-7 2xl:px-8",
+        zenMode ? "py-1.5" : "py-2"
+      )}
+    >
+      <div className="flex w-full flex-wrap items-center justify-between gap-2.5">
+        {/* Left: Looping Illuminated AlphaLoop Brand Logo (hidden in Focus Mode) + Multi-Asset Market Switcher */}
         <div className="flex flex-wrap items-center gap-2.5">
-          <Link to="/" className="no-underline">
-            <StarBorder
-              as="div"
-              color="#e5a93c"
-              trailColor="#14c878"
-              duration={4.6}
-              radius={10}
-              thickness={1.3}
-              backgroundColor="rgba(16, 20, 29, 0.96)"
-              textColor="#eef0f3"
-              className="!px-2.5 !py-1 transition hover:brightness-110"
-            >
-              <div className="flex items-center gap-2">
-                <GlareHover
-                  width="22px"
-                  height="22px"
-                  borderRadius="6px"
-                  background="#181d29"
-                  borderColor="rgba(229, 169, 60, 0.45)"
-                  glareColor="#e5a93c"
-                  glareOpacity={0.45}
-                  mode="hover"
-                >
-                  <div className="grid size-full place-items-center text-[11px] font-black text-[#e5a93c]">
-                    A
-                  </div>
-                </GlareHover>
-                <DecryptedText
-                  text="AlphaLoop"
-                  animateOn="view"
-                  speed={35}
-                  className="font-display text-[13px] font-bold tracking-tight text-white"
-                />
-              </div>
-            </StarBorder>
-          </Link>
+          {!zenMode && (
+            <Link to="/" className="no-underline">
+              <StarBorder
+                as="div"
+                color="#e5a93c"
+                trailColor="#14c878"
+                duration={4.6}
+                radius={10}
+                thickness={1.3}
+                backgroundColor={isDark ? "rgba(16, 20, 29, 0.96)" : "rgba(255, 255, 255, 0.96)"}
+                textColor={isDark ? "#eef0f3" : "#0f172a"}
+                className="!px-2.5 !py-1 transition hover:brightness-105"
+              >
+                <div className="flex items-center gap-2">
+                  <GlareHover
+                    width="22px"
+                    height="22px"
+                    borderRadius="6px"
+                    background="#181d29"
+                    borderColor="rgba(229, 169, 60, 0.45)"
+                    glareColor="#e5a93c"
+                    glareOpacity={0.45}
+                    mode="hover"
+                  >
+                    <div className="grid size-full place-items-center text-[11px] font-black text-[#e5a93c]">
+                      A
+                    </div>
+                  </GlareHover>
+                  <span className="inline-block min-w-[74px]">
+                    <DecryptedText
+                      text="AlphaLoop"
+                      animateOn="view"
+                      speed={35}
+                      className="font-display text-[13px] font-bold tracking-tight text-text"
+                    />
+                  </span>
+                </div>
+              </StarBorder>
+            </Link>
+          )}
 
           {/* Multi-Asset Global Market Selector: All / Crypto / A-Share / US / HK */}
           <div
-            className="hidden items-center gap-0.5 rounded-lg border border-white/[0.08] bg-[#12151c] p-0.5 font-mono text-[10.5px] sm:flex"
+            className="hidden items-center gap-0.5 rounded-lg border border-border bg-surface p-0.5 font-mono text-[10.5px] sm:flex"
             role="group"
             aria-label="全球市场域切换"
           >
-            <Globe className="mx-1.5 size-3 text-[#6b7280]" />
+            <Globe className="mx-1.5 size-3 text-text-3" />
             {MARKET_LIST.map((m) => {
               const active = market === m.id;
               return (
@@ -132,8 +143,8 @@ export function GlobalStatusBar({
                   className={cn(
                     "rounded-md px-2 py-0.5 transition-all duration-150",
                     active
-                      ? "bg-[#e5a93c] font-bold text-[#08090c] shadow-[0_0_10px_rgba(229,169,60,0.28)]"
-                      : "text-[#949ba6] hover:bg-white/[0.05] hover:text-white"
+                      ? "bg-accent font-bold text-on-accent shadow-[0_0_10px_rgba(229,169,60,0.28)]"
+                      : "text-text-2 hover:bg-surface-hover hover:text-text"
                   )}
                 >
                   {m.shortLabel}
@@ -142,46 +153,50 @@ export function GlobalStatusBar({
             })}
           </div>
 
-          {/* Live System Telemetry Strip */}
-          <div className="hidden items-center gap-3 rounded-lg border border-white/[0.08] bg-[#12151c] px-2.5 py-1 font-mono text-[10.5px] xl:flex">
-            <StatusItem
-              label="行情源"
-              value={status ? (exchangeOk ? "OK" : "离线") : "—"}
-              tone={exchangeOk ? "ok" : status ? "warn" : "warn"}
-            />
-            <StatusItem
-              label="执行"
-              value={status ? (engineOk ? "OK" : "待机") : "—"}
-              tone={engineOk ? "ok" : "warn"}
-            />
-            <StatusItem
-              label="Redis"
-              value={
-                status?.redis_rtt_ms != null && status.redis_rtt_ms >= 0
-                  ? `${status.redis_rtt_ms}ms`
-                  : "LOCAL"
-              }
-              tone="ok"
-            />
-            <StatusItem
-              label="风控"
-              value={status?.risk_state?.toUpperCase() ?? "—"}
-              tone={riskNormal ? "ok" : "warn"}
-            />
-          </div>
+          {!zenMode && (
+            <>
+              {/* Live System Telemetry Strip */}
+              <div className="hidden items-center gap-3 rounded-lg border border-border bg-surface px-2.5 py-1 font-mono text-[10.5px] xl:flex">
+                <StatusItem
+                  label="行情源"
+                  value={status ? (exchangeOk ? "OK" : "离线") : "—"}
+                  tone={exchangeOk ? "ok" : status ? "warn" : "warn"}
+                />
+                <StatusItem
+                  label="执行"
+                  value={status ? (engineOk ? "OK" : "待机") : "—"}
+                  tone={engineOk ? "ok" : "warn"}
+                />
+                <StatusItem
+                  label="Redis"
+                  value={
+                    status?.redis_rtt_ms != null && status.redis_rtt_ms >= 0
+                      ? `${status.redis_rtt_ms}ms`
+                      : "LOCAL"
+                  }
+                  tone="ok"
+                />
+                <StatusItem
+                  label="风控"
+                  value={status?.risk_state?.toUpperCase() ?? "—"}
+                  tone={riskNormal ? "ok" : "warn"}
+                />
+              </div>
 
-          <div className="hidden 2xl:block">
-            <CallChip
-              icon="terminal"
-              name="SCANNER"
-              argument={exchangeOk ? "LIVE" : "STANDBY"}
-              status={exchangeOk ? "done" : "idle"}
-              size={11}
-              color="#949ba6"
-              doneColor="#14c878"
-              surfaceColor="#12151c"
-            />
-          </div>
+              <div className="hidden 2xl:block">
+                <CallChip
+                  icon="terminal"
+                  name="SCANNER"
+                  argument={exchangeOk ? "LIVE" : "STANDBY"}
+                  status={exchangeOk ? "done" : "idle"}
+                  size={11}
+                  color="#949ba6"
+                  doneColor="#14c878"
+                  surfaceColor="#12151c"
+                />
+              </div>
+            </>
+          )}
         </div>
 
         {/* Right: Restrained Ignition Status Pill + Equity + ⌘K + Settings + Notifications + E-STOP */}
@@ -190,80 +205,86 @@ export function GlobalStatusBar({
             <button
               type="button"
               onClick={toggleZen}
-              className="inline-flex items-center gap-1 rounded-md border border-[#e5a93c]/40 bg-[#e5a93c]/12 px-2 py-1 font-mono text-[10.5px] font-semibold text-[#e5a93c] hover:bg-[#e5a93c]/20"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-accent/45 bg-accent-soft px-2.5 py-1 font-mono text-[11px] font-semibold text-accent-text hover:brightness-110"
             >
               <EyeOff className="size-3" />
-              ZEN · Z
+              专注中 · Z / Esc 退出
             </button>
           )}
 
-          <WarmTooltip content="点击打开实盘准入门禁检查与切换模拟/实盘模式">
-            <button
-              type="button"
-              onClick={onOpenIgnition}
-              aria-label="打开实盘准入抽屉"
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 font-mono text-[11px] font-semibold transition",
-                liveReady
-                  ? "border-[#14c878]/35 bg-[#14c878]/10 text-[#14c878] hover:border-[#14c878]/60"
-                  : "border-white/[0.1] bg-[#12151c] text-[#cbd5e1] hover:border-[#e5a93c]/45 hover:text-white"
-              )}
-            >
-              <ShieldCheck className={cn("size-3.5", liveReady ? "text-[#14c878]" : "text-[#e5a93c]")} />
-              <span>
-                {checks.length > 0 ? `${modeLabel} · ${passedCount}/${checks.length}` : modeLabel}
-              </span>
-            </button>
-          </WarmTooltip>
+          {!zenMode && (
+            <WarmTooltip content="点击打开实盘准入门禁检查与切换模拟/实盘模式">
+              <button
+                type="button"
+                onClick={onOpenIgnition}
+                aria-label="打开实盘准入抽屉"
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 font-mono text-[11px] font-semibold transition",
+                  liveReady
+                    ? "border-[#14c878]/35 bg-[#14c878]/10 text-[#14c878] hover:border-[#14c878]/60"
+                    : "border-border bg-surface text-text-2 hover:border-accent/45 hover:text-text"
+                )}
+              >
+                <ShieldCheck className={cn("size-3.5", liveReady ? "text-[#14c878]" : "text-[#e5a93c]")} />
+                <span>
+                  {checks.length > 0 ? `${modeLabel} · ${passedCount}/${checks.length}` : modeLabel}
+                </span>
+              </button>
+            </WarmTooltip>
+          )}
 
           {typeof equity === "number" && (
-            <div className="hidden items-center gap-2 rounded-lg border border-white/[0.08] bg-[#12151c] px-2.5 py-1 text-xs md:flex">
-              <span className="text-[#949ba6]">权益</span>
+            <div className="hidden items-center gap-2 rounded-lg border border-border bg-surface px-2.5 py-1 text-xs md:flex">
+              <span className="text-text-2">权益</span>
               <CountUp
                 to={equity}
                 from={equity}
                 prefix="$"
                 decimals={2}
-                className="font-mono font-bold text-[#14c878]"
+                className="font-mono font-bold text-bull"
               />
             </div>
           )}
 
-          <button
-            type="button"
-            onClick={onOpenPalette}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#12151c] px-2.5 py-1.5 font-mono text-[11px] text-[#949ba6] transition hover:border-[#e5a93c]/40 hover:text-white"
-            title="全局命令与快速跳转 (⌘K)"
-          >
-            <Search className="size-3.5" />
-            <span className="hidden sm:inline">⌘K</span>
-          </button>
+          {!zenMode && (
+            <>
+              <button
+                type="button"
+                onClick={onOpenPalette}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 py-1.5 font-mono text-[11px] text-text-2 transition hover:border-accent/40 hover:text-text"
+                title="全局命令与快速跳转 (⌘K)"
+              >
+                <Search className="size-3.5" />
+                <span className="hidden sm:inline">⌘K</span>
+              </button>
 
-          <Link
-            to="/settings"
-            aria-label="打开工作站设置"
-            title="连接、工作站与成员设置"
-            className="rounded-lg border border-white/[0.08] bg-[#12151c] p-1.5 text-[#949ba6] transition hover:border-white/20 hover:text-white"
-          >
-            <Settings className="size-4" />
-          </Link>
+              <Link
+                to="/settings"
+                aria-label="打开工作站设置"
+                title="连接、工作站与成员设置"
+                className="rounded-lg border border-border bg-surface p-1.5 text-text-2 transition hover:border-border-hover hover:text-text"
+              >
+                <Settings className="size-4" />
+              </Link>
 
-          <button
-            type="button"
-            onClick={() => setShowNotifications((v) => !v)}
-            className="relative rounded-lg border border-white/[0.08] bg-[#12151c] p-1.5 text-[#949ba6] transition hover:border-white/20 hover:text-white"
-            title="通知中心"
-          >
-            <Bell className="size-4" />
-            {unreadAlerts > 0 && (
-              <span className="absolute -right-0.5 -top-0.5 size-2 rounded-full bg-[#e5a93c] shadow-[0_0_6px_#e5a93c]" />
-            )}
-          </button>
+              <button
+                type="button"
+                onClick={() => setShowNotifications((v) => !v)}
+                className="relative rounded-lg border border-border bg-surface p-1.5 text-text-2 transition hover:border-border-hover hover:text-text"
+                title="通知中心"
+              >
+                <Bell className="size-4" />
+                {unreadAlerts > 0 && (
+                  <span className="absolute -right-0.5 -top-0.5 size-2 rounded-full bg-[#e5a93c] shadow-[0_0_6px_#e5a93c]" />
+                )}
+              </button>
+            </>
+          )}
 
           <button
             type="button"
             onClick={() => setShowEmergency(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#ef455a]/45 bg-[#261217] px-3 py-1.5 text-xs font-semibold text-[#fda4af] transition hover:border-[#ef455a] hover:bg-[#ef455a]/25 hover:text-white"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-bear/45 bg-bear/12 px-3 py-1.5 text-xs font-semibold text-bear transition hover:border-bear hover:bg-bear hover:text-on-bear"
           >
             <OctagonAlert className="size-3.5" />
             <span>紧急停止</span>

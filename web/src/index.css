@@ -5,8 +5,7 @@
    ============================================================ */
 
 :root,
-[data-theme="dark"],
-[data-theme="light"] {
+[data-theme="dark"] {
   color-scheme: dark;
   --bg: #07090d;
   --card: #0f1218;
@@ -17,7 +16,7 @@
 
   --text: #eef0f3;
   --text-2: #949ba6;
-  --text-3: #6b7280;
+  --text-3: #8892a0;
 
   --border: rgba(255, 255, 255, 0.08);
   --border-hover: rgba(255, 255, 255, 0.18);
@@ -48,6 +47,98 @@
   --shadow-elevated: 0 14px 32px rgb(0 0 0 / 0.56), inset 0 1px 0 rgb(255 255 255 / 0.06);
   --shadow-modal: 0 20px 48px rgb(0 0 0 / 0.72);
   --glow-accent: 0 0 22px rgb(229 169 60 / 0.24);
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f3f5f8;
+  --card: #ffffff;
+  --surface: #ebeff5;
+  --surface-elevated: #e2e8f0;
+  --surface-hover: #dfe5ee;
+  --surface-active: rgba(196, 132, 24, 0.14);
+
+  --text: #0f172a;
+  --text-2: #475569;
+  --text-3: #64748b;
+
+  --border: rgba(15, 23, 42, 0.11);
+  --border-hover: rgba(15, 23, 42, 0.24);
+
+  /* Brand Accent: Deep Amber for high daylight contrast */
+  --accent: #d97706;
+  --accent-light: #b45309;
+  --accent-text: #b45309;
+  --accent-shine: #ffffff;
+  --accent-soft: rgba(217, 119, 6, 0.12);
+  --on-accent: #ffffff;
+
+  /* Semantic Data Colors */
+  --bull: #059669;
+  --bear: #dc2626;
+  --warn: #d97706;
+  --violet: #2563eb;
+  --on-bull: #ffffff;
+  --on-bear: #ffffff;
+
+  /* Navigation Selection */
+  --nav-sel: #0f172a;
+  --on-nav-sel: #f8fafc;
+  --nav-sel-ind: #d97706;
+
+  /* Depth & Specular Shadows */
+  --shadow-card: 0 2px 10px rgb(15 23 42 / 0.06), 0 0 0 1px rgb(15 23 42 / 0.04);
+  --shadow-elevated: 0 10px 26px rgb(15 23 42 / 0.10);
+  --shadow-modal: 0 20px 48px rgb(15 23 42 / 0.18);
+  --glow-accent: 0 0 18px rgb(217 119 6 / 0.18);
+}
+
+/* Complete Daylight adaptation for arbitrary dark utility classes (unless data-keep-dark is set) */
+[data-theme="light"] :is([class*="bg-[#07"], [class*="bg-[#08"], [class*="bg-[#09"]):not([data-keep-dark], [data-keep-dark] *) {
+  background-color: var(--bg) !important;
+  background-image: none !important;
+}
+
+[data-theme="light"] :is([class*="bg-[#0a"], [class*="bg-[#0b"], [class*="bg-[#0c"], [class*="bg-[#0d"], [class*="bg-[#0e"], [class*="bg-[#0f"]):not([data-keep-dark], [data-keep-dark] *) {
+  background-color: var(--card) !important;
+  background-image: none !important;
+}
+
+[data-theme="light"] :is([class*="bg-[#10"], [class*="bg-[#11"], [class*="bg-[#12"], [class*="bg-[#13"], [class*="bg-[#14"], [class*="bg-[#15"], [class*="bg-[#16"], [class*="bg-[#17"], [class*="bg-[#18"], [class*="bg-[#1a"], [class*="bg-[#1c"], [class*="bg-[#1d"], [class*="bg-[#27272a"]):not([data-keep-dark], [data-keep-dark] *) {
+  background-color: var(--surface) !important;
+  background-image: none !important;
+}
+
+[data-theme="light"] :is([class*="bg-[#12211a"]):not([data-keep-dark], [data-keep-dark] *) {
+  background-color: color-mix(in srgb, var(--bull) 12%, var(--card)) !important;
+}
+
+[data-theme="light"] :is([class*="bg-[#1f1216"], [class*="bg-[#241318"], [class*="bg-[#261217"]):not([data-keep-dark], [data-keep-dark] *) {
+  background-color: color-mix(in srgb, var(--bear) 12%, var(--card)) !important;
+}
+
+[data-theme="light"] :is([class*="text-[#eef0f3]"], [class*="text-[#f1f5f9]"], [class*="text-[#e2e8f0]"]):not([data-keep-dark], [data-keep-dark] *) {
+  color: var(--text) !important;
+}
+
+[data-theme="light"] :is([class*="text-[#cbd5e1]"], [class*="text-[#94a3b8]"], [class*="text-[#949ba6]"], [class*="text-[#6b7280]"], [class*="text-[#64748b]"], [class*="text-[#b8c4be]"], [class*="text-[#cbb6ba]"]):not([data-keep-dark], [data-keep-dark] *) {
+  color: var(--text-2) !important;
+}
+
+[data-theme="light"] .text-white:not([class*="bg-bull"], [class*="bg-bear"], [class*="bg-accent"], [class*="bg-[#ef"], [class*="bg-[#14c"], [class*="bg-emerald"], [class*="bg-red"], [class*="bg-rose"], [class*="from-"], [data-keep-dark], [data-keep-dark] *) {
+  color: var(--text) !important;
+}
+
+[data-theme="light"] :is([class*="border-white/"]):not([data-keep-dark], [data-keep-dark] *) {
+  border-color: var(--border) !important;
+}
+
+[data-theme="light"] .bg-white\/\[0\.03\],
+[data-theme="light"] .bg-white\/\[0\.05\],
+[data-theme="light"] .bg-white\/\[0\.06\],
+[data-theme="light"] .bg-white\/\[0\.07\],
+[data-theme="light"] .bg-white\/\[0\.08\] {
+  background-color: rgba(15, 23, 42, 0.055) !important;
 }
 
 /* Tailwind v4:把 token 映射为工具类色名 */
@@ -116,21 +207,39 @@ body {
   background-size: 44px 44px;
 }
 
-/* 全局按钮/可点击元素按压反馈 */
+/* 全局按钮/可点击元素指针与按压反馈（避开 JS 驱动组件以免双重 transform 冲突） */
+button:not(:disabled),
+[role="button"]:not([aria-disabled="true"]) {
+  cursor: pointer;
+}
 button,
 a,
 [role="button"] {
-  transition-property: color, background-color, border-color, box-shadow, transform, opacity;
+  transition-property: color, background-color, border-color, box-shadow, opacity;
   transition-duration: 0.15s;
 }
-button:active:not(:disabled),
-[role="button"]:active:not([aria-disabled]) {
+button:not([data-motion]):active:not(:disabled),
+[role="button"]:not([data-motion]):active:not([aria-disabled="true"]) {
   transform: scale(0.97);
 }
 button:focus-visible,
 a:focus-visible {
   outline: 2px solid var(--accent-text);
   outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button,
+  a,
+  [role="button"],
+  [data-theme-transition] * {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+  button:active:not(:disabled),
+  [role="button"]:active:not([aria-disabled="true"]) {
+    transform: none !important;
+  }
 }
 
 /* 统一滚动条 */

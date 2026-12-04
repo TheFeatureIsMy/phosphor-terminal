@@ -32,8 +32,8 @@ export function WorkbenchFrame({
   return (
     <div
       className={cn(
-        "mx-auto w-full max-w-[1520px]",
-        embedded ? "space-y-3 px-5 py-3" : "space-y-4 px-6 py-5",
+        "w-full",
+        embedded ? "space-y-3 px-5 py-3 xl:px-7 2xl:px-8" : "space-y-4 px-6 py-5 xl:px-7 2xl:px-8",
         className
       )}
     >

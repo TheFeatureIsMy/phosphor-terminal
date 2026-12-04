@@ -27,7 +27,7 @@ export function RiskWorkspace({
   ];
 
   return (
-    <div className="mx-auto flex max-w-[1520px] flex-col gap-3.5">
+    <div className="flex w-full flex-col gap-3.5">
       {/* Top 4-Card Risk Matrix */}
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
         <GlareHover width="100%" height="auto" borderRadius="12px" background="#0f1218" borderColor="rgba(255,255,255,0.08)" glareColor="#e5a93c" glareOpacity={0.14} rimGlint>

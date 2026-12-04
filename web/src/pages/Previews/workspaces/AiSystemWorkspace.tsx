@@ -26,7 +26,7 @@ export function AiSystemWorkspace({
   const [selectedAgent, setSelectedAgent] = useState(AGENT_LEADERBOARD[0].name);
 
   return (
-    <div className="mx-auto flex max-w-[1520px] flex-col gap-3.5">
+    <div className="flex w-full flex-col gap-3.5">
       {/* Split Hero: 7-Agent PromptBar & Debate Arena + Sentiment & Agent Weights */}
       <div className="grid grid-cols-1 gap-3.5 xl:grid-cols-[1.6fr_1fr]">
         <div className="flex flex-col gap-3 rounded-xl border border-white/[0.08] bg-[#0f1218] p-4">
