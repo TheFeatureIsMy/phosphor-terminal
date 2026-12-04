@@ -51,7 +51,7 @@ class SignalService:
             timeframe=data.get("timeframe"),
             source_id=data.get("source_id"),
             source_name=data.get("source_name"),
-            expires_at=data.get("expires_at"),
+            expires_at=data.get("expires_at") or (now + timedelta(hours=24)),
             permission={"can_live_trade": data.get("can_live_trade", False)},
         )
 

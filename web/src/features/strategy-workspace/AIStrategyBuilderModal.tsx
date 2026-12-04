@@ -4,7 +4,7 @@ import { ObsidianModal } from "@/components/shell/ObsidianModal";
 import { VoltButton } from "@/components/shell/VoltButton";
 import StatusMark from "@/components/StatusMark";
 import { api } from "@/lib/api";
-import { useMarketScope } from "@/lib/market";
+import { getSectorMeta, useMarketScope } from "@/lib/market";
 import { resolvePromptTarget } from "@/lib/symbolResolver";
 import { useToast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
@@ -25,9 +25,9 @@ interface ChatTurn {
 }
 
 const PRESET_PROMPTS = [
-  "宁德时代日线 RSI<30 分批介入，RSI>72 止盈，最大回撤 5% 止损",
-  "BTC/USDT 4h 当 EMA7 上穿 EMA25 且成交量放大时做多，RSI>78 离场",
-  "英伟达 NVDA 1d RSI<35 低吸，跌破 -6% 严格止损，叠加低操纵风险过滤",
+  "全市场 AI 算力与半导体行业动态轮动 Top-5：量比突破且 RSI<48 分批介入，RSI>76 止盈",
+  "沪深 A 股新能源与锂电行业多标的轮动：EMA7 上穿 EMA25 且低操纵风险过滤，-5% 严格止损",
+  "Crypto Layer1 公链核心篮子 4h 趋势追踪：放量突破做多，叠加高危洗盘过滤",
 ];
 
 function formatRuleSummary(dsl: Record<string, unknown> | null): string {
@@ -50,7 +50,7 @@ export function AIStrategyBuilderModal({
   onClose: () => void;
   onCreated: (strategyId: string) => void;
 }) {
-  const { market, meta } = useMarketScope();
+  const { market, meta, sector, sectorMeta, activeBasket } = useMarketScope();
   const { notify } = useToast();
   const [input, setInput] = useState("");
   const [strategyName, setStrategyName] = useState("");
@@ -67,11 +67,21 @@ export function AIStrategyBuilderModal({
     const promptText = (promptOverride ?? input).trim();
     if (!promptText || generating) return;
     const resolved = resolvePromptTarget(promptText, meta.defaultSymbol, market);
+    const resolvedSectorMeta = resolved.sectorId ? getSectorMeta(resolved.sectorId) : sectorMeta;
+    const isBasketIntent =
+      resolved.symbol.startsWith("SECTOR:") ||
+      resolved.symbol === "MACRO" ||
+      /(行业|板块|赛道|全市场|轮动|篮子|Top-)/i.test(promptText);
+    const basketSymbols =
+      resolvedSectorMeta?.tickers ??
+      (isBasketIntent ? activeBasket : [resolved.matchedExplicit ? resolved.symbol : meta.defaultSymbol]);
     const existingSymbol = Array.isArray(result?.dsl?.symbols)
       ? String(result.dsl.symbols[0] ?? "")
       : "";
     const reqSymbol =
-      resolved.matchedExplicit && resolved.symbol !== "MACRO"
+      isBasketIntent
+        ? basketSymbols[0] || meta.defaultSymbol
+        : resolved.matchedExplicit && resolved.symbol !== "MACRO"
         ? resolved.symbol
         : existingSymbol || meta.defaultSymbol;
 
@@ -85,10 +95,26 @@ export function AIStrategyBuilderModal({
         symbol: reqSymbol,
         previous_dsl: result?.dsl ?? undefined,
       });
+      if (isBasketIntent && res.dsl) {
+        const targetMkt = resolvedSectorMeta?.marketId ?? (market === "all" ? "crypto" : market);
+        res.dsl = {
+          ...res.dsl,
+          symbols: basketSymbols.slice(0, 6),
+          universe: {
+            mode: "dynamic_screener",
+            market_id: targetMkt,
+            sector_id: resolvedSectorMeta?.id ?? sector ?? "all",
+            rank_by: "volume_surge",
+            top_k: 6,
+            rebalance_interval: "4h",
+            max_open_trades: 4,
+          },
+        };
+      }
       setResult(res);
       if (!strategyName.trim()) {
-        const syms = Array.isArray(res.dsl?.symbols) ? res.dsl.symbols[0] : reqSymbol;
-        setStrategyName(`AI-${String(syms || reqSymbol)}-${new Date().toISOString().slice(5, 10)}`);
+        const titleTag = resolvedSectorMeta?.shortName ?? (isBasketIntent ? `${meta.shortLabel}轮动` : reqSymbol);
+        setStrategyName(`AI-${titleTag}-${new Date().toISOString().slice(5, 10)}`);
       }
       const summary = formatRuleSummary(res.dsl);
       const reply = res.llm_error

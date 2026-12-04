@@ -27,16 +27,20 @@ const STAGE_LABEL: Record<string, string> = {
  */
 export function PublishFlow({
   version,
+  dslSymbols,
   onGoto,
 }: {
   version: PublishVersion | null;
+  dslSymbols?: string[];
   onGoto: (tab: "validation" | "backtest") => void;
 }) {
-  const { market, meta } = useMarketScope();
+  const { market, sectorMeta, activeBasket } = useMarketScope();
   const startPaper = useStartPaper();
   const [msg, setMsg] = useState("");
   const status = version?.status ?? "draft";
   const stageIdx = STAGES.indexOf(status as (typeof STAGES)[number]);
+  const basketSymbols =
+    dslSymbols && dslSymbols.length > 0 ? dslSymbols : activeBasket.slice(0, 5);
 
   const publishToDryRun = () => {
     if (!version) return;
@@ -44,14 +48,17 @@ export function PublishFlow({
     startPaper.mutate(
       {
         strategy_version_id: version.id,
-        symbols: [meta.defaultSymbol],
+        symbols: basketSymbols,
         stake_amount: 100,
         initial_wallet: 10000,
-        max_open_trades: 3,
-        exchange: defaultExchangeForMarket(market),
+        max_open_trades: Math.min(5, Math.max(2, basketSymbols.length)),
+        exchange: defaultExchangeForMarket(market, basketSymbols[0]),
       },
       {
-        onSuccess: () => setMsg("已提交 dry-run 启动命令,执行引擎处理中"),
+        onSuccess: () =>
+          setMsg(
+            `已提交多标的 dry-run 启动命令 (${basketSymbols.slice(0, 3).join(", ")}${basketSymbols.length > 3 ? ` 等${basketSymbols.length}只` : ""})`
+          ),
         onError: (e) => setMsg(e instanceof Error ? e.message : "发布失败"),
       }
     );
@@ -59,6 +66,15 @@ export function PublishFlow({
 
   return (
     <div>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface px-3 py-2 font-mono text-[11px]">
+        <span className="text-text-2">
+          拟运行资产池{sectorMeta ? ` · ${sectorMeta.name}` : ""}：
+        </span>
+        <span className="font-semibold text-accent-text">
+          {basketSymbols.slice(0, 5).join(" / ")}
+          {basketSymbols.length > 5 ? ` 等 ${basketSymbols.length} 标的` : ""}
+        </span>
+      </div>
       {/* 状态阶梯 */}
       <div className="flex items-center">
         {STAGES.map((s, i) => {

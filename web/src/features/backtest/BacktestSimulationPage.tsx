@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { History, PlayCircle, Plus, Radar, RefreshCcw, TrendingDown, TrendingUp } from "lucide-react";
 import { api } from "@/lib/api";
@@ -24,9 +24,10 @@ import {
   useStrategyRuns,
   useSyncDryRun,
 } from "@/lib/hooks";
-import { useMarketScope } from "@/lib/market";
+import { MARKET_LIST, sectorsForMarket, useMarketScope } from "@/lib/market";
 import { useToast } from "@/lib/toast";
 import { useZenMode } from "@/lib/zen";
+import { useTheme } from "@/theme/ThemeProvider";
 import { cn } from "@/lib/utils";
 
 
@@ -103,21 +104,21 @@ const RUN_LABEL: Record<string, string> = {
 
 /** 新建运行弹窗(有策略→表单;无策略→引导) */
 function NewRunDialog({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
-  const { market, meta } = useMarketScope();
+  const { market, meta, sector, activeBasket } = useMarketScope();
   const { data: strategies } = useQuery({
     queryKey: ["strategies", "list"],
     queryFn: () => api.get<StrategyBrief[]>("/api/v2/strategies"),
     select: (d) => (Array.isArray(d) ? d : []),
   });
   const [strategyId, setStrategyId] = useState("");
-  const [symbol, setSymbol] = useState(meta.defaultSymbol);
+  const [symbol, setSymbol] = useState(() => activeBasket.slice(0, 3).join(", "));
   const [capital, setCapital] = useState("10000");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    setSymbol(meta.defaultSymbol);
-  }, [market, meta.defaultSymbol]);
+    setSymbol(activeBasket.slice(0, 3).join(", "));
+  }, [market, sector, activeBasket]);
 
   const hasStrategies = (strategies ?? []).length > 0;
 
@@ -125,7 +126,10 @@ function NewRunDialog({ onClose, onCreated }: { onClose: () => void; onCreated: 
     setSubmitting(true);
     setError(null);
     try {
-      // 取该策略最新版本的 DSL(回测后端需要完整 rule_dsl)
+      const parsedSymbols = symbol
+        .split(/[,\s]+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
       const versions = await api.get<Array<{ id: string; version_no?: number; rule_dsl?: Record<string, unknown> }>>(
         `/api/v2/strategies/${strategyId}/versions`
       );
@@ -140,7 +144,7 @@ function NewRunDialog({ onClose, onCreated }: { onClose: () => void; onCreated: 
       await api.post("/api/v2/backtest", backtestRequestBody({
         dsl: latest.rule_dsl,
         strategyVersionId: latest.id,
-        symbols: [symbol],
+        symbols: parsedSymbols.length > 0 ? parsedSymbols : activeBasket.slice(0, 3),
         initialCapital: parseFloat(capital) || 10000,
       }));
       onCreated();
@@ -187,16 +191,23 @@ function NewRunDialog({ onClose, onCreated }: { onClose: () => void; onCreated: 
           </div>
           <div>
             <div className="mb-1.5 flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.08em] text-text-3">
-              <span>标的 ({meta.shortLabel})</span>
+              <span>标的 / 多标的篮子 ({meta.shortLabel} · 逗号分隔)</span>
               <span>{meta.settlement}</span>
             </div>
             <input
               value={symbol}
               onChange={(e) => setSymbol(e.target.value)}
-              className="w-full rounded-lg border border-white/10 bg-[#141821] px-3 py-2.5 font-mono text-[13px] font-semibold text-text outline-none focus:border-[#e5a93c]/60"
+              className="w-full rounded-lg border border-border bg-surface px-3 py-2.5 font-mono text-[13px] font-semibold text-text outline-none focus:border-accent"
             />
             <div className="mt-2 flex flex-wrap gap-1.5">
-              {meta.watchSymbols.map((s) => (
+              <button
+                type="button"
+                onClick={() => setSymbol(activeBasket.slice(0, 5).join(", "))}
+                className="rounded-md border border-accent/45 bg-accent-soft px-2 py-0.5 font-mono text-[10.5px] font-semibold text-accent-text"
+              >
+                全选当前篮子 ({Math.min(5, activeBasket.length)})
+              </button>
+              {activeBasket.slice(0, 5).map((s) => (
                 <button
                   key={s}
                   type="button"
@@ -204,8 +215,8 @@ function NewRunDialog({ onClose, onCreated }: { onClose: () => void; onCreated: 
                   className={cn(
                     "rounded-md border px-2 py-0.5 font-mono text-[10.5px] transition",
                     symbol === s
-                      ? "border-[#e5a93c]/60 bg-[#e5a93c]/15 text-[#e5a93c]"
-                      : "border-white/[0.08] bg-[#141821] text-[#949ba6] hover:text-white"
+                      ? "border-accent bg-accent-soft text-accent-text"
+                      : "border-border bg-surface text-text-2 hover:text-text"
                   )}
                 >
                   {s}
@@ -219,7 +230,7 @@ function NewRunDialog({ onClose, onCreated }: { onClose: () => void; onCreated: 
               value={capital}
               onChange={(e) => setCapital(e.target.value)}
               inputMode="decimal"
-              className="tnum w-full rounded-lg border border-white/10 bg-[#141821] px-3 py-2.5 font-mono text-[13px] font-semibold text-text outline-none focus:border-[#e5a93c]/60"
+              className="tnum w-full rounded-lg border border-border bg-surface px-3 py-2.5 font-mono text-[13px] font-semibold text-text outline-none focus:border-accent"
             />
           </div>
           {error && (
@@ -245,11 +256,19 @@ function NewRunDialog({ onClose, onCreated }: { onClose: () => void; onCreated: 
 function UniverseBacktestDialog({
   onClose,
   onCompleted,
+  initialMarket,
+  initialSector,
+  initialSymbols,
 }: {
   onClose: () => void;
   onCompleted: (backtestId: number | null) => void;
+  initialMarket?: string;
+  initialSector?: string;
+  initialSymbols?: string[];
 }) {
   const { notify } = useToast();
+  const { isDark } = useTheme();
+  const { market, sector } = useMarketScope();
   const { data: strategies } = useQuery({
     queryKey: ["strategies", "list"],
     queryFn: () => api.get<StrategyBrief[]>("/api/v2/strategies"),
@@ -257,6 +276,8 @@ function UniverseBacktestDialog({
   });
   const universeMut = useRunUniverseBacktest();
   const [strategyId, setStrategyId] = useState("");
+  const [targetMarket, setTargetMarket] = useState(initialMarket || market || "crypto");
+  const [targetSector, setTargetSector] = useState(initialSector || sector || "all");
   const [mode, setMode] = useState<"dynamic_screener" | "scanner_replay">("dynamic_screener");
   const [rankBy, setRankBy] = useState("volume_surge");
   const [topK, setTopK] = useState("8");
@@ -265,6 +286,11 @@ function UniverseBacktestDialog({
   const [capital, setCapital] = useState("10000");
   const [allowOffline, setAllowOffline] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const sectorChoices = useMemo(
+    () => sectorsForMarket(targetMarket as import("@/lib/market").MarketScopeId),
+    [targetMarket]
+  );
 
   const submit = async () => {
     setError(null);
@@ -279,14 +305,37 @@ function UniverseBacktestDialog({
           (a, b) => (b.version_no ?? 0) - (a.version_no ?? 0),
         )[0];
         if (latest?.rule_dsl) {
-          dsl = latest.rule_dsl;
+          dsl = {
+            ...latest.rule_dsl,
+            universe: {
+              ...((latest.rule_dsl.universe as Record<string, unknown> | undefined) ?? {}),
+              mode,
+              market_id: targetMarket,
+              sector_id: targetSector,
+              rank_by: rankBy,
+              top_k: Math.max(1, parseInt(topK, 10) || 8),
+              rebalance_interval: rebalance,
+              max_open_trades: Math.max(1, parseInt(maxOpenTrades, 10) || 5),
+            },
+          };
           versionId = latest.id;
         }
       }
+      const quoteByMarket: Record<string, string> = {
+        all: "*",
+        crypto: "USDT",
+        a_share: "CNY",
+        us_stock: "USD",
+        hk_stock: "HKD",
+      };
       const res = await universeMut.mutateAsync({
         strategy_version_id: versionId,
         dsl,
         mode,
+        market_id: targetMarket,
+        sector_id: targetSector,
+        quote_asset: quoteByMarket[targetMarket] ?? "*",
+        symbols: initialSymbols && initialSymbols.length >= 2 && targetSector === (initialSector || sector) ? initialSymbols : undefined,
         rank_by: rankBy,
         top_k: Math.max(1, parseInt(topK, 10) || 8),
         rebalance_interval: rebalance,
@@ -296,7 +345,7 @@ function UniverseBacktestDialog({
         persist: true,
       });
       notify(
-        "全市场组合回测完成",
+        "全市场 / 行业组合回测完成",
         `扫描 ${res.universe_symbols.length} 标的 · 总交易 ${String(res.metrics.total_trades ?? 0)} 笔 · 收益 ${Number(res.metrics.total_return ?? 0).toFixed(2)}%`,
         "bull",
       );
@@ -312,12 +361,51 @@ function UniverseBacktestDialog({
       open
       onClose={onClose}
       tone="amber"
-      maxWidth="max-w-[540px]"
-      eyebrow="UNIVERSE PORTFOLIO BACKTEST"
-      title="全市场动态选币 & 扫描回测"
-      subtitle="按截面因子周期重选全市场 Top-K 标的或回放实时扫描触发点，统一在共享资金池与持仓槽位上限下检验策略。"
+      maxWidth="max-w-[580px]"
+      eyebrow="UNIVERSE & SECTOR PORTFOLIO BACKTEST"
+      title="全市场 & 行业板块组合回测"
+      subtitle="按市场/行业截面因子周期轮动 Top-K 标的，在共享资金池与并发持仓上限下验证策略整体表现。"
     >
       <div className="space-y-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <div className="mb-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-text-3">目标市场</div>
+            <select
+              aria-label="目标市场"
+              value={targetMarket}
+              onChange={(e) => {
+                setTargetMarket(e.target.value);
+                setTargetSector("all");
+              }}
+              className="h-[39px] w-full rounded-lg border border-border bg-surface px-2.5 font-mono text-[12.5px] font-semibold text-text outline-none focus:border-accent"
+            >
+              {MARKET_LIST.map((m) => (
+                <option key={m.id} value={m.id} className="bg-card text-text">
+                  {m.label} ({m.shortLabel})
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <div className="mb-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-text-3">行业 / 赛道范围</div>
+            <select
+              aria-label="行业赛道范围"
+              value={targetSector}
+              onChange={(e) => setTargetSector(e.target.value)}
+              className="h-[39px] w-full rounded-lg border border-border bg-surface px-2.5 font-mono text-[12.5px] font-semibold text-text outline-none focus:border-accent"
+            >
+              <option value="all" className="bg-card text-text">
+                全部行业 ({sectorChoices.length} 个赛道)
+              </option>
+              {sectorChoices.map((s) => (
+                <option key={s.id} value={s.id} className="bg-card text-text">
+                  {s.name} ({s.tickers.length} 标的)
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
         <div>
           <div className="mb-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-text-3">测试模式</div>
           <RubberSegment
@@ -328,9 +416,9 @@ function UniverseBacktestDialog({
             value={mode}
             onChange={(v) => setMode(v as "dynamic_screener" | "scanner_replay")}
             size="sm"
-            trackColor="#121620"
+            trackColor={isDark ? "#121620" : "#eef2f6"}
             thumbColor="#e5a93c"
-            textColor="#949ba6"
+            textColor={isDark ? "#949ba6" : "#475569"}
             activeTextColor="#08090c"
           />
         </div>
@@ -445,8 +533,11 @@ function ProcessStat({ label, value }: { label: string; value: string }) {
 }
 
 export default function BacktestSimulationPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const { notify } = useToast();
   const { zenMode } = useZenMode();
+  const { isDark } = useTheme();
+  const { market, sector } = useMarketScope();
   const queryClient = useQueryClient();
   const { data: runs } = useStrategyRuns();
   const syncDryRun = useSyncDryRun();
@@ -466,8 +557,27 @@ export default function BacktestSimulationPage() {
   });
   const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("all");
   const [showNew, setShowNew] = useState(false);
-  const [showUniverseNew, setShowUniverseNew] = useState(false);
+  const [showUniverseNew, setShowUniverseNew] = useState(() => searchParams.get("universe") === "1");
+  const [universeInitMarket, setUniverseInitMarket] = useState<string | undefined>(() => searchParams.get("market") || undefined);
+  const [universeInitSector, setUniverseInitSector] = useState<string | undefined>(() => searchParams.get("sector") || undefined);
+  const [universeInitSymbols, setUniverseInitSymbols] = useState<string[] | undefined>(() => {
+    const raw = searchParams.get("symbols");
+    return raw ? raw.split(",").map((s) => s.trim()).filter(Boolean) : undefined;
+  });
   const [selectedRunId, setSelectedRunId] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (searchParams.get("universe") === "1") {
+      setUniverseInitMarket(searchParams.get("market") || market);
+      setUniverseInitSector(searchParams.get("sector") || sector);
+      const raw = searchParams.get("symbols");
+      setUniverseInitSymbols(raw ? raw.split(",").map((s) => s.trim()).filter(Boolean) : undefined);
+      setShowUniverseNew(true);
+      const next = new URLSearchParams(searchParams);
+      next.delete("universe");
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, setSearchParams, market, sector]);
 
   const backtestRows = backtests ?? [];
   const simRuns = useMemo(
@@ -504,14 +614,14 @@ export default function BacktestSimulationPage() {
 
       {/* tab 切换 */}
       <FadeIn index={1}>
-        <RubberSegment
+          <RubberSegment
           items={TABS.map((t) => ({ value: t.id, label: t.label }))}
           value={tab}
           onChange={(v) => setTab(v as (typeof TABS)[number]["id"])}
           size="sm"
-          trackColor="#121620"
+          trackColor={isDark ? "#121620" : "#eef2f6"}
           thumbColor="#e5a93c"
-          textColor="#949ba6"
+          textColor={isDark ? "#949ba6" : "#475569"}
           activeTextColor="#08090c"
         />
       </FadeIn>
@@ -690,6 +800,9 @@ export default function BacktestSimulationPage() {
 
       {showUniverseNew && (
         <UniverseBacktestDialog
+          initialMarket={universeInitMarket}
+          initialSector={universeInitSector}
+          initialSymbols={universeInitSymbols}
           onClose={() => setShowUniverseNew(false)}
           onCompleted={(id) => {
             queryClient.invalidateQueries({ queryKey: ["backtest", "list"] });
@@ -756,6 +869,17 @@ function BacktestDetailDrawer({ backtestId, onClose }: { backtestId: number; onC
   }, [equityCurve]);
 
   const resultObj = (d?.result ?? {}) as Record<string, unknown>;
+  const sectorBreakdown = (Array.isArray(resultObj.sector_breakdown) ? resultObj.sector_breakdown : []) as Array<{
+    sector_id: string;
+    sector_name: string;
+    symbol_count: number;
+    symbols: string[];
+    trades: number;
+    wins: number;
+    win_rate: number;
+    total_profit: number;
+    contribution_pct: number;
+  }>;
   const symbolBreakdown = (Array.isArray(resultObj.symbol_breakdown) ? resultObj.symbol_breakdown : []) as Array<{
     symbol: string;
     trades: number;
@@ -911,6 +1035,29 @@ function BacktestDetailDrawer({ backtestId, onClose }: { backtestId: number; onC
                     label="MFE / MAE"
                     value={`+${(eventsSummary.avg_mfe_pct ?? 0).toFixed(1)}% / ${(eventsSummary.avg_mae_pct ?? 0).toFixed(1)}%`}
                   />
+                </div>
+              )}
+
+              {sectorBreakdown.length > 0 && (
+                <div>
+                  <div className="mb-2 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-text-3">
+                    行业 / 赛道归因分布 ({sectorBreakdown.length})
+                  </div>
+                  <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                    {sectorBreakdown.map((sec) => (
+                      <div key={sec.sector_id} className="flex items-center justify-between gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-xs">
+                        <div className="min-w-0">
+                          <div className="truncate font-semibold text-text">{sec.sector_name}</div>
+                          <div className="font-mono text-[10px] text-text-3">
+                            {sec.symbol_count} 标的 · {sec.trades} 笔 · 胜率 {sec.win_rate.toFixed(0)}%
+                          </div>
+                        </div>
+                        <span className={cn("tnum shrink-0 font-mono font-bold", sec.total_profit >= 0 ? "text-bull" : "text-bear")}>
+                          {sec.total_profit >= 0 ? "+" : ""}{sec.total_profit.toFixed(2)} U
+                        </span>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
 

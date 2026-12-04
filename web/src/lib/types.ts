@@ -951,6 +951,8 @@ export interface ScannerHitItem {
   profile_id?: string | null;
   preset_id: string;
   market_id: string;
+  sector_id?: string;
+  sector_name?: string;
   exchange: string;
   symbol: string;
   direction: string;
@@ -967,9 +969,48 @@ export interface ScannerHitItem {
   detected_at?: string | null;
 }
 
+export interface MarketBreadthSummary {
+  total: number;
+  advancers: number;
+  decliners: number;
+  flat: number;
+  adv_ratio_pct: number;
+  avg_change_pct: number;
+  total_volume_24h: number;
+  top_sector?: string | null;
+}
+
+export interface SectorHeatmapEntry {
+  sector_id: string;
+  sector_name: string;
+  market_id: string;
+  count: number;
+  advancers: number;
+  decliners: number;
+  avg_change_pct: number;
+  total_volume_24h: number;
+  avg_volume_ratio: number;
+  leaders: Array<{
+    symbol: string;
+    price: number;
+    change_24h_pct: number;
+    volume_ratio: number;
+  }>;
+}
+
+export interface SectorCatalogItem {
+  id: string;
+  name: string;
+  market_id: string;
+  description: string;
+  benchmark_symbol: string;
+  tickers: string[];
+}
+
 export interface MarketScanResponse {
   preset_id: string;
   market_id: string;
+  sector_id?: string;
   exchange: string;
   source_mode: string;
   updated_at?: string | null;
@@ -980,6 +1021,8 @@ export interface MarketScanResponse {
     hits_emitted: number;
     cooldown_skipped: number;
   };
+  breadth?: MarketBreadthSummary;
+  sector_heatmap?: SectorHeatmapEntry[];
   hits: ScannerHitItem[];
   candidates: ScannerHitItem[];
 }
@@ -1006,6 +1049,7 @@ export interface ScannerProfileItem {
 export interface UniverseBacktestResponse {
   backtest_run_id: number | null;
   mode: string;
+  sector_id?: string;
   data_source_mode: string;
   universe_symbols: string[];
   metrics: Record<string, unknown>;
@@ -1013,11 +1057,24 @@ export interface UniverseBacktestResponse {
   trades: Array<Record<string, unknown>>;
   symbol_breakdown: Array<{
     symbol: string;
+    sector_id?: string;
+    sector_name?: string;
     trades: number;
     wins: number;
     win_rate: number;
     total_profit: number;
     avg_return_pct: number;
+    contribution_pct: number;
+  }>;
+  sector_breakdown?: Array<{
+    sector_id: string;
+    sector_name: string;
+    symbol_count: number;
+    symbols: string[];
+    trades: number;
+    wins: number;
+    win_rate: number;
+    total_profit: number;
     contribution_pct: number;
   }>;
   universe_windows: Array<{

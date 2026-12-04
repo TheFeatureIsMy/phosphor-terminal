@@ -329,5 +329,68 @@ def test_scanner_api_end_to_end(client: TestClient, session):
         },
     )
     assert all_resp.status_code == 200
-    mkts = {h["market_id"] for h in all_resp.json()["hits"]}
+    all_body = all_resp.json()
+    mkts = {h["market_id"] for h in all_body["hits"]}
     assert {"crypto", "a_share", "us_stock", "hk_stock"}.issubset(mkts)
+    assert all_body["breadth"]["total"] > 10
+    assert len(all_body["sector_heatmap"]) >= 4
+
+    # 7. Sector catalog + sector-filtered scan + sector universe backtest
+    sec_list = client.get("/api/v2/scanner/sectors?market_id=a_share", headers=headers)
+    assert sec_list.status_code == 200
+    assert any(s["id"] == "a_nev_battery" for s in sec_list.json()["sectors"])
+
+    sec_scan = client.post(
+        "/api/v2/scanner/scan",
+        headers=headers,
+        json={
+            "preset_id": "volume_surge",
+            "market_id": "a_share",
+            "sector_id": "a_ai_semi",
+            "top_k": 8,
+            "cooldown_minutes": 0,
+            "allow_offline_benchmark": True,
+        },
+    )
+    assert sec_scan.status_code == 200
+    sec_hits = sec_scan.json()["candidates"]
+    assert len(sec_hits) >= 2
+    assert all(c["sector_id"] == "a_ai_semi" for c in sec_hits)
+
+    sec_bt = client.post(
+        "/api/v2/scanner/universe-backtest",
+        headers=headers,
+        json={
+            "mode": "dynamic_screener",
+            "market_id": "a_share",
+            "sector_id": "a_ai_semi",
+            "rank_by": "volume_surge",
+            "top_k": 3,
+            "max_open_trades": 2,
+            "allow_offline_benchmark": True,
+            "persist": False,
+        },
+    )
+    assert sec_bt.status_code == 200
+    sec_bt_data = sec_bt.json()
+    assert sec_bt_data["sector_id"] == "a_ai_semi"
+    assert len(sec_bt_data["universe_symbols"]) >= 2
+    assert any(sb["sector_id"] == "a_ai_semi" for sb in sec_bt_data["sector_breakdown"])
+
+
+def test_sector_prompt_resolution():
+    import asyncio
+    from app.services.research.symbol_resolver import resolve_symbol_and_market
+
+    sym, mkt = asyncio.run(
+        resolve_symbol_and_market("分析沪深A股新能源与锂电行业轮动与龙头对比", explicit_symbol="", explicit_market="a_share")
+    )
+    assert sym == "SECTOR:a_nev_battery"
+    assert mkt == "a_share"
+
+    # Explicit @mention still resolves to single stock even if industry word appears
+    sym2, mkt2 = asyncio.run(
+        resolve_symbol_and_market("@NVDA 在AI半导体行业中的龙头优势", explicit_symbol="", explicit_market="us_stock")
+    )
+    assert sym2 == "NVDA"
+    assert mkt2 == "us_stock"

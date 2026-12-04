@@ -19,6 +19,7 @@ import { useMarketScope } from "@/lib/market";
 import { resolvePromptTarget } from "@/lib/symbolResolver";
 import { useToast } from "@/lib/toast";
 import { useZenMode } from "@/lib/zen";
+import { useTheme } from "@/theme/ThemeProvider";
 import { cn } from "@/lib/utils";
 import { FactorLabPanel, RagWorkspacePanel } from "./FactorRagSubViews";
 import { ResearchReportShowcase } from "./ResearchReportShowcase";
@@ -51,7 +52,8 @@ function ratingBadgeStyle(rating: string | null): { text: string; cls: string } 
 export default function AIResearchRoomPage() {
   const { notify } = useToast();
   const { zenMode } = useZenMode();
-  const { market, meta } = useMarketScope();
+  const { isDark } = useTheme();
+  const { market, meta, sectorMeta, sectors } = useMarketScope();
   const [searchParams] = useSearchParams();
   const urlSymbol = searchParams.get("symbol");
   const { data: runs } = useAIResearchRuns();
@@ -118,10 +120,19 @@ export default function AIResearchRoomPage() {
     }
 
     const attachedSym = detail?.attachments?.find(
-      (a) => a.includes("/") || a.includes(".") || /^[A-Z]{2,6}$/.test(a) || /^[\u4e00-\u9fa5]{2,10}$/.test(a)
+      (a) =>
+        a.startsWith("SECTOR:") ||
+        a.includes("/") ||
+        a.includes(".") ||
+        /^[A-Z]{2,6}$/.test(a) ||
+        /^[\u4e00-\u9fa5]{2,10}$/.test(a)
     );
     const resolved = attachedSym
-      ? resolvePromptTarget(`@${attachedSym}`, meta.defaultSymbol, market)
+      ? resolvePromptTarget(
+          attachedSym.startsWith("SECTOR:") ? attachedSym : `@${attachedSym}`,
+          meta.defaultSymbol,
+          market
+        )
       : resolvePromptTarget(trimmed, meta.defaultSymbol, market);
     const requestSymbol = resolved.matchedExplicit ? resolved.symbol : "AUTO";
     const resolvedMarket =
@@ -206,10 +217,15 @@ export default function AIResearchRoomPage() {
       : promptModels[0]?.key);
 
   const quickExamples = [
-    { label: "宁德时代 · 趋势评估", text: "评估下宁德时代当前趋势结构与回撤风险" },
-    { label: "美股半导体 · 板块趋势", text: "近期针对美股半导体你有什么看法，核心驱动与风险在哪" },
-    { label: "宏观 · 流动性周期", text: "当前美联储利率路径与跨市场风险偏好怎么看" },
-    { label: "BTC/USDT · 突破赔率", text: "@BTC/USDT 分析当前结构突破概率与主要回撤风险" },
+    {
+      label: sectorMeta ? `${sectorMeta.shortName} · 板块全景研判` : "美股 AI 半导体 · 行业评估",
+      text: sectorMeta
+        ? `评估${meta.label}「${sectorMeta.name}」行业当前景气度、成分股强弱分化与轮动策略机会`
+        : "评估美股 AI算力与半导体板块整体景气度、龙头分化与多空策略机会",
+    },
+    { label: "沪深 A 股新能源 · 板块轮动", text: "评估沪深A股新能源与锂电行业当前趋势结构、资金强弱与轮动风险" },
+    { label: "Crypto 公链赛道 · 多标的对比", text: "对比分析加密货币 Layer1 公链核心赛道强弱势格局与主力资金动向" },
+    { label: "全市场宏观 · 流动性周期", text: "当前美联储利率路径与跨市场风险偏好怎么看" },
   ];
 
   return (
@@ -218,7 +234,7 @@ export default function AIResearchRoomPage() {
         <PageHeader
           eyebrow="MULTI-AGENT RESEARCH STUDIO · AI 投研室"
           title="多 Agent 投研决策工作台"
-          subtitle="支持个股/币种、行业板块或自由宏观提问，直出多智能体推理轨迹、分歧结论与可执行风控边界。"
+          subtitle="支持全市场宏观、行业板块篮子（@SECTOR）与个股/币种多智能体交叉研判，直接输出成分对比与组合策略冲击。"
           trailing={
             <div className="flex flex-wrap items-center gap-2.5">
               {/* Compact Model Pool Status Pill (replaces bottom clutter) */}
@@ -227,7 +243,7 @@ export default function AIResearchRoomPage() {
                 className={cn(
                   "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 font-mono text-[11px] transition",
                   activeLlmProvider
-                    ? "border-white/10 bg-[#121620] text-[#cbd5e1] hover:border-[#e5a93c]/45"
+                    ? "border-border bg-surface text-text-2 hover:border-accent/45 hover:text-text"
                     : "border-[#ef455a]/40 bg-[#ef455a]/10 text-[#fb7185]"
                 )}
               >
@@ -242,16 +258,22 @@ export default function AIResearchRoomPage() {
                     ? `${String(activeLlmProvider.provider_name ?? "LLM")} 已就绪`
                     : "未配置模型密钥"}
                 </span>
-                <Settings2 className="size-3 text-[#949ba6]" />
+                <Settings2 className="size-3 text-text-3" />
               </Link>
 
               {urlSymbol && (
                 <button
                   type="button"
-                  onClick={() => handlePromptSend(`@${urlSymbol} 综合市场结构与风险评估`)}
-                  className="rounded-lg border border-[#14c878]/40 bg-[#14c878]/10 px-2.5 py-1 font-mono text-[11px] font-semibold text-[#14c878] hover:bg-[#14c878]/20"
+                  onClick={() =>
+                    handlePromptSend(
+                      urlSymbol.startsWith("SECTOR:")
+                        ? `${urlSymbol} 对该行业成分龙头、资金轮动与板块整体机会开展多 Agent 联合研判`
+                        : `@${urlSymbol} 综合市场结构与风险评估`
+                    )
+                  }
+                  className="rounded-lg border border-[#14c878]/40 bg-[#14c878]/10 px-2.5 py-1 font-mono text-[11px] font-semibold text-bull hover:bg-[#14c878]/20"
                 >
-                  立即研究 {urlSymbol}
+                  立即研究 {urlSymbol.startsWith("SECTOR:") ? "当前行业" : urlSymbol}
                 </button>
               )}
 
@@ -264,9 +286,9 @@ export default function AIResearchRoomPage() {
                 value={workspaceTab}
                 onChange={(v) => setWorkspaceTab(v as "debate" | "factors" | "rag")}
                 size="sm"
-                trackColor="#121620"
+                trackColor={isDark ? "#121620" : "#eef2f6"}
                 thumbColor="#e5a93c"
-                textColor="#949ba6"
+                textColor={isDark ? "#949ba6" : "#475569"}
                 activeTextColor="#08090c"
               />
             </div>
@@ -285,16 +307,21 @@ export default function AIResearchRoomPage() {
                 minRows={2}
                 maxRows={6}
                 externalDraft={externalDraft}
-                background="#141824"
-                color="#eef0f3"
-                menuBackground="#181d29"
+                background={isDark ? "#141824" : "#f8fafc"}
+                color={isDark ? "#eef0f3" : "#0f172a"}
+                menuBackground={isDark ? "#181d29" : "#ffffff"}
                 sparkColor="#e5a93c"
-                placeholder={`输入研究问题或标的，例如：「评估下宁德时代」「@BTC/USDT 当前放量突破是否有效？」（支持中文公司名、@ 选标，Enter 发送）`}
+                placeholder={`输入研究行业、全市场宏观或具体标的，如：「分析美股AI半导体板块轮动」「评估A股新能源行业」「@BTC/USDT 突破结构」（支持 @ 选行业/标的）`}
                 sources={[
+                  ...sectors.slice(0, 6).map((sec) => ({
+                    key: `SECTOR:${sec.id}`,
+                    name: `板块 · ${sec.name}`,
+                    description: `${sec.description} (${sec.tickers.slice(0, 3).join(", ")})`,
+                  })),
                   ...meta.watchSymbols.map((sym) => ({
                     key: sym,
                     name: sym,
-                    description: `${meta.shortLabel} 观察标的 · 结构与风险上下文`,
+                    description: `${meta.shortLabel} 核心龙头 · 结构与风险上下文`,
                   })),
                   ...(market === "all"
                     ? [
@@ -305,6 +332,7 @@ export default function AIResearchRoomPage() {
                     : []),
                 ]}
                 commands={[
+                  { key: "sector", name: sectorMeta ? `/debate SECTOR:${sectorMeta.id}` : "/debate 行业轮动", description: "对当前行业板块篮子发起多标的对比研究" },
                   { key: "debate", name: `/debate ${meta.defaultSymbol}`, description: `对 ${meta.defaultSymbol} 发起多 Agent 结构化研究` },
                   { key: "factor", name: "/factor", description: "切换到量化因子实验室" },
                   { key: "rag", name: "/rag", description: "切换到 RAG 研报知识库" },
@@ -325,15 +353,15 @@ export default function AIResearchRoomPage() {
               {!zenMode && (
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="inline-flex items-center gap-1 pr-1 font-mono text-[10.5px] text-[#949ba6]">
-                      <Sparkles className="size-3 text-[#e5a93c]" /> 示例：
+                    <span className="inline-flex items-center gap-1 pr-1 font-mono text-[10.5px] text-text-2">
+                      <Sparkles className="size-3 text-accent-text" /> 示例：
                     </span>
                     {quickExamples.map((sc) => (
                       <button
                         key={sc.label}
                         type="button"
                         onClick={() => setExternalDraft({ text: sc.text, seq: Date.now() })}
-                        className="rounded-lg border border-white/[0.08] bg-[#11151f] px-2.5 py-1 text-[11px] text-[#cbd5e1] transition hover:border-[#e5a93c]/45 hover:text-[#f3c368]"
+                        className="rounded-lg border border-border bg-surface px-2.5 py-1 text-[11px] text-text-2 transition hover:border-accent/45 hover:text-accent-text"
                       >
                         {sc.label}
                       </button>
@@ -346,8 +374,8 @@ export default function AIResearchRoomPage() {
                     className={cn(
                       "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 font-mono text-[11px] transition",
                       paramsOpen
-                        ? "border-[#e5a93c]/45 bg-[#e5a93c]/12 text-[#f3c368]"
-                        : "border-white/[0.08] bg-[#10141d] text-[#949ba6] hover:text-[#eef0f3]"
+                        ? "border-accent/45 bg-accent-soft text-accent-text"
+                        : "border-border bg-surface text-text-2 hover:text-text"
                     )}
                   >
                     <SlidersHorizontal className="size-3" />
@@ -368,25 +396,25 @@ export default function AIResearchRoomPage() {
                     transition={{ duration: 0.18 }}
                     className="overflow-hidden"
                   >
-                    <div className="mt-1 grid grid-cols-1 gap-3 rounded-xl border border-white/[0.07] bg-[#0a0c11]/90 px-4 py-3 lg:grid-cols-12 lg:items-center">
+                    <div className="mt-1 grid grid-cols-1 gap-3 rounded-xl border border-border bg-surface px-4 py-3 lg:grid-cols-12 lg:items-center">
                       <div className="flex flex-wrap items-center gap-2.5 lg:col-span-4">
-                        <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#949ba6]">K线周期</span>
+                        <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-text-2">K线周期</span>
                         <RubberSegment
                           items={["15m", "1h", "4h", "1d"]}
                           value={timeframe}
                           onChange={setTimeframe}
                           size="sm"
-                          trackColor="#141821"
+                          trackColor={isDark ? "#141821" : "#e2e8f0"}
                           thumbColor="#e5a93c"
-                          textColor="#949ba6"
+                          textColor={isDark ? "#949ba6" : "#475569"}
                           activeTextColor="#08090c"
                         />
                       </div>
                       <div className="flex items-center gap-3 lg:col-span-4">
                         <WarmTooltip content="控制 Bull/Bear 交叉对抗轮次（1~5轮），与思考深度独立">
-                          <span className="shrink-0 cursor-help font-mono text-[10px] uppercase tracking-[0.08em] text-[#949ba6]">
-                            多空对抗 <strong className="text-[#e5a93c]">{debateRounds}轮</strong>
-                            <span className="ml-1 text-[#6b7280]">· 风控{riskRounds}轮</span>
+                          <span className="shrink-0 cursor-help font-mono text-[10px] uppercase tracking-[0.08em] text-text-2">
+                            多空对抗 <strong className="text-accent-text">{debateRounds}轮</strong>
+                            <span className="ml-1 text-text-3">· 风控{riskRounds}轮</span>
                           </span>
                         </WarmTooltip>
                         <div className="flex-1">
@@ -399,7 +427,7 @@ export default function AIResearchRoomPage() {
                             height={30}
                             restHeight={8}
                             fillColor="#e5a93c"
-                            trackColor="#1a1f2b"
+                            trackColor={isDark ? "#1a1f2b" : "#cbd5e1"}
                             crestColor="#f5c96e"
                             ariaLabel="多空对抗辩论轮次"
                             onChange={setDebateRounds}
@@ -419,7 +447,7 @@ export default function AIResearchRoomPage() {
                                   next ? [...new Set([...prev, opt.key])] : prev.filter((x) => x !== opt.key)
                                 )
                               }
-                              color="#cbd5e1"
+                              color={isDark ? "#cbd5e1" : "#334155"}
                               fillColor="#e5a93c"
                               checkColor="#08090c"
                               strike="none"

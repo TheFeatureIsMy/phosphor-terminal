@@ -22,6 +22,11 @@ from app.services.market_snapshot_service import (
     apply_l0_filters,
     build_offline_benchmark_universe,
 )
+from app.services.sector_catalog import (
+    filter_items_by_sector,
+    get_sector_meta,
+    resolve_symbol_sector,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -114,6 +119,7 @@ class UniverseBacktestOutcome:
     equity_curve: list[dict[str, Any]] = field(default_factory=list)
     trades: list[dict[str, Any]] = field(default_factory=list)
     symbol_breakdown: list[dict[str, Any]] = field(default_factory=list)
+    sector_breakdown: list[dict[str, Any]] = field(default_factory=list)
     universe_windows: list[dict[str, Any]] = field(default_factory=list)
     scanner_events_summary: dict[str, Any] = field(default_factory=dict)
     error_message: str = ""
@@ -140,6 +146,7 @@ class UniverseBacktestService:
         univ = dsl.get("universe") if isinstance(dsl.get("universe"), dict) else {}
         filters = univ.get("filters") if isinstance(univ.get("filters"), dict) else {}
         market_id = str(univ.get("market_id") or "crypto")
+        sector_id = str(univ.get("sector_id") or filters.get("sector_id") or "all").lower()
         exchange = str(univ.get("exchange") or "binance")
         quote_asset = str(filters.get("quote_asset") or "USDT")
         min_vol = float(filters.get("min_24h_volume") or 10_000_000.0)
@@ -169,9 +176,25 @@ class UniverseBacktestService:
                 exclude_stables=exclude_stables,
             )
             eligible = apply_l0_filters(snap["items"], l0_cfg)
+            if sector_id and sector_id != "all":
+                sec_filtered = filter_items_by_sector(eligible, sector_id)
+                if sec_filtered:
+                    eligible = sec_filtered
             eligible.sort(key=lambda x: float(x.get("quote_volume_24h") or 0.0), reverse=True)
             candidate_symbols = [i["symbol"] for i in eligible[:max_pool_size]]
-            if "BTC/USDT" not in candidate_symbols and quote_asset.upper() == "USDT":
+            if len(candidate_symbols) < 2 and sector_id and sector_id != "all":
+                sec_meta = get_sector_meta(sector_id)
+                if sec_meta:
+                    for t in sec_meta["tickers"]:
+                        if t not in candidate_symbols:
+                            candidate_symbols.append(t)
+                    candidate_symbols = candidate_symbols[:max_pool_size]
+            if (
+                sector_id in ("all", "", "crypto_l1")
+                and market_id.lower() in ("crypto", "all")
+                and "BTC/USDT" not in candidate_symbols
+                and quote_asset.upper() == "USDT"
+            ):
                 candidate_symbols.insert(0, "BTC/USDT")
 
         if not candidate_symbols:
@@ -532,17 +555,22 @@ class UniverseBacktestService:
         gross_loss = abs(sum(t["profit"] for t in losses))
         profit_factor = (gross_win / gross_loss) if gross_loss > 0 else (gross_win if gross_win > 0 else 0.0)
 
-        # Symbol attribution breakdown
+        # Symbol & sector attribution breakdown
+        univ_mkt = str((dsl.get("universe") or {}).get("market_id") or "all")
         by_sym: dict[str, list[dict[str, Any]]] = {}
         for t in closed_trades:
             by_sym.setdefault(t["pair"], []).append(t)
         total_abs_profit = final_equity - initial_capital
         symbol_breakdown: list[dict[str, Any]] = []
+        by_sector: dict[str, dict[str, Any]] = {}
         for sym, sym_trades in by_sym.items():
             s_pnl = sum(t["profit"] for t in sym_trades)
             s_wins = sum(1 for t in sym_trades if t["profit"] > 0)
+            sec_id, sec_name = resolve_symbol_sector(sym, univ_mkt)
             symbol_breakdown.append({
                 "symbol": sym,
+                "sector_id": sec_id,
+                "sector_name": sec_name,
                 "trades": len(sym_trades),
                 "wins": s_wins,
                 "win_rate": round(s_wins / len(sym_trades) * 100.0, 1),
@@ -550,7 +578,38 @@ class UniverseBacktestService:
                 "avg_return_pct": round(sum(t["profit_pct"] for t in sym_trades) / len(sym_trades), 2),
                 "contribution_pct": round((s_pnl / total_abs_profit * 100.0) if abs(total_abs_profit) > 1e-6 else 0.0, 1),
             })
+            sec_acc = by_sector.setdefault(
+                sec_id,
+                {
+                    "sector_id": sec_id,
+                    "sector_name": sec_name,
+                    "symbols": set(),
+                    "trades": 0,
+                    "wins": 0,
+                    "total_profit": 0.0,
+                },
+            )
+            sec_acc["symbols"].add(sym)
+            sec_acc["trades"] += len(sym_trades)
+            sec_acc["wins"] += s_wins
+            sec_acc["total_profit"] += s_pnl
         symbol_breakdown.sort(key=lambda r: r["total_profit"], reverse=True)
+        sector_breakdown: list[dict[str, Any]] = []
+        for sec_acc in by_sector.values():
+            n_tr = sec_acc["trades"]
+            s_pnl = sec_acc["total_profit"]
+            sector_breakdown.append({
+                "sector_id": sec_acc["sector_id"],
+                "sector_name": sec_acc["sector_name"],
+                "symbol_count": len(sec_acc["symbols"]),
+                "symbols": sorted(sec_acc["symbols"]),
+                "trades": n_tr,
+                "wins": sec_acc["wins"],
+                "win_rate": round((sec_acc["wins"] / n_tr) * 100.0, 1) if n_tr else 0.0,
+                "total_profit": round(s_pnl, 2),
+                "contribution_pct": round((s_pnl / total_abs_profit * 100.0) if abs(total_abs_profit) > 1e-6 else 0.0, 1),
+            })
+        sector_breakdown.sort(key=lambda r: r["total_profit"], reverse=True)
 
         avg_mfe = (sum(t["mfe_pct"] for t in closed_trades) / len(closed_trades)) if closed_trades else 0.0
         avg_mae = (sum(t["mae_pct"] for t in closed_trades) / len(closed_trades)) if closed_trades else 0.0
@@ -579,6 +638,7 @@ class UniverseBacktestService:
             equity_curve=equity_curve,
             trades=closed_trades,
             symbol_breakdown=symbol_breakdown,
+            sector_breakdown=sector_breakdown,
             universe_windows=universe_windows[:40],
             scanner_events_summary={
                 "signals_triggered": signals_triggered,

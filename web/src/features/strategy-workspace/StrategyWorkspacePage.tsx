@@ -30,7 +30,7 @@ import RubberSegment from "@/components/RubberSegment";
 import SpecularButton from "@/components/SpecularButton";
 import { ApiError } from "@/lib/api";
 import { useArchiveStrategy, useCreateVersion, useDeleteStrategy, useStrategyWorkspace, useValidateDSL } from "@/lib/hooks";
-import { useMarketScope } from "@/lib/market";
+import { getSectorMeta, useMarketScope } from "@/lib/market";
 import { useToast } from "@/lib/toast";
 import { useZenMode } from "@/lib/zen";
 import { cn } from "@/lib/utils";
@@ -134,9 +134,13 @@ const TABS: { id: TabId; label: string; icon: typeof Cpu }[] = [
 export default function StrategyWorkspacePage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const keywordHint = searchParams.get("keyword");
+  const symbolsParam = searchParams.get("symbols");
+  const sectorParam = searchParams.get("sector");
+  const marketParam = searchParams.get("market");
+  const excludeSymbolsParam = searchParams.get("exclude_symbols");
   const strategyIdHint = searchParams.get("strategyId");
   const openTabHint = searchParams.get("openTab") as TabId | null;
-  const { meta } = useMarketScope();
+  const { market, meta, sector, activeBasket } = useMarketScope();
   const { notify } = useToast();
   const { zenMode } = useZenMode();
   const { data: strategiesRaw } = useQuery({
@@ -147,6 +151,7 @@ export default function StrategyWorkspacePage() {
   const [selectedId, setSelectedId] = useState<string | null>(strategyIdHint);
   const [tab, setTab] = useState<TabId>(openTabHint ?? "canvas");
   const [view, setView] = useState<"grid" | "detail">(strategyIdHint ? "detail" : "grid");
+  const [poolMode, setPoolMode] = useState<"universe" | "basket">("universe");
 
   useEffect(() => {
     if (strategyIdHint) {
@@ -155,6 +160,12 @@ export default function StrategyWorkspacePage() {
       setView("detail");
     }
   }, [strategyIdHint, openTabHint]);
+
+  useEffect(() => {
+    if (symbolsParam || excludeSymbolsParam) {
+      setShowNew(true);
+    }
+  }, [symbolsParam, excludeSymbolsParam]);
 
   // grid 视图不预选策略;进入详情才确定 activeId
   const activeId = view === "detail" ? (selectedId ?? strategies[0]?.id ?? null) : null;
@@ -178,18 +189,51 @@ export default function StrategyWorkspacePage() {
   const createStrategy = useMutation({
     mutationFn: async (name: string) => {
       const tpl = STARTER_TEMPLATES.find((t) => t.id === templateId) ?? STARTER_TEMPLATES[0];
-      const dsl = structuredClone(tpl.dsl);
-      const targetSymbols =
-        keywordHint
+      const dsl = structuredClone(tpl.dsl) as Record<string, unknown>;
+      const resolvedMarket = marketParam || market;
+      const resolvedSector = sectorParam || sector;
+      const secMeta = getSectorMeta(resolvedSector);
+      const parsedParamSymbols = symbolsParam
+        ? symbolsParam.split(",").map((s) => s.trim()).filter(Boolean)
+        : [];
+      const excludedList = excludeSymbolsParam
+        ? excludeSymbolsParam.split(",").map((s) => s.trim()).filter(Boolean)
+        : [];
+      const basketPool =
+        parsedParamSymbols.length > 0
+          ? parsedParamSymbols
+          : keywordHint
           ? [
               keywordHint.includes("/") || keywordHint.includes(".") || /^[A-Z]{2,6}$/.test(keywordHint.trim())
                 ? keywordHint.trim()
                 : `${keywordHint.trim()}/USDT`,
             ]
-          : templateId === "smc_radar"
-          ? meta.watchSymbols.slice(0, 2)
-          : [meta.defaultSymbol];
-      (dsl as { symbols?: string[] }).symbols = targetSymbols;
+          : (secMeta?.tickers ?? activeBasket).slice(0, 5);
+      const cleanPool = basketPool.filter((s) => !excludedList.includes(s));
+      dsl.symbols = cleanPool.length > 0 ? cleanPool : basketPool;
+      if (poolMode === "universe") {
+        dsl.universe = {
+          mode: "dynamic_screener",
+          market_id: secMeta?.marketId ?? resolvedMarket,
+          sector_id: resolvedSector || "all",
+          rank_by: templateId === "hotspot_x" ? "rs_leaders" : "volume_surge",
+          top_k: Math.max(5, dsl.symbols ? (dsl.symbols as string[]).length : 6),
+          rebalance_interval: "4h",
+          max_open_trades: 4,
+          exclude_symbols: excludedList,
+        };
+      }
+      if (excludedList.length > 0) {
+        const existingFilters = Array.isArray(dsl.filters) ? [...dsl.filters] : [];
+        if (!existingFilters.some((f) => (f as { type?: string }).type === "manipulation_score")) {
+          existingFilters.push({
+            type: "manipulation_score",
+            max_score: 0.45,
+            missing_data_policy: "degrade_to_paper_only",
+          });
+        }
+        dsl.filters = existingFilters;
+      }
       const created = await api.post<{ id: string }>("/api/v2/strategies", { name, strategy_type: "rule_dsl", source_type: "manual" });
       await api.post(`/api/v2/strategies/${created.id}/versions`, { rule_dsl: dsl, created_by: "web" });
       return created;
@@ -493,6 +537,9 @@ export default function StrategyWorkspacePage() {
                     </div>
                     <PublishFlow
                       version={latest ? { id: latestVersionId, version_no: Number(latest.version_no ?? 0), status: String(latest.status ?? "draft") } : null}
+                      dslSymbols={Array.isArray((latest?.rule_dsl as Record<string, unknown> | undefined)?.symbols)
+                        ? ((latest?.rule_dsl as Record<string, unknown>).symbols as unknown[]).map(String)
+                        : undefined}
                       onGoto={(t) => setTab(t)}
                     />
                   </VoltCard>
@@ -536,8 +583,47 @@ export default function StrategyWorkspacePage() {
               onChange={(e) => setNewName(e.target.value)}
               placeholder="策略名称"
               autoFocus
-              className="w-full rounded-lg border border-white/10 bg-[#141821] px-3 py-2.5 text-[13px] text-text outline-none focus:border-[#e5a93c]/60"
+              className="w-full rounded-lg border border-border bg-surface px-3 py-2.5 text-[13px] text-text outline-none focus:border-accent"
             />
+            <div className="rounded-lg border border-border bg-surface p-2.5 text-xs">
+              <div className="mb-1.5 font-mono text-[10.5px] uppercase tracking-[0.06em] text-text-2">
+                交易选股池模式 ({sector !== "all" ? getSectorMeta(sector)?.name : meta.shortLabel})
+              </div>
+              <div className="grid grid-cols-2 gap-1.5 font-mono text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => setPoolMode("universe")}
+                  className={cn(
+                    "rounded-md border px-2.5 py-1.5 text-left transition",
+                    poolMode === "universe"
+                      ? "border-accent bg-accent-soft font-semibold text-accent-text"
+                      : "border-border bg-card text-text-2 hover:text-text"
+                  )}
+                >
+                  <div>全市场 / 行业动态池</div>
+                  <div className="mt-0.5 text-[9.5px] opacity-80">自动轮动板块 Top-K 标的</div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPoolMode("basket")}
+                  className={cn(
+                    "rounded-md border px-2.5 py-1.5 text-left transition",
+                    poolMode === "basket"
+                      ? "border-accent bg-accent-soft font-semibold text-accent-text"
+                      : "border-border bg-card text-text-2 hover:text-text"
+                  )}
+                >
+                  <div>多标的精选篮子</div>
+                  <div className="mt-0.5 text-[9.5px] opacity-80">固定追踪 {activeBasket.slice(0, 3).join(", ")} 等</div>
+                </button>
+              </div>
+              {(symbolsParam || excludeSymbolsParam) && (
+                <div className="mt-2 rounded bg-card px-2 py-1 font-mono text-[10px] text-accent-text">
+                  {symbolsParam ? `已带入精选篮子：${symbolsParam}` : ""}
+                  {excludeSymbolsParam ? ` · 自动隔离高危标的：${excludeSymbolsParam}` : ""}
+                </div>
+              )}
+            </div>
             <div className="grid grid-cols-1 gap-2">
               {STARTER_TEMPLATES.map((tpl) => {
                 const active = templateId === tpl.id;
@@ -549,12 +635,12 @@ export default function StrategyWorkspacePage() {
                     className={cn(
                       "rounded-lg border px-3 py-2 text-left transition",
                       active
-                        ? "border-[#e5a93c]/60 bg-[#e5a93c]/12"
-                        : "border-white/[0.07] bg-[#121620] hover:border-white/20"
+                        ? "border-accent/60 bg-accent-soft"
+                        : "border-border bg-surface hover:border-border-hover"
                     )}
                   >
                     <div className="text-xs font-semibold text-text">{tpl.name}</div>
-                    <div className="mt-0.5 text-[11px] text-[#949ba6]">{tpl.desc}</div>
+                    <div className="mt-0.5 text-[11px] text-text-2">{tpl.desc}</div>
                   </button>
                 );
               })}
@@ -810,12 +896,14 @@ function BacktestPanel({
   latestVersionId: string;
   dsl: Record<string, unknown> | null;
 }) {
-  const { meta } = useMarketScope();
+  const { market, meta, sector, activeBasket } = useMarketScope();
   const [starting, setStarting] = useState(false);
+  const [universeStarting, setUniverseStarting] = useState(false);
   const [message, setMessage] = useState("");
-  const symbols = Array.isArray(dsl?.symbols)
+  const symbols = Array.isArray(dsl?.symbols) && dsl.symbols.length > 0
     ? (dsl.symbols as unknown[]).map(String)
-    : [meta.defaultSymbol];
+    : activeBasket.slice(0, 5);
+  const univCfg = (dsl?.universe ?? {}) as Record<string, unknown>;
 
   const start = async () => {
     if (!latestVersionId || !dsl) return;
@@ -825,7 +913,7 @@ function BacktestPanel({
       await api.post("/api/v2/backtest", backtestRequestBody({
         dsl,
         strategyVersionId: latestVersionId,
-        symbols,
+        symbols: symbols.length > 0 ? symbols : [meta.defaultSymbol],
       }));
       setMessage("回测已提交。完成后记录会出现在下面。");
     } catch (err) {
@@ -835,27 +923,68 @@ function BacktestPanel({
     }
   };
 
+  const startUniverseBacktest = async () => {
+    if (!dsl) return;
+    setUniverseStarting(true);
+    setMessage("");
+    try {
+      const res = await api.post<{ backtest_run_id: number | null; universe_symbols: string[]; metrics: Record<string, unknown> }>(
+        "/api/v2/scanner/universe-backtest",
+        {
+          strategy_version_id: latestVersionId || undefined,
+          dsl,
+          mode: String(univCfg.mode ?? "dynamic_screener") as "dynamic_screener" | "scanner_replay",
+          market_id: String(univCfg.market_id ?? market),
+          sector_id: String(univCfg.sector_id ?? sector),
+          rank_by: String(univCfg.rank_by ?? "volume_surge"),
+          top_k: Number(univCfg.top_k ?? 6),
+          rebalance_interval: String(univCfg.rebalance_interval ?? "4h"),
+          max_open_trades: Number(univCfg.max_open_trades ?? 4),
+          allow_offline_benchmark: true,
+          persist: true,
+        },
+      );
+      setMessage(
+        `全市场组合回测已完成 (#${res.backtest_run_id ?? "—"} · ${res.universe_symbols.length} 标的 · 收益 ${Number(res.metrics?.total_return ?? 0).toFixed(2)}%)。`
+      );
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : "组合回测提交失败");
+    } finally {
+      setUniverseStarting(false);
+    }
+  };
+
   return (
     <div className="space-y-4">
       {/* 启动回测 */}
       <VoltCard className="p-[22px]">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
-            回测
+            回测 · 资产池 ({symbols.join(", ")})
           </div>
-          <VoltButton
-            size="sm"
-            icon={<History />}
-            disabled={starting || !latestVersionId || !dsl}
-            onClick={() => void start()}
-          >
-            {starting ? "提交中…" : "启动回测"}
-          </VoltButton>
+          <div className="flex flex-wrap items-center gap-2">
+            <VoltButton
+              size="sm"
+              variant="secondary"
+              disabled={universeStarting || !dsl}
+              onClick={() => void startUniverseBacktest()}
+            >
+              {universeStarting ? "组合测算中…" : "全市场 / 行业组合回测"}
+            </VoltButton>
+            <VoltButton
+              size="sm"
+              icon={<History />}
+              disabled={starting || !latestVersionId || !dsl}
+              onClick={() => void start()}
+            >
+              {starting ? "提交中…" : "启动回测"}
+            </VoltButton>
+          </div>
         </div>
         <div className="mt-2 text-[12.5px] text-text-2">
-          对当前版本运行历史回测,验证策略在过去行情中的表现。
+          支持在多标的资产篮子 ({symbols.length} 只) 或全市场动态 Top-K 选股池上检验历史表现。
         </div>
-        {message && <div className="mt-3 font-mono text-[12px] text-text-2">{message}</div>}
+        {message && <div className="mt-3 font-mono text-[12px] text-accent-text">{message}</div>}
       </VoltCard>
 
       {/* 回测记录 */}

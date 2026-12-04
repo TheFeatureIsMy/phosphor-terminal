@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.models.scanner import MarketUniverseSnapshot
+from app.services.sector_catalog import enrich_items_with_sector, resolve_symbol_sector
 
 logger = logging.getLogger(__name__)
 
@@ -117,9 +118,12 @@ def normalize_ccxt_tickers(
         if fr is None:
             fr = funding.get(compact_sym)
 
+        sid, sname = resolve_symbol_sector(symbol, market_id)
         items.append({
             "market_id": market_id,
             "exchange": exchange,
+            "sector_id": sid,
+            "sector_name": sname,
             "symbol": symbol,
             "base_asset": base,
             "quote_asset": quote,
@@ -158,7 +162,10 @@ def apply_l0_filters(
             base, quote = sym.split("/", 1)
             base_u = base.upper()
             quote_u = quote.upper()
-            if mkt_target != "all" and quote_target != "*" and quote_u != quote_target:
+            if mkt_target == "all":
+                if quote_u not in ("USDT", "USDC", "USD"):
+                    continue
+            elif quote_target != "*" and quote_u != quote_target:
                 continue
             if cfg.exclude_stables and base_u in STABLE_BASES:
                 continue
@@ -193,9 +200,12 @@ def build_offline_benchmark_universe(
             half_spread = price * (spread_bps / 20_000.0)
             full_sym = f"{sym_or_base}/{quote}" if mkt == "crypto" and "/" not in sym_or_base else sym_or_base
             base_name = full_sym.split("/", 1)[0]
+            sid, sname = resolve_symbol_sector(full_sym, mkt)
             rows.append({
                 "market_id": mkt,
                 "exchange": exch,
+                "sector_id": sid,
+                "sector_name": sname,
                 "symbol": full_sym,
                 "base_asset": base_name,
                 "quote_asset": quote,
@@ -218,8 +228,12 @@ def build_offline_benchmark_universe(
         ("SOL", 218.5, 6.40, 890_000_000.0, 1.6, 0.00021, 2.85, 8.9),
         ("SUI", 3.84, 9.80, 420_000_000.0, 2.4, -0.00048, 3.65, 12.6),
         ("TAO", 592.0, 8.15, 210_000_000.0, 3.8, -0.00035, 3.20, 11.4),
+        ("RENDER", 8.65, 7.45, 185_000_000.0, 3.1, -0.00022, 2.90, 10.2),
+        ("FET", 1.78, 6.10, 155_000_000.0, 2.9, 0.00014, 2.55, 8.6),
         ("AVAX", 44.2, 4.30, 315_000_000.0, 2.1, 0.00015, 2.15, 6.8),
         ("LINK", 19.6, 5.90, 265_000_000.0, 2.0, 0.00011, 2.55, 7.9),
+        ("AAVE", 268.0, 5.35, 195_000_000.0, 2.3, 0.00018, 2.40, 7.5),
+        ("ARB", 1.12, 3.85, 225_000_000.0, 2.5, 0.00009, 2.10, 6.4),
         ("DOGE", 0.382, -4.15, 760_000_000.0, 1.9, 0.00085, 2.40, 8.4),
         ("PEPE", 0.0000192, 11.20, 610_000_000.0, 3.2, 0.00095, 3.90, 14.2),
         ("WIF", 3.12, -7.85, 340_000_000.0, 3.6, -0.00062, 3.10, 11.8),
@@ -228,31 +242,44 @@ def build_offline_benchmark_universe(
     ]
     ashare_seeds = [
         ("600519.SH", 1548.0, 2.15, 5_620_000_000.0, 2.5, None, 1.85, 3.4),
+        ("000858.SZ", 142.8, 1.95, 2_890_000_000.0, 2.6, None, 1.72, 3.1),
         ("300750.SZ", 268.4, 5.80, 7_850_000_000.0, 3.2, None, 2.95, 7.2),
         ("002594.SZ", 296.5, 4.20, 4_120_000_000.0, 3.0, None, 2.40, 5.8),
+        ("300274.SZ", 84.6, 6.15, 3_640_000_000.0, 3.5, None, 2.85, 7.8),
         ("688981.SH", 92.6, 8.65, 6_340_000_000.0, 4.1, None, 3.55, 10.4),
+        ("688256.SH", 542.0, 9.40, 5_980_000_000.0, 4.4, None, 3.80, 11.2),
+        ("300308.SZ", 136.5, 7.35, 4_760_000_000.0, 3.8, None, 3.15, 8.9),
         ("300059.SZ", 25.4, 7.10, 8_920_000_000.0, 3.6, None, 3.35, 9.1),
+        ("600030.SH", 28.9, 3.25, 4_150_000_000.0, 2.7, None, 2.15, 4.6),
         ("601318.SH", 54.8, -1.90, 3_480_000_000.0, 2.8, None, 1.45, 3.2),
         ("600036.SH", 38.2, 1.40, 2_760_000_000.0, 2.4, None, 1.52, 2.9),
         ("000001.SZ", 11.65, -3.45, 1_940_000_000.0, 3.4, None, 2.20, 5.1),
     ]
     us_seeds = [
         ("NVDA", 142.8, 4.85, 36_400_000_000.0, 1.2, None, 2.65, 6.4),
-        ("AAPL", 238.5, 1.35, 11_200_000_000.0, 0.9, None, 1.30, 2.4),
-        ("TSLA", 352.4, 6.90, 28_500_000_000.0, 1.8, None, 3.15, 8.8),
-        ("META", 594.2, 2.95, 8_900_000_000.0, 1.4, None, 1.85, 4.1),
+        ("AVGO", 184.6, 3.90, 9_450_000_000.0, 1.4, None, 2.30, 5.2),
+        ("TSM", 198.4, 3.15, 7_820_000_000.0, 1.3, None, 2.05, 4.5),
         ("AMD", 146.2, -4.60, 7_450_000_000.0, 1.7, None, 2.45, 6.9),
+        ("AAPL", 238.5, 1.35, 11_200_000_000.0, 0.9, None, 1.30, 2.4),
         ("MSFT", 426.1, 1.65, 9_800_000_000.0, 1.0, None, 1.40, 2.8),
-        ("SPY", 604.2, 0.85, 24_100_000_000.0, 0.5, None, 1.15, 1.4),
+        ("GOOGL", 182.4, 2.30, 6_900_000_000.0, 1.1, None, 1.65, 3.4),
+        ("META", 594.2, 2.95, 8_900_000_000.0, 1.4, None, 1.85, 4.1),
         ("PLTR", 66.8, 9.40, 6_200_000_000.0, 2.4, None, 3.60, 11.2),
+        ("TSLA", 352.4, 6.90, 28_500_000_000.0, 1.8, None, 3.15, 8.8),
+        ("SPY", 604.2, 0.85, 24_100_000_000.0, 0.5, None, 1.15, 1.4),
+        ("GLD", 246.5, 1.15, 3_400_000_000.0, 0.7, None, 1.28, 1.9),
     ]
     hk_seeds = [
         ("00700.HK", 412.6, 3.45, 9_650_000_000.0, 2.4, None, 2.35, 5.1),
         ("09988.HK", 88.4, 4.95, 6_420_000_000.0, 2.9, None, 2.80, 6.8),
         ("03690.HK", 174.2, 6.20, 5_840_000_000.0, 3.1, None, 3.10, 8.2),
+        ("01024.HK", 49.8, 5.40, 2_760_000_000.0, 3.0, None, 2.65, 7.1),
         ("01810.HK", 29.8, 7.60, 7_120_000_000.0, 3.3, None, 3.40, 9.4),
-        ("00981.HK", 26.4, -3.80, 3_250_000_000.0, 3.8, None, 2.55, 7.5),
         ("01211.HK", 268.0, 2.15, 2_890_000_000.0, 2.7, None, 1.75, 4.3),
+        ("02015.HK", 96.5, 4.10, 2_450_000_000.0, 2.9, None, 2.25, 6.1),
+        ("00981.HK", 26.4, -3.80, 3_250_000_000.0, 3.8, None, 2.55, 7.5),
+        ("00883.HK", 18.6, 1.25, 2_120_000_000.0, 2.2, None, 1.45, 2.8),
+        ("02800.HK", 20.4, 1.65, 4_350_000_000.0, 1.6, None, 1.35, 2.2),
     ]
 
     mkt = market_id.lower()
@@ -447,7 +474,7 @@ class MarketSnapshotService:
             "exchange": exchange,
             "source_mode": mode,
             "updated_at": datetime.fromtimestamp(ts, tz=timezone.utc).isoformat() if ts else None,
-            "items": items,
+            "items": enrich_items_with_sector(items),
         }
 
     def persist_snapshot(self, db: Session, items: list[dict[str, Any]], *, limit: int = 100) -> int:

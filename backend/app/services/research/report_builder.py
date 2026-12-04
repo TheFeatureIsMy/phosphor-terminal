@@ -22,6 +22,7 @@ from app.services.research.prompt_templates import (
     RESEARCH_SYSTEM_PROMPT,
     RESEARCH_USER_PROMPT,
 )
+from app.services.sector_catalog import get_sector_meta
 from app.services.system_trust import client_ssl_context
 
 logger = logging.getLogger(__name__)
@@ -430,6 +431,74 @@ async def _fetch_macro_anchor_summary(timeframe: str) -> tuple[str, dict[str, An
     return "\n".join(lines), summary_metrics
 
 
+async def _fetch_sector_anchor_summary(sector_symbol: str, timeframe: str) -> tuple[str, dict[str, Any]]:
+    """Fetch constituent snapshots for a `SECTOR:<sector_id>` basket concurrently."""
+    sec_id = sector_symbol.split(":", 1)[1] if ":" in sector_symbol else sector_symbol
+    sec_meta = get_sector_meta(sec_id)
+    if sec_meta is None:
+        return await _fetch_macro_anchor_summary(timeframe)
+
+    tickers: list[str] = list(sec_meta["tickers"])[:5]
+    results = await asyncio.gather(
+        *(fetch_public_klines(sym, timeframe) for sym in tickers),
+        return_exceptions=True,
+    )
+    lines: list[str] = [
+        f"Sector Basket Snapshot [{sec_meta['name']} / {sec_meta['market_id']}] (concurrent constituent metrics):"
+    ]
+    summary_metrics: dict[str, Any] = {
+        "symbol": sector_symbol,
+        "sector_id": sec_meta["id"],
+        "sector_name": sec_meta["name"],
+        "source": f"行业板块多标的聚合 ({sec_meta['name']}: {', '.join(tickers[:4])})",
+        "timeframe": timeframe,
+        "bars": 0,
+        "bar_time": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+        "last_close": 0.0,
+        "first_close": 0.0,
+        "change_pct": 0.0,
+        "win_high": 0.0,
+        "win_low": 0.0,
+        "ema7": 0.0,
+        "ema25": 0.0,
+        "rsi14": 50.0,
+        "vol_ratio": 1.0,
+        "anchors": [],
+    }
+    chg_sum = 0.0
+    for sym, res in zip(tickers, results):
+        if isinstance(res, Exception) or not isinstance(res, list) or len(res) < 2:
+            continue
+        m = _compute_kline_metrics(sym, timeframe, res)
+        chg_sum += m["change_pct"]
+        lines.append(
+            f"- {sym}: Close={m['last_close']:.2f}, 30-bar={m['change_pct']:+.2f}%, EMA7={m['ema7']:.2f} vs EMA25={m['ema25']:.2f}, RSI14={m['rsi14']:.1f}, VolRatio={m['vol_ratio']:.2f}x"
+        )
+        summary_metrics["anchors"].append({
+            "symbol": sym,
+            "label": sec_meta["name"],
+            "last_close": m["last_close"],
+            "change_pct": m["change_pct"],
+            "rsi14": m["rsi14"],
+        })
+        if summary_metrics["bars"] == 0:
+            summary_metrics["bars"] = m["bars"]
+            summary_metrics["last_close"] = m["last_close"]
+            summary_metrics["first_close"] = m["first_close"]
+            summary_metrics["win_high"] = m["win_high"]
+            summary_metrics["win_low"] = m["win_low"]
+            summary_metrics["ema7"] = m["ema7"]
+            summary_metrics["ema25"] = m["ema25"]
+            summary_metrics["rsi14"] = m["rsi14"]
+            summary_metrics["vol_ratio"] = m["vol_ratio"]
+
+    if summary_metrics["anchors"]:
+        summary_metrics["change_pct"] = round(chg_sum / len(summary_metrics["anchors"]), 2)
+    else:
+        lines.append(f"- Sector constituents ({', '.join(tickers)}) live klines unavailable; evaluate from sector fundamentals & relative strength.")
+    return "\n".join(lines), summary_metrics
+
+
 async def build_research_report(
     llm_service: LLMService,
     symbol: str,
@@ -449,12 +518,16 @@ async def build_research_report(
     over observable market facts rather than refusing on date cutoffs.
     Returns degraded report on failure; never raises.
     """
-    is_macro = symbol.strip().upper() in ("MACRO", "ALL-MARKET") or market.strip().lower() == "macro"
+    sym_u = symbol.strip().upper()
+    is_sector = sym_u.startswith("SECTOR:")
+    is_macro = sym_u in ("MACRO", "ALL-MARKET") or market.strip().lower() == "macro"
     prefetched_rows: list | None = None
     market_metrics: dict[str, Any] | None = None
     market_context = "No live OHLCV snapshot available for this market/symbol; evaluate strictly from known context and state data gaps."
     try:
-        if is_macro:
+        if is_sector:
+            market_context, market_metrics = await _fetch_sector_anchor_summary(symbol, timeframe)
+        elif is_macro:
             market_context, market_metrics = await _fetch_macro_anchor_summary(timeframe)
         else:
             prefetched_rows = await fetch_public_klines(symbol, timeframe)
@@ -476,7 +549,12 @@ async def build_research_report(
         if clean_q
         else f"User Goal: Comprehensive multi-agent analysis and risk review for {symbol}.\n"
     )
-    if is_macro:
+    if is_sector:
+        user_question_block += (
+            "Consultation Scope: Industry / Sector Basket Research (Multi-Constituent Portfolio View). "
+            "Compare constituent leaders' relative strength, divergence, capital rotation, and recommend a Top-K basket strategy.\n"
+        )
+    elif is_macro:
         user_question_block += (
             "Consultation Scope: Global / Cross-Market Macro or Thematic Research (NOT a single crypto coin). "
             "Synthesize policy, liquidity, sector rotation, and cross-asset correlations using the multi-market benchmark snapshot below.\n"
@@ -509,7 +587,7 @@ async def build_research_report(
         )
     except Exception as exc:
         logger.warning("LLM research call failed (%s): %s", type(exc).__name__, exc)
-        if is_macro:
+        if is_macro or is_sector:
             report = _build_degraded_report(symbol, market, timeframe, f"LLM call failed: {exc}")
             return report, None, input_hash, ""
         try:

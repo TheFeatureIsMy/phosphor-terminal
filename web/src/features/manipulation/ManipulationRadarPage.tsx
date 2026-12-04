@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
   AlertTriangle,
   ArrowRight,
   Cpu,
   Crosshair,
+  Layers,
   MoreHorizontal,
   Plus,
   Radar as RadarIcon,
@@ -32,7 +33,9 @@ import { ObsidianModal } from "@/components/shell/ObsidianModal";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { VoltButton } from "@/components/shell/VoltButton";
 import { VoltCard } from "@/components/shell/VoltCard";
-import { fetchWsTicket } from "@/lib/api";
+import { api, fetchWsTicket } from "@/lib/api";
+import type { MarketBreadthSummary, ScannerHitItem, SectorHeatmapEntry } from "@/lib/types";
+import { useTheme } from "@/theme/ThemeProvider";
 import {
   useHistoricalScanManipulation,
   useManipulationAlerts,
@@ -501,7 +504,8 @@ export default function ManipulationRadarPage() {
   const navigate = useNavigate();
   const { notify } = useToast();
   const { zenMode } = useZenMode();
-  const { market, meta } = useMarketScope();
+  const { isDark } = useTheme();
+  const { market, meta, sector, sectorMeta, setSector } = useMarketScope();
   const [wsLive, setWsLive] = useState(false);
   const [activeOnly, setActiveOnly] = useState(true);
   const [showProTools, setShowProTools] = useState(false);
@@ -551,7 +555,26 @@ export default function ManipulationRadarPage() {
   const { data: alerts } = useManipulationAlerts();
   const { data: signalsData } = useManipulationSignals("conservative");
   const { data: trainingStats } = useManipulationTrainingStats();
-  const { data: marketHitsResp } = useScannerHits(undefined, 20, market);
+  const { data: marketHitsResp } = useScannerHits(undefined, 20, market, sector);
+  const snapshotQ = useQuery({
+    queryKey: ["radar", "universe-snapshot", market, sector],
+    queryFn: () => {
+      const qs = new URLSearchParams({
+        market_id: market,
+        sector_id: sector,
+        allow_offline_benchmark: "true",
+        limit: "36",
+      });
+      if (meta.quoteAsset !== "*") qs.set("quote_asset", meta.quoteAsset);
+      return api.get<{
+        source_mode: string;
+        breadth?: MarketBreadthSummary;
+        sector_heatmap?: SectorHeatmapEntry[];
+        items: ScannerHitItem[];
+      }>(`/api/v2/scanner/snapshot?${qs.toString()}`);
+    },
+    staleTime: 30_000,
+  });
   const runMarketSweep = useRunMarketScan();
   const promoteHitMut = usePromoteScannerHit();
   const trainMut = useTrainManipulationModel();
@@ -588,10 +611,29 @@ export default function ManipulationRadarPage() {
     () => (scores ?? []).filter((s) => market === "all" || symbolMatchesMarket(s.symbol, market)),
     [scores, market]
   );
-  const marketHits = useMemo(
-    () => (marketHitsResp?.items ?? []).filter((h) => market === "all" || h.market_id === market || symbolMatchesMarket(h.symbol, market)),
-    [marketHitsResp, market]
-  );
+  const marketHits = useMemo(() => {
+    const base =
+      marketHitsResp?.items && marketHitsResp.items.length > 0
+        ? marketHitsResp.items
+        : snapshotQ.data?.items ?? [];
+    const seen = new Set<string>();
+    const out = [];
+    for (const h of base) {
+      const mktOk = market === "all" || h.market_id === market || symbolMatchesMarket(h.symbol, market);
+      const secOk = sector === "all" || !h.sector_id || h.sector_id === sector;
+      if (mktOk && secOk && !seen.has(h.symbol)) {
+        seen.add(h.symbol);
+        out.push(h);
+      }
+    }
+    return out;
+  }, [marketHitsResp, snapshotQ.data, market, sector]);
+  const radarSectorHeatmap = snapshotQ.data?.sector_heatmap ?? [];
+  const highRiskBlacklist = useMemo(() => {
+    const fromScores = scoreList.filter((s) => normalizePct(s.manipulation_score) >= 55).map((s) => s.symbol);
+    const fromVolatility = marketHits.filter((h) => (h.volume_ratio ?? 1) >= 2.8 && Math.abs(h.change_24h_pct) >= 6.5).map((h) => h.symbol);
+    return Array.from(new Set([...fromScores, ...fromVolatility])).slice(0, 8);
+  }, [scoreList, marketHits]);
   const scopedCases = useMemo(
     () => (cases ?? []).filter((c) => market === "all" || symbolMatchesMarket(c.symbol, market)),
     [cases, market]
@@ -629,6 +671,7 @@ export default function ManipulationRadarPage() {
       {
         preset_id: "composite",
         market_id: market,
+        sector_id: sector,
         quote_asset: meta.quoteAsset,
         min_24h_volume: 10_000_000,
         top_k: 12,
@@ -751,7 +794,7 @@ export default function ManipulationRadarPage() {
           scores={scoreList}
           cases={scopedCases}
           activeSymbol={activeTargetSymbol}
-          marketLabel={meta.shortLabel}
+          marketLabel={sectorMeta ? `${meta.shortLabel}·${sectorMeta.shortName}` : meta.shortLabel}
           wsLive={wsLive}
           scanning={runMarketSweep.isPending}
           onSelectSymbol={(sym) => {
@@ -760,20 +803,93 @@ export default function ManipulationRadarPage() {
             if (idx >= 0) setSelectedSymbolIdx(idx);
           }}
         />
+
+        {/* 全市场 & 行业风险热点矩阵 + 批量导出防骗炮黑名单 */}
+        {!zenMode && (
+          <div className="rounded-xl border border-border bg-card p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <Layers className="size-4 text-accent-text" />
+                <span className="font-display text-[13px] font-bold text-text">
+                  行业异动密集度总览 ({meta.shortLabel})
+                </span>
+                {sector !== "all" && (
+                  <button
+                    type="button"
+                    onClick={() => setSector("all")}
+                    className="rounded border border-accent/40 bg-accent-soft px-2 py-0.5 font-mono text-[10px] font-semibold text-accent-text"
+                  >
+                    已筛：{sectorMeta?.name} ×
+                  </button>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono text-[10.5px] text-text-2">
+                  高危疑似洗盘/极端波动：{highRiskBlacklist.length > 0 ? highRiskBlacklist.join(", ") : "当前安全"}
+                </span>
+                <VoltButton
+                  size="sm"
+                  variant="secondary"
+                  disabled={highRiskBlacklist.length === 0}
+                  onClick={() => {
+                    navigate(
+                      `/factory?tab=compose&market=${encodeURIComponent(market)}&sector=${encodeURIComponent(sector)}&exclude_symbols=${encodeURIComponent(highRiskBlacklist.join(","))}`
+                    );
+                    notify("已导出防骗炮黑名单", `将 ${highRiskBlacklist.length} 个高危标的带入策略工坊隔离过滤`, "bull");
+                  }}
+                >
+                  导出行业高危黑名单至策略 ({highRiskBlacklist.length})
+                </VoltButton>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-6">
+              {radarSectorHeatmap.slice(0, 6).map((sec) => {
+                const activeSec = sector === sec.sector_id;
+                const highBeta = sec.avg_volume_ratio >= 2.5 || Math.abs(sec.avg_change_pct) >= 5.0;
+                return (
+                  <button
+                    key={sec.sector_id}
+                    type="button"
+                    onClick={() => setSector(activeSec ? "all" : sec.sector_id)}
+                    className={cn(
+                      "rounded-lg border px-2.5 py-2 text-left transition",
+                      activeSec
+                        ? "border-accent bg-accent-soft"
+                        : highBeta
+                        ? "border-warn/40 bg-warn/5 hover:border-warn"
+                        : "border-border bg-surface hover:border-border-hover"
+                    )}
+                  >
+                    <div className="truncate font-display text-[11.5px] font-bold text-text">{sec.sector_name}</div>
+                    <div className="mt-1 flex items-center justify-between font-mono text-[10px]">
+                      <span className={sec.avg_change_pct >= 0 ? "text-bull" : "text-bear"}>
+                        {sec.avg_change_pct >= 0 ? "+" : ""}
+                        {sec.avg_change_pct.toFixed(1)}%
+                      </span>
+                      <span className={highBeta ? "font-semibold text-warn" : "text-text-3"}>
+                        量比 {sec.avg_volume_ratio.toFixed(1)}x
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </FadeIn>
 
       {/* 5-Stage Manipulation Lifecycle FSM (hidden in Focus Mode) */}
       {!zenMode && (
         <FadeIn index={1}>
-          <div className="grid grid-cols-2 gap-2 rounded-xl border border-white/[0.08] bg-[#0f1218] p-2.5 font-mono text-xs md:grid-cols-6">
+          <div className="grid grid-cols-2 gap-2 rounded-xl border border-border bg-card p-2.5 font-mono text-xs md:grid-cols-6">
             <button
               type="button"
               onClick={() => setStageFilter("all")}
               className={cn(
                 "rounded-lg border px-2.5 py-2 text-center transition",
                 stageFilter === "all"
-                  ? "border-[#e5a93c] bg-[#e5a93c]/15 font-bold text-[#e5a93c]"
-                  : "border-white/[0.07] bg-[#141720] text-[#949ba6] hover:text-white"
+                  ? "border-accent bg-accent-soft font-bold text-accent-text"
+                  : "border-border bg-surface text-text-2 hover:text-text"
               )}
             >
               全部 ({scopedCases.length})
@@ -789,10 +905,10 @@ export default function ManipulationRadarPage() {
                   className={cn(
                     "rounded-lg border px-2.5 py-2 text-center transition",
                     active
-                      ? "border-[#e5a93c] bg-[#e5a93c]/15 font-bold text-[#e5a93c]"
+                      ? "border-accent bg-accent-soft font-bold text-accent-text"
                       : count > 0
-                      ? "border-[#14c878]/35 bg-[#14c878]/10 text-[#14c878]"
-                      : "border-white/[0.07] bg-[#141720] text-[#6b7280] hover:text-[#cbd5e1]"
+                      ? "border-[#14c878]/35 bg-[#14c878]/10 text-bull"
+                      : "border-border bg-surface text-text-3 hover:text-text"
                   )}
                 >
                   {st.label} ({count})
@@ -843,9 +959,9 @@ export default function ManipulationRadarPage() {
                   value={activeOnly ? "active" : "all"}
                   onChange={(v) => setActiveOnly(v === "active")}
                   size="sm"
-                  trackColor="#141821"
+                  trackColor={isDark ? "#141821" : "#eef2f6"}
                   thumbColor="#e5a93c"
-                  textColor="#949ba6"
+                  textColor={isDark ? "#949ba6" : "#475569"}
                   activeTextColor="#08090c"
                 />
               </div>

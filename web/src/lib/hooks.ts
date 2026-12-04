@@ -1357,12 +1357,24 @@ export function useScannerPresets() {
   });
 }
 
-export function useScannerHits(presetId?: string, limit = 30, marketId?: string) {
+export function useScannerSectors(marketId?: string) {
+  const qs = marketId && marketId !== "all" ? `?market_id=${encodeURIComponent(marketId)}` : "";
+  return useQuery({
+    queryKey: ["scanner", "sectors", marketId ?? "all"],
+    queryFn: () =>
+      api.get<{ market_id: string; sectors: import("./types").SectorCatalogItem[] }>(
+        `/api/v2/scanner/sectors${qs}`,
+      ),
+  });
+}
+
+export function useScannerHits(presetId?: string, limit = 30, marketId?: string, sectorId?: string) {
   const qs = new URLSearchParams({ limit: String(limit) });
   if (presetId) qs.set("preset_id", presetId);
   if (marketId && marketId !== "all") qs.set("market_id", marketId);
+  if (sectorId && sectorId !== "all") qs.set("sector_id", sectorId);
   return useQuery({
-    queryKey: ["scanner", "hits", presetId ?? "all", marketId ?? "all", limit],
+    queryKey: ["scanner", "hits", presetId ?? "all", marketId ?? "all", sectorId ?? "all", limit],
     queryFn: () => api.get<{ items: import("./types").ScannerHitItem[] }>(`/api/v2/scanner/hits?${qs.toString()}`),
     refetchInterval: 20_000,
   });
@@ -1374,6 +1386,7 @@ export function useRunMarketScan() {
     mutationFn: (body: {
       preset_id?: string;
       market_id?: string;
+      sector_id?: string;
       exchange?: string;
       quote_asset?: string;
       min_24h_volume?: number;
@@ -1432,6 +1445,10 @@ export function useRunUniverseBacktest() {
       strategy_version_id?: string;
       dsl?: Record<string, unknown>;
       mode: "dynamic_screener" | "scanner_replay";
+      market_id?: string;
+      sector_id?: string;
+      exchange?: string;
+      quote_asset?: string;
       rank_by: string;
       top_k: number;
       rebalance_interval: string;
@@ -1440,6 +1457,7 @@ export function useRunUniverseBacktest() {
       initial_capital?: number;
       stake_amount?: number;
       max_open_trades?: number;
+      symbols?: string[];
       allow_offline_benchmark?: boolean;
       persist?: boolean;
     }) => api.post<import("./types").UniverseBacktestResponse>("/api/v2/scanner/universe-backtest", body),

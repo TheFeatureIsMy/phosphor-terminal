@@ -16,6 +16,11 @@ from app.services.market_snapshot_service import (
     apply_l0_filters,
 )
 from app.services.paper_signal_service import PaperSignalService
+from app.services.sector_catalog import (
+    compute_breadth_and_heatmap,
+    filter_items_by_sector,
+    resolve_symbol_sector,
+)
 from app.services.signal_service import SignalService
 
 logger = logging.getLogger(__name__)
@@ -171,8 +176,15 @@ def score_universe(
         if qvol >= 300_000_000:
             tags.append("头部流动性")
 
+        sid = item.get("sector_id")
+        sname = item.get("sector_name")
+        if not sid or not sname:
+            sid, sname = resolve_symbol_sector(str(item.get("symbol") or ""), str(item.get("market_id") or ""))
+
         scored.append({
             **item,
+            "sector_id": sid,
+            "sector_name": sname,
             "preset_id": preset_id,
             "score": round(min(99.5, max(1.0, score)), 1),
             "direction": direction,
@@ -207,6 +219,7 @@ class MarketScannerService:
         profile_id: uuid.UUID | None = None,
         preset_id: str = "volume_surge",
         market_id: str = "crypto",
+        sector_id: str = "all",
         exchange: str = "binance",
         quote_asset: str = "USDT",
         min_24h_volume: float = 10_000_000.0,
@@ -245,7 +258,10 @@ class MarketScannerService:
             max_spread_bps=max_spread_bps,
             exclude_stables=exclude_stables,
         )
-        eligible = apply_l0_filters(raw_items, l0_cfg)
+        eligible_market = apply_l0_filters(raw_items, l0_cfg)
+        _, sector_heatmap = compute_breadth_and_heatmap(eligible_market)
+        eligible = filter_items_by_sector(eligible_market, sector_id)
+        breadth, _ = compute_breadth_and_heatmap(eligible)
         k_limit = max(1, min(top_k, 100))
         all_ranked = score_universe(eligible, preset_id=preset_id)
         if market_id.lower() == "all":
@@ -340,6 +356,7 @@ class MarketScannerService:
         return {
             "preset_id": preset_id,
             "market_id": market_id,
+            "sector_id": sector_id or "all",
             "exchange": exchange,
             "source_mode": source_mode,
             "updated_at": updated_at,
@@ -350,6 +367,8 @@ class MarketScannerService:
                 "hits_emitted": len(emitted_rows),
                 "cooldown_skipped": cooldown_skipped,
             },
+            "breadth": breadth,
+            "sector_heatmap": sector_heatmap,
             "hits": [self.serialize_hit(h) for h in emitted_rows],
             "candidates": serialized_candidates,
         }
@@ -427,10 +446,16 @@ class MarketScannerService:
 
     @staticmethod
     def _serialize_candidate(c: dict[str, Any]) -> dict[str, Any]:
+        sid = c.get("sector_id")
+        sname = c.get("sector_name")
+        if not sid or not sname:
+            sid, sname = resolve_symbol_sector(str(c["symbol"]), str(c.get("market_id", "crypto")))
         return {
             "symbol": c["symbol"],
             "market_id": c.get("market_id", "crypto"),
             "exchange": c.get("exchange", "binance"),
+            "sector_id": sid,
+            "sector_name": sname,
             "preset_id": c.get("preset_id", "composite"),
             "direction": c.get("direction", "long"),
             "score": c.get("score", 0.0),
@@ -446,12 +471,15 @@ class MarketScannerService:
 
     @staticmethod
     def serialize_hit(h: MarketScannerHit) -> dict[str, Any]:
+        sid, sname = resolve_symbol_sector(str(h.symbol), str(h.market_id))
         return {
             "id": str(h.id),
             "profile_id": str(h.profile_id) if h.profile_id else None,
             "preset_id": h.preset_id,
             "market_id": h.market_id,
             "exchange": h.exchange,
+            "sector_id": sid,
+            "sector_name": sname,
             "symbol": h.symbol,
             "direction": h.direction,
             "score": h.score,

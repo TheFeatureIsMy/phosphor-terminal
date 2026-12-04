@@ -1,9 +1,10 @@
-import { inferMarketFromSymbol, type MarketScopeId } from "@/lib/market";
+import { getSectorMeta, inferMarketFromSymbol, type MarketScopeId } from "@/lib/market";
 
 export interface PromptSymbolResolution {
   symbol: string;
   market: MarketScopeId | "macro";
   matchedExplicit: boolean;
+  sectorId?: string;
 }
 
 const ENTITY_ALIASES: Record<string, { symbol: string; market: MarketScopeId }> = {
@@ -128,12 +129,40 @@ function normalizeAShareCode(code: string): string {
   return `${code}.SZ`;
 }
 
+const SECTOR_INTENT_RULES: Array<{ keywords: string[]; sectorId: string }> = [
+  { keywords: ["depin", "算力代币"], sectorId: "crypto_ai_depin" },
+  { keywords: ["公链", "layer1"], sectorId: "crypto_l1" },
+  { keywords: ["defi", "预言机"], sectorId: "crypto_defi_infra" },
+  { keywords: ["meme"], sectorId: "crypto_meme" },
+  { keywords: ["a股半导体", "a股芯片", "光模块", "科创芯片"], sectorId: "a_ai_semi" },
+  { keywords: ["新能源", "锂电", "光伏", "储能"], sectorId: "a_nev_battery" },
+  { keywords: ["券商", "证券", "红利银行", "大金融", "金融板块"], sectorId: "a_finance_broker" },
+  { keywords: ["大消费", "白酒", "白马龙头", "消费板块"], sectorId: "a_consumer_core" },
+  { keywords: ["美股半导体", "美股芯片", "费城半导体", "ai算力", "半导体", "芯片"], sectorId: "us_ai_semi" },
+  { keywords: ["大模型", "云软件", "美股科技", "saas"], sectorId: "us_bigtech_cloud" },
+  { keywords: ["robotaxi", "自动驾驶"], sectorId: "us_ev_autonomy" },
+  { keywords: ["宽基", "避险etf"], sectorId: "us_macro_etf" },
+  { keywords: ["港股科网", "港股科技", "科网", "恒生科技", "互联网平台"], sectorId: "hk_internet" },
+  { keywords: ["智能汽车", "消费硬件"], sectorId: "hk_smart_ev_hw" },
+  { keywords: ["港股硬科技", "港股红利", "高股息"], sectorId: "hk_semi_energy" },
+];
+
 export function resolvePromptTarget(
   text: string,
   fallbackSymbol: string,
   currentMarket: MarketScopeId
 ): PromptSymbolResolution {
   const cleaned = text.trim().replace(/^\/[a-z0-9_-]+\s*/i, "");
+  const explicitSector = cleaned.match(/SECTOR:([a-z0-9_]+)/i);
+  if (explicitSector) {
+    const sec = getSectorMeta(explicitSector[1]);
+    return {
+      symbol: `SECTOR:${explicitSector[1]}`,
+      market: sec?.marketId ?? currentMarket,
+      matchedExplicit: true,
+      sectorId: explicitSector[1],
+    };
+  }
 
   // 1. Explicit @Chinese alias
   const atCn = cleaned.match(/@([\u4e00-\u9fa5]{2,10})/);
@@ -160,6 +189,29 @@ export function resolvePromptTarget(
     return { symbol: raw, market: "us_stock", matchedExplicit: true };
   }
 
+  // 2b. Industry / sector portfolio intent (unless a specific company code/symbol is present)
+  const lower = cleaned.toLowerCase();
+  const isSectorQuery = /(板块|行业|赛道|轮动|组合|全市场)/.test(cleaned);
+  if (isSectorQuery) {
+    for (const rule of SECTOR_INTENT_RULES) {
+      if (rule.keywords.some((kw) => lower.includes(kw))) {
+        let secId = rule.sectorId;
+        if (secId === "us_ai_semi" && currentMarket === "a_share" && !lower.includes("美股")) {
+          secId = "a_ai_semi";
+        }
+        const sec = getSectorMeta(secId);
+        if (sec) {
+          return {
+            symbol: `SECTOR:${sec.id}`,
+            market: sec.marketId,
+            matchedExplicit: true,
+            sectorId: sec.id,
+          };
+        }
+      }
+    }
+  }
+
   // 3. Exchange-suffixed code (e.g., 300750.SZ, 00700.HK)
   const suffixMatch = cleaned.toUpperCase().match(/(\d{6}\.(?:SH|SZ|BJ)|\d{5}\.HK)/);
   if (suffixMatch) {
@@ -178,7 +230,6 @@ export function resolvePromptTarget(
   }
 
   // 5. Known Chinese / English company & asset aliases anywhere in prompt
-  const lower = cleaned.toLowerCase();
   for (const alias of SORTED_ALIASES) {
     if (lower.includes(alias.toLowerCase())) {
       return { ...ENTITY_ALIASES[alias], matchedExplicit: true };

@@ -36,7 +36,7 @@ export function LiveIgnitionDrawer({
   onClose: () => void;
 }) {
   const { notify } = useToast();
-  const { market, meta } = useMarketScope();
+  const { market, meta, sectorMeta, activeBasket } = useMarketScope();
   const { data: readiness } = useLiveReadiness();
   const { data: exec } = useExecutionCenter();
   const startPaper = useStartPaper();
@@ -93,8 +93,8 @@ export function LiveIgnitionDrawer({
             </div>
             <p className="text-xs leading-relaxed text-[#949ba6]">
               {canLive
-                ? "全部硬门禁已通过，可右滑激活受限小资金试跑（LIVE SMALL）。"
-                : "尚有前置门禁未就绪，当前严格锁定在模拟沙盒（Dry-run / Paper）中运行。"}
+                ? `全部硬门禁已通过，当前作用域：${sectorMeta?.name ?? meta.label}（${activeBasket.slice(0, 3).join(", ")} 等）。`
+                : `模拟沙盒作用域：${sectorMeta?.name ?? meta.label}（${activeBasket.slice(0, 4).join(", ")}${activeBasket.length > 4 ? ` 等 ${activeBasket.length} 只` : ""}），严格隔离实盘资金。`}
             </p>
             <div className="flex flex-wrap items-center gap-2 pt-1">
               <SpecularButton
@@ -106,20 +106,25 @@ export function LiveIgnitionDrawer({
                   startPaper.mutate(
                     {
                       strategy_version_id: strategyId,
-                      symbols: [meta.defaultSymbol],
+                      symbols: activeBasket.length > 0 ? activeBasket.slice(0, 5) : [meta.defaultSymbol],
                       stake_amount: 100,
                       initial_wallet: 1000,
-                      max_open_trades: 3,
+                      max_open_trades: Math.min(5, Math.max(2, activeBasket.length)),
                       exchange,
                     },
                     {
-                      onSuccess: () => notify("已切换/启动 Paper 模拟", "策略将按模拟净值追踪执行", "bull"),
+                      onSuccess: () =>
+                        notify(
+                          "已启动组合 Paper 模拟",
+                          `标的篮子 (${activeBasket.slice(0, 3).join(", ")} 等) 将按模拟净值追踪执行`,
+                          "bull",
+                        ),
                       onError: (e) => notify("启动失败", e instanceof Error ? e.message : "请检查准入项", "bear"),
                     }
                   )
                 }
               >
-                <Flame className="size-3.5" /> {strategyId ? "启动 Paper 模拟" : "需先选策略"}
+                <Flame className="size-3.5" /> {strategyId ? `启动组合 Paper (${Math.min(5, activeBasket.length)}标的)` : "需先选策略"}
               </SpecularButton>
               {running > 0 && (
                 <HoldButton

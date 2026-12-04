@@ -55,7 +55,7 @@ class SignalSummary(BaseModel):
     score: float | None = None
     risk_level: str
     status: str
-    expires_at: datetime
+    expires_at: datetime | None = None
     created_at: datetime
 
 

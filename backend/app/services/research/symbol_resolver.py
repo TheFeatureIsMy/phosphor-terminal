@@ -7,6 +7,7 @@ import urllib.parse
 
 import aiohttp
 
+from app.services.sector_catalog import get_sector_meta
 from app.services.system_trust import client_ssl_context
 
 logger = logging.getLogger(__name__)
@@ -137,6 +138,9 @@ def infer_market_from_symbol(symbol: str, default_market: str = "crypto") -> str
     s = (symbol or "").strip().upper()
     if not s or s == "AUTO":
         return default_market
+    if s.startswith("SECTOR:"):
+        sec_meta = get_sector_meta(s.split(":", 1)[1])
+        return str(sec_meta["market_id"]) if sec_meta else default_market
     if s in ("MACRO", "ALL-MARKET"):
         return "macro"
     if s.endswith((".SH", ".SZ", ".BJ")) or re.fullmatch(r"\d{6}", s):
@@ -276,6 +280,48 @@ async def _lookup_eastmoney_suggest(query: str) -> tuple[str, str] | None:
     return None
 
 
+_SECTOR_INTENT_RULES: list[tuple[tuple[str, ...], str]] = [
+    (("depin", "ai算力与depin", "算力代币"), "crypto_ai_depin"),
+    (("公链", "layer1", "l1公链"), "crypto_l1"),
+    (("defi", "预言机", "去中心化金融"), "crypto_defi_infra"),
+    (("meme", "土狗", "迷因"), "crypto_meme"),
+    (("a股半导体", "a股芯片", "国产芯片", "光模块", "科创芯片"), "a_ai_semi"),
+    (("新能源", "锂电", "光伏", "储能", "比亚迪链"), "a_nev_battery"),
+    (("券商", "证券", "红利银行", "大金融", "金融板块"), "a_finance_broker"),
+    (("大消费", "白酒", "白马龙头", "消费板块"), "a_consumer_core"),
+    (("美股半导体", "美股芯片", "费城半导体", "ai算力", "半导体", "芯片"), "us_ai_semi"),
+    (("大模型", "云软件", "美股科技", "saas"), "us_bigtech_cloud"),
+    (("robotaxi", "自动驾驶"), "us_ev_autonomy"),
+    (("宽基", "避险etf", "股债商品"), "us_macro_etf"),
+    (("港股科网", "港股科技", "科网", "恒生科技", "互联网平台"), "hk_internet"),
+    (("港股汽车", "智能汽车", "消费硬件"), "hk_smart_ev_hw"),
+    (("港股硬科技", "港股红利", "高股息"), "hk_semi_energy"),
+]
+
+
+def resolve_sector_from_prompt(prompt: str, default_market: str = "all") -> tuple[str, str] | None:
+    lowered = (prompt or "").strip().lower()
+    if not lowered:
+        return None
+    if ("板块" not in lowered and "行业" not in lowered and "赛道" not in lowered and "轮动" not in lowered
+            and "篮子" not in lowered and "整体" not in lowered and "全市场" not in lowered):
+        # Allow unambiguous sector phrases even without suffix if not conflicting with specific company aliases
+        pass
+    for kws, sec_id in _SECTOR_INTENT_RULES:
+        if any(kw in lowered for kw in kws):
+            # Respect explicit A-share market context for generic semiconductor keywords
+            if sec_id == "us_ai_semi" and default_market == "a_share" and "美股" not in lowered:
+                sec_id = "a_ai_semi"
+            elif sec_id == "crypto_ai_depin" and default_market == "us_stock":
+                sec_id = "us_ai_semi"
+            elif sec_id == "crypto_ai_depin" and default_market == "a_share":
+                sec_id = "a_ai_semi"
+            sec = get_sector_meta(sec_id)
+            if sec:
+                return f"SECTOR:{sec['id']}", str(sec["market_id"])
+    return None
+
+
 async def resolve_symbol_and_market(
     user_prompt: str | None,
     explicit_symbol: str = "",
@@ -283,11 +329,20 @@ async def resolve_symbol_and_market(
 ) -> tuple[str, str]:
     """Resolve symbol and market from prompt + explicit parameters, never silently forcing BTC on equity queries."""
     sym_clean = (explicit_symbol or "").strip().upper()
+    if sym_clean.startswith("SECTOR:"):
+        sec = get_sector_meta(sym_clean.split(":", 1)[1])
+        return (f"SECTOR:{sec['id']}", str(sec["market_id"])) if sec else (sym_clean, explicit_market or "all")
     prompt_clean = (user_prompt or "").strip()
 
     # Check synchronous prompt resolution first when explicit symbol is AUTO/empty or missing from prompt
     if prompt_clean:
+        # Respect explicit @mentions first; otherwise prefer sector basket mode when query asks about 行业/板块/赛道/轮动
+        has_explicit_at = bool(re.search(r"@[\u4e00-\u9fa5A-Za-z0-9]{1,12}", prompt_clean))
         local_match = resolve_symbol_sync(prompt_clean, explicit_market)
+        is_sector_query = any(w in prompt_clean for w in ("板块", "行业", "赛道", "轮动", "组合", "全市场"))
+        sector_match = resolve_sector_from_prompt(prompt_clean, explicit_market) if (not has_explicit_at and (is_sector_query or not local_match)) else None
+        if sector_match and (is_sector_query or not local_match):
+            return sector_match
         if local_match:
             matched_sym, matched_mkt = local_match
             if sym_clean in ("", "AUTO", "MACRO") or (

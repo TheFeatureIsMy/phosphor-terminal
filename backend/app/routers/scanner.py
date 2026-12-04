@@ -20,6 +20,11 @@ from app.services.market_snapshot_service import (
     MarketSnapshotService,
     apply_l0_filters,
 )
+from app.services.sector_catalog import (
+    compute_breadth_and_heatmap,
+    filter_items_by_sector,
+    get_sectors_for_market,
+)
 from app.services.universe_backtest_service import UniverseBacktestService
 
 router = APIRouter(prefix="/api/v2/scanner", tags=["scanner"])
@@ -35,6 +40,7 @@ def _tenant_int(raw: str | None) -> int | None:
 class RunScanRequest(BaseModel):
     preset_id: str = Field(default="volume_surge")
     market_id: str = Field(default="crypto")
+    sector_id: str = Field(default="all")
     exchange: str = Field(default="binance")
     quote_asset: str = Field(default="USDT")
     min_24h_volume: float = Field(default=10_000_000.0, ge=0.0)
@@ -74,6 +80,7 @@ class UniverseBacktestRequest(BaseModel):
     dsl: Optional[dict[str, Any]] = None
     mode: Literal["dynamic_screener", "scanner_replay"] = "dynamic_screener"
     market_id: str = "crypto"
+    sector_id: str = "all"
     exchange: str = "binance"
     quote_asset: str = "USDT"
     min_24h_volume: float = Field(default=10_000_000.0, ge=0.0)
@@ -106,6 +113,7 @@ def _default_universe_dsl(req: UniverseBacktestRequest) -> dict[str, Any]:
         "universe": {
             "mode": req.mode,
             "market_id": req.market_id,
+            "sector_id": req.sector_id,
             "exchange": req.exchange,
             "filters": {
                 "quote_asset": req.quote_asset,
@@ -157,12 +165,22 @@ def list_scanner_presets():
     return {
         "presets": MarketScannerService.list_presets(),
         "markets": market_registry.list(),
+        "sectors": get_sectors_for_market("all"),
+    }
+
+
+@router.get("/sectors")
+def list_scanner_sectors(market_id: str = Query(default="all")):
+    return {
+        "market_id": market_id,
+        "sectors": get_sectors_for_market(market_id),
     }
 
 
 @router.get("/snapshot")
 def get_market_snapshot(
     market_id: str = Query(default="crypto"),
+    sector_id: str = Query(default="all"),
     exchange: str = Query(default="binance"),
     quote_asset: str = Query(default="USDT"),
     min_24h_volume: float = Query(default=10_000_000.0, ge=0),
@@ -191,15 +209,21 @@ def get_market_snapshot(
         max_spread_bps=max_spread_bps,
         exclude_stables=exclude_stables,
     )
-    filtered = apply_l0_filters(snap["items"], l0)
+    eligible_market = apply_l0_filters(snap["items"], l0)
+    _, sector_heatmap = compute_breadth_and_heatmap(eligible_market)
+    filtered = filter_items_by_sector(eligible_market, sector_id)
+    breadth, _ = compute_breadth_and_heatmap(filtered)
     filtered.sort(key=lambda x: float(x.get("quote_volume_24h") or 0.0), reverse=True)
     return {
         "market_id": market_id,
+        "sector_id": sector_id or "all",
         "exchange": exchange,
         "source_mode": snap["source_mode"],
         "updated_at": snap["updated_at"],
         "total_pairs": len(snap["items"]),
         "l0_eligible_pairs": len(filtered),
+        "breadth": breadth,
+        "sector_heatmap": sector_heatmap,
         "items": filtered[:limit],
     }
 
@@ -216,6 +240,7 @@ def run_market_scan(
         tenant_id=_tenant_int(tenant_raw),
         preset_id=req.preset_id,
         market_id=req.market_id,
+        sector_id=req.sector_id,
         exchange=req.exchange,
         quote_asset=req.quote_asset,
         min_24h_volume=req.min_24h_volume,
@@ -236,6 +261,7 @@ def run_market_scan(
 def list_scanner_hits(
     preset_id: Optional[str] = Query(default=None),
     market_id: Optional[str] = Query(default=None),
+    sector_id: Optional[str] = Query(default=None),
     limit: int = Query(default=50, ge=1, le=200),
     db: Session = Depends(get_db),
     tenant_raw: str | None = Depends(get_current_tenant_id),
@@ -249,7 +275,10 @@ def list_scanner_hits(
     if market_id and market_id != "all":
         q = q.filter(MarketScannerHit.market_id == market_id)
     rows = q.order_by(MarketScannerHit.detected_at.desc()).limit(limit).all()
-    return {"items": [MarketScannerService.serialize_hit(r) for r in rows]}
+    items = [MarketScannerService.serialize_hit(r) for r in rows]
+    if sector_id and sector_id.lower() != "all":
+        items = [it for it in items if str(it.get("sector_id") or "").lower() == sector_id.lower()]
+    return {"items": items}
 
 
 @router.post("/hits/{hit_id}/promote")
@@ -362,6 +391,8 @@ def run_universe_backtest(
     # Merge explicit request universe params cleanly if dsl lacks universe
     if "universe" not in dsl or not isinstance(dsl.get("universe"), dict):
         dsl["universe"] = _default_universe_dsl(req)["universe"]
+    elif req.sector_id and req.sector_id != "all" and not dsl["universe"].get("sector_id"):
+        dsl["universe"] = {**dsl["universe"], "sector_id": req.sector_id}
 
     svc = UniverseBacktestService()
     candles_map, ds_mode = svc.resolve_universe_candles(
@@ -419,6 +450,7 @@ def run_universe_backtest(
             completed_at=now,
             result={
                 "universe_mode": outcome.mode,
+                "sector_id": (dsl.get("universe") or {}).get("sector_id", req.sector_id),
                 "data_source_mode": outcome.data_source_mode,
                 "metrics": outcome.metrics,
                 "benchmark_return_pct": outcome.metrics.get("benchmark_return_pct", 0.0),
@@ -426,6 +458,7 @@ def run_universe_backtest(
                 "equity_curve": outcome.equity_curve,
                 "trades": outcome.trades,
                 "symbol_breakdown": outcome.symbol_breakdown,
+                "sector_breakdown": outcome.sector_breakdown,
                 "universe_windows": outcome.universe_windows,
                 "scanner_events_summary": outcome.scanner_events_summary,
             },
@@ -438,12 +471,14 @@ def run_universe_backtest(
     return {
         "backtest_run_id": backtest_id,
         "mode": outcome.mode,
+        "sector_id": (dsl.get("universe") or {}).get("sector_id", req.sector_id),
         "data_source_mode": outcome.data_source_mode,
         "universe_symbols": outcome.universe_symbols,
         "metrics": outcome.metrics,
         "equity_curve": outcome.equity_curve,
         "trades": outcome.trades,
         "symbol_breakdown": outcome.symbol_breakdown,
+        "sector_breakdown": outcome.sector_breakdown,
         "universe_windows": outcome.universe_windows,
         "scanner_events_summary": outcome.scanner_events_summary,
     }
