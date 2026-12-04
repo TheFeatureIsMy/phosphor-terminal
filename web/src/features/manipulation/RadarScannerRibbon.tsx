@@ -40,6 +40,7 @@ export function RadarScannerRibbon({
   hits,
   scores,
   cases,
+  fallbackTickers,
   activeSymbol,
   marketLabel,
   wsLive,
@@ -49,6 +50,7 @@ export function RadarScannerRibbon({
   hits: ScannerHitItem[];
   scores: ManipulationScore[];
   cases: ManipulationCaseSummary[];
+  fallbackTickers?: string[];
   activeSymbol: string;
   marketLabel: string;
   wsLive: boolean;
@@ -97,7 +99,8 @@ export function RadarScannerRibbon({
         });
       }
     }
-    for (const fallback of FALLBACK_TICKERS) {
+    const fillList = fallbackTickers && fallbackTickers.length > 0 ? fallbackTickers : FALLBACK_TICKERS;
+    for (const fallback of fillList) {
       if (map.size >= 24) break;
       if (!map.has(fallback)) {
         map.set(fallback, {
@@ -110,7 +113,7 @@ export function RadarScannerRibbon({
     }
 
     return Array.from(map.values()).slice(0, 24);
-  }, [hits, scores, cases]);
+  }, [hits, scores, cases, fallbackTickers]);
 
   useEffect(() => {
     if (paused || slots.length === 0) return;

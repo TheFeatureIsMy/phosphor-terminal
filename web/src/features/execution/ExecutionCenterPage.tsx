@@ -1,14 +1,24 @@
-import { BarChart3, Clock, Heart, PlayCircle, Power, Timer } from "lucide-react";
+import { ArrowRight, BarChart3, Clock, Heart, Layers, PlayCircle, Power, ShieldAlert, Timer } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import CountUp from "@/components/CountUp";
 import HoldButton from "@/components/HoldButton";
 import StatusMark from "@/components/StatusMark";
 import { EmptyState } from "@/components/shell/EmptyState";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { Skeleton } from "@/components/shell/Skeleton";
+import { VoltButton } from "@/components/shell/VoltButton";
 import { VoltCard } from "@/components/shell/VoltCard";
 import { MetricTileGrid } from "@/components/shell/MetricTile";
 import { FadeIn } from "@/components/effects/FadeIn";
-import { useDisableAuto, useExecutionCenter } from "@/lib/hooks";
+import {
+  useDisableAuto,
+  useExecutionCenter,
+  useOrdersPositions,
+  usePaperSignalPositions,
+  useRiskOverview,
+} from "@/lib/hooks";
+import { useMarketScope } from "@/lib/market";
+import { useQuantFlow } from "@/lib/quantFlow";
 import { useToast } from "@/lib/toast";
 import { useZenMode } from "@/lib/zen";
 import { cn } from "@/lib/utils";
@@ -32,26 +42,52 @@ function heartbeatTone(h: string): { color: string; label: string } {
 }
 
 export default function ExecutionCenterPage() {
+  const navigate = useNavigate();
   const { notify } = useToast();
   const { zenMode } = useZenMode();
+  const { meta, sectors, sector } = useMarketScope();
+  const { flow, cleanBasket } = useQuantFlow();
   const { data, isLoading } = useExecutionCenter();
+  const { data: ordersData } = useOrdersPositions();
+  const { data: paperData } = usePaperSignalPositions();
+  const { data: riskOverview } = useRiskOverview();
   const disableAuto = useDisableAuto();
   const healthy = data?.state === "running" || data?.state === "healthy";
   const hb = heartbeatTone(data?.freqtrade_heartbeat ?? "unknown");
+
+  const activeSectorLabel = sectors.find((s) => s.id === (flow.sector || sector))?.name ?? meta.label;
+  const openPaperPositions = (paperData?.positions ?? []).filter((p) => p.status === "open");
+  const livePositionSymbols = new Set([
+    ...(ordersData?.positions ?? []).map((p) => p.symbol.toUpperCase()),
+    ...openPaperPositions.map((p) => p.symbol.toUpperCase()),
+    ...(data?.sessions ?? []).filter((s) => s.status === "running").map((s) => s.symbol.toUpperCase()),
+  ]);
+  const openNotional = (ordersData?.positions ?? []).reduce(
+    (sum, p) => sum + Math.abs((p.quantity ?? 0) * (p.current_price ?? p.avg_entry_price ?? 0)),
+    0,
+  ) + openPaperPositions.reduce((sum, p) => sum + (p.size_usdt ?? 0), 0);
 
   return (
     <div className="w-full space-y-3.5 px-5 py-3.5 xl:px-7 2xl:px-8">
       <FadeIn index={0}>
         <PageHeader
-          eyebrow="EXECUTION"
-          title="执行中心"
+          eyebrow="EXECUTION & PORTFOLIO DESK"
+          title="执行中心 · 组合敞口"
           subtitle={`${data?.total_running ?? 0} 运行 · ${data?.total_open_positions ?? 0} 持仓 · ${data?.total_pending_orders ?? 0} 挂单`}
           trailing={
-            <div className="flex items-center gap-2.5">
-              <span className="flex items-center gap-2 rounded-lg border border-white/[0.08] bg-[#121620] px-2.5 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-text-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="flex items-center gap-2 rounded-lg border border-border bg-surface px-2.5 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-text-2">
                 <StatusMark status={healthy ? "done" : "running"} size={14} color={healthy ? "#14c878" : "#e5a93c"} />
                 {data?.state?.toUpperCase() ?? "—"}
               </span>
+              <VoltButton
+                size="sm"
+                variant="secondary"
+                icon={<ArrowRight />}
+                onClick={() => navigate("/factory?tab=evolve")}
+              >
+                送入 Step 4 归因进化
+              </VoltButton>
               <HoldButton
                 size="sm"
                 holdTime={750}
@@ -78,6 +114,88 @@ export default function ExecutionCenterPage() {
           }
         />
       </FadeIn>
+
+      {/* Step 5 组合与行业敞口 + QuantFlow 闭环状态带 */}
+      {!zenMode && (
+        <FadeIn index={0}>
+          <div className="rounded-xl border border-border bg-card px-4 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2.5 text-[12px]">
+                <span className="inline-flex items-center gap-1.5 rounded bg-accent-soft px-2 py-0.5 font-mono text-[10.5px] font-bold uppercase tracking-wider text-accent-text">
+                  <Layers className="size-3" />
+                  STEP 5 组合敞口
+                </span>
+                <span className="font-semibold text-text">
+                  {meta.label} · {activeSectorLabel}
+                </span>
+                {flow.strategyName && (
+                  <span className="rounded border border-border bg-surface px-2 py-0.5 font-mono text-[11px] text-text-2">
+                    策略: {flow.strategyName}
+                  </span>
+                )}
+                {flow.backtestSummary && (
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/factory?tab=backtest&runId=${flow.backtestSummary?.id ?? ""}`)}
+                    className="rounded border border-accent/25 bg-accent-soft/60 px-2 py-0.5 font-mono text-[11px] text-accent-text transition hover:bg-accent-soft"
+                  >
+                    回测 #{flow.backtestSummary.id} ·{" "}
+                    {flow.backtestSummary.totalReturn >= 0 ? "+" : ""}
+                    {flow.backtestSummary.totalReturn.toFixed(2)}% · Sharpe {flow.backtestSummary.sharpe.toFixed(2)}
+                  </button>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-3 font-mono text-[11px]">
+                <span className="text-text-2">
+                  活跃敞口 (实盘 {ordersData?.positions.length ?? 0} · Paper {openPaperPositions.length}):{" "}
+                  <strong className="tnum text-text">
+                    ${openNotional.toLocaleString("zh-CN", { maximumFractionDigits: 0 })}
+                  </strong>
+                </span>
+                <span className={cn(
+                  "inline-flex items-center gap-1 rounded px-2 py-0.5 font-semibold",
+                  riskOverview?.emergency_locked
+                    ? "bg-bear/15 text-bear"
+                    : riskOverview?.state === "restricted" || riskOverview?.state === "halted"
+                    ? "bg-warn/15 text-warn"
+                    : "bg-bull/12 text-bull"
+                )}>
+                  <ShieldAlert className="size-3" />
+                  风控闸门: {riskOverview?.emergency_locked ? "LOCKED" : (riskOverview?.state ?? "normal").toUpperCase()}
+                </span>
+              </div>
+            </div>
+            <div className="mt-2.5 flex flex-wrap items-center gap-1.5 border-t border-border/60 pt-2.5">
+              <span className="mr-1 font-mono text-[10px] uppercase tracking-[0.08em] text-text-3">
+                目标组合篮子 ({cleanBasket.length}):
+              </span>
+              {cleanBasket.map((sym) => {
+                const deployed = livePositionSymbols.has(sym.toUpperCase());
+                return (
+                  <span
+                    key={sym}
+                    className={cn(
+                      "inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-mono text-[11px]",
+                      deployed
+                        ? "border-bull/35 bg-bull/10 font-semibold text-bull"
+                        : "border-border bg-surface text-text-2"
+                    )}
+                  >
+                    <span className={cn("size-1.5 rounded-full", deployed ? "bg-bull" : "bg-text-3/60")} />
+                    {sym}
+                    <span className="text-[9.5px] opacity-75">{deployed ? "持仓中" : "待触发"}</span>
+                  </span>
+                );
+              })}
+              {flow.excludedSymbols.length > 0 && (
+                <span className="ml-auto font-mono text-[10.5px] text-warn">
+                  已由 Step 2 雷达隔离: {flow.excludedSymbols.join(", ")}
+                </span>
+              )}
+            </div>
+          </div>
+        </FadeIn>
+      )}
 
       {!healthy && data && !zenMode && (
         <FadeIn index={1}>

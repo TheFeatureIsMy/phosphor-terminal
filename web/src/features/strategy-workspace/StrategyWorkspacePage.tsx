@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useSearchParams, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { backtestRequestBody } from "@/lib/backtest-request";
@@ -31,6 +31,7 @@ import SpecularButton from "@/components/SpecularButton";
 import { ApiError } from "@/lib/api";
 import { useArchiveStrategy, useCreateVersion, useDeleteStrategy, useStrategyWorkspace, useValidateDSL } from "@/lib/hooks";
 import { getSectorMeta, useMarketScope } from "@/lib/market";
+import { useQuantFlow } from "@/lib/quantFlow";
 import { useToast } from "@/lib/toast";
 import { useZenMode } from "@/lib/zen";
 import { cn } from "@/lib/utils";
@@ -132,6 +133,7 @@ const TABS: { id: TabId; label: string; icon: typeof Cpu }[] = [
 ];
 
 export default function StrategyWorkspacePage() {
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const keywordHint = searchParams.get("keyword");
   const symbolsParam = searchParams.get("symbols");
@@ -140,7 +142,8 @@ export default function StrategyWorkspacePage() {
   const excludeSymbolsParam = searchParams.get("exclude_symbols");
   const strategyIdHint = searchParams.get("strategyId");
   const openTabHint = searchParams.get("openTab") as TabId | null;
-  const { market, meta, sector, activeBasket } = useMarketScope();
+  const { market, meta, sector, sectorMeta, activeBasket } = useMarketScope();
+  const { flow, cleanBasket, setActiveStrategy } = useQuantFlow();
   const { notify } = useToast();
   const { zenMode } = useZenMode();
   const { data: strategiesRaw } = useQuery({
@@ -198,7 +201,7 @@ export default function StrategyWorkspacePage() {
         : [];
       const excludedList = excludeSymbolsParam
         ? excludeSymbolsParam.split(",").map((s) => s.trim()).filter(Boolean)
-        : [];
+        : flow.excludedSymbols;
       const basketPool =
         parsedParamSymbols.length > 0
           ? parsedParamSymbols
@@ -208,6 +211,8 @@ export default function StrategyWorkspacePage() {
                 ? keywordHint.trim()
                 : `${keywordHint.trim()}/USDT`,
             ]
+          : cleanBasket.length > 0
+          ? cleanBasket
           : (secMeta?.tickers ?? activeBasket).slice(0, 5);
       const cleanPool = basketPool.filter((s) => !excludedList.includes(s));
       dsl.symbols = cleanPool.length > 0 ? cleanPool : basketPool;
@@ -234,21 +239,95 @@ export default function StrategyWorkspacePage() {
         }
         dsl.filters = existingFilters;
       }
-      const created = await api.post<{ id: string }>("/api/v2/strategies", { name, strategy_type: "rule_dsl", source_type: "manual" });
+      const created = await api.post<{ id: string; name?: string }>("/api/v2/strategies", { name, strategy_type: "rule_dsl", source_type: "manual" });
       await api.post(`/api/v2/strategies/${created.id}/versions`, { rule_dsl: dsl, created_by: "web" });
-      return created;
+      return { ...created, name };
     },
     onSuccess: (created) => {
       qc.invalidateQueries({ queryKey: ["strategies"] });
       setShowNew(false);
       setNewName("");
-      const id = (created as { id?: string } | undefined)?.id;
+      const id = created?.id;
       if (id) {
+        setActiveStrategy(id, created.name);
         setSelectedId(id);
         setView("detail");
         setTab("canvas");
       }
     },
+  });
+
+  const materializeFromFlow = useMutation({
+    mutationFn: async () => {
+      const verdict = flow.researchVerdict;
+      const isShort = verdict?.direction === "short";
+      const label = sectorMeta?.shortName ?? meta.shortLabel;
+      const stratName = `Flow-${label}-${verdict ? verdict.rating : "Basket"}-${new Date().toISOString().slice(11, 16).replace(":", "")}`;
+      const dsl: Record<string, unknown> = {
+        schema_version: "2.5",
+        timeframe: "1h",
+        symbols: cleanBasket.slice(0, 8),
+        universe: {
+          mode: "dynamic_screener",
+          market_id: sectorMeta?.marketId ?? (market === "all" ? "crypto" : market),
+          sector_id: sector || "all",
+          rank_by: "volume_surge",
+          top_k: Math.max(5, cleanBasket.length),
+          rebalance_interval: "4h",
+          max_open_trades: 4,
+          exclude_symbols: flow.excludedSymbols,
+        },
+        entry: {
+          logic: "AND",
+          rules: [
+            {
+              type: "indicator_threshold",
+              indicator: "rsi",
+              params: { period: 14 },
+              operator: isShort ? ">" : "<",
+              value: isShort ? 66 : 44,
+            },
+          ],
+        },
+        exit: {
+          logic: "OR",
+          rules: [
+            {
+              type: "indicator_threshold",
+              indicator: "rsi",
+              params: { period: 14 },
+              operator: isShort ? "<" : ">",
+              value: isShort ? 34 : 74,
+            },
+          ],
+        },
+        filters: [
+          { type: "manipulation_score", max_score: 0.45, missing_data_policy: "degrade_to_paper_only" },
+        ],
+        position_sizing: { type: "fixed_pct", position_pct: 0.12 },
+        risk: { stoploss: -0.045, max_open_trades: 4 },
+        metadata: {
+          name: stratName,
+          description: verdict?.summary || "源自全市场发现→雷达排雷→AI论证闭环生成的多标的策略",
+        },
+      };
+      const created = await api.post<{ id: string }>("/api/v2/strategies", {
+        name: stratName,
+        strategy_type: "rule_dsl",
+        source_type: verdict ? "ai_research" : "manual",
+      });
+      await api.post(`/api/v2/strategies/${created.id}/versions`, { rule_dsl: dsl, created_by: "web" });
+      return { id: created.id, name: stratName };
+    },
+    onSuccess: (res) => {
+      qc.invalidateQueries({ queryKey: ["strategies"] });
+      setActiveStrategy(res.id, res.name);
+      setSelectedId(res.id);
+      setView("detail");
+      setTab("backtest");
+      notify("已基于工作流一键生成策略", `${res.name} 已写入净池 (${cleanBasket.length}只) 与防割规则`, "bull");
+    },
+    onError: (e) => notify("生成失败", e instanceof Error ? e.message : "请重试", "bear"),
   });
 
   const active = strategies?.find((s) => s.id === activeId);
@@ -282,9 +361,9 @@ export default function StrategyWorkspacePage() {
         /* 卡片网格视图(整页) */
         <div className="min-h-0 w-full flex-1 overflow-y-auto px-5 py-4 xl:px-7 2xl:px-8">
           <PageHeader
-            eyebrow="STRATEGY STUDIO · 策略工坊"
+            eyebrow="STEP 4 · STRATEGY STUDIO · 策略工坊"
             title="策略工坊"
-            subtitle="支持 AI 对话生成策略规则、画布可视化编排、校验、历史回测、模拟与删除管理"
+            subtitle="支持从闭环流程一键落成合规策略、AI 对话生成规则、画布可视化编排、回测与发布"
             trailing={
               <div className="flex flex-wrap items-center gap-2">
                 <SpecularButton
@@ -302,6 +381,39 @@ export default function StrategyWorkspacePage() {
               </div>
             }
           />
+          {/* Step 1-3 -> Step 4 Closed-Loop Context Materializer Banner */}
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-accent/30 bg-accent-soft/45 px-4 py-3">
+            <div className="min-w-0 space-y-0.5">
+              <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] font-semibold text-accent-text">
+                <span>闭环工作流上下文就绪</span>
+                <span className="rounded bg-card px-2 py-0.5 text-text">净池 {cleanBasket.length} 只 ({cleanBasket.slice(0, 3).join(", ")})</span>
+                {flow.excludedSymbols.length > 0 && (
+                  <span className="rounded bg-bear/15 px-2 py-0.5 text-bear">雷达已隔离 {flow.excludedSymbols.length} 只</span>
+                )}
+                {flow.researchVerdict && (
+                  <span className="rounded bg-bull/15 px-2 py-0.5 text-bull">
+                    AI 研判: {flow.researchVerdict.rating} ({Math.round(flow.researchVerdict.confidence * 100)}%)
+                  </span>
+                )}
+              </div>
+              <div className="text-xs text-text-2">
+                可直接将前面筛选的安全标的篮子、雷达反割阈值与 AI 多空结论一键合成为 DSL 策略并前往回测，或在下方挑选已有策略。
+              </div>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              <VoltButton
+                size="sm"
+                disabled={materializeFromFlow.isPending || cleanBasket.length === 0}
+                onClick={() => materializeFromFlow.mutate()}
+              >
+                <Sparkles className="size-3.5" />
+                {materializeFromFlow.isPending ? "生成中…" : "一键合成本流程策略并回测 →"}
+              </VoltButton>
+              <VoltButton size="sm" variant="secondary" onClick={() => navigate("/factory?tab=backtest&universe=1")}>
+                直接跑行业组合回测
+              </VoltButton>
+            </div>
+          </div>
           {(strategies ?? []).length === 0 ? (
             <div className="mt-4 space-y-4">
               <div className="obsidian-hairline flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-card px-5 py-4">
@@ -896,6 +1008,7 @@ function BacktestPanel({
   latestVersionId: string;
   dsl: Record<string, unknown> | null;
 }) {
+  const navigate = useNavigate();
   const { market, meta, sector, activeBasket } = useMarketScope();
   const [starting, setStarting] = useState(false);
   const [universeStarting, setUniverseStarting] = useState(false);
@@ -970,6 +1083,13 @@ function BacktestPanel({
               onClick={() => void startUniverseBacktest()}
             >
               {universeStarting ? "组合测算中…" : "全市场 / 行业组合回测"}
+            </VoltButton>
+            <VoltButton
+              size="sm"
+              variant="secondary"
+              onClick={() => navigate("/factory?tab=backtest")}
+            >
+              查看完整 Tearsheet →
             </VoltButton>
             <VoltButton
               size="sm"

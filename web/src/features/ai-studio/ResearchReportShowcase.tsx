@@ -1,8 +1,9 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "motion/react";
 import {
   Activity,
+  ArrowRight,
   ArrowUpRight,
   CheckCircle2,
   Code2,
@@ -30,6 +31,7 @@ import {
   useResearchReport,
 } from "@/lib/hooks";
 import { inferMarketFromSymbol, MARKET_METAS, type MarketScopeId } from "@/lib/market";
+import { useQuantFlow } from "@/lib/quantFlow";
 import { useToast } from "@/lib/toast";
 import { useTheme } from "@/theme/ThemeProvider";
 import type { AIResearchRun, AgentOpinion, StrategyDraftResponse } from "@/lib/types";
@@ -94,6 +96,7 @@ export function ResearchReportShowcase({
   const navigate = useNavigate();
   const { notify } = useToast();
   const { isDark } = useTheme();
+  const { setResearchOutcome } = useQuantFlow();
   const [viewMode, setViewMode] = useState<"brief" | "dag">("brief");
   const [draft, setDraft] = useState<StrategyDraftResponse | null>(null);
   const [confirmedStrategyId, setConfirmedStrategyId] = useState<string | null>(null);
@@ -181,25 +184,48 @@ export function ResearchReportShowcase({
   const scoreSum = Math.max(1, bullScore + bearScore);
   const bullSharePct = Math.round((bullScore / scoreSum) * 100);
 
+  const sectorAnchors = useMemo(() => {
+    const live = (focusedRun?.runtime_config as Record<string, unknown> | undefined)?.live_stage as
+      | Record<string, unknown>
+      | undefined;
+    const snap = live?.market_snapshot as Record<string, unknown> | undefined;
+    const raw = snap?.anchors;
+    return Array.isArray(raw)
+      ? (raw as Array<{ symbol: string; label?: string; last_close: number; change_pct: number; rsi14?: number }>)
+      : [];
+  }, [focusedRun]);
+
+  useEffect(() => {
+    if (report && report.run_id) {
+      setResearchOutcome(report.run_id, {
+        symbol: report.symbol,
+        rating: report.rating,
+        direction: report.direction,
+        confidence: report.confidence,
+        summary: report.summary,
+      });
+    }
+  }, [report, setResearchOutcome]);
+
   // Empty initial state before any run exists
   if (!focusedRun && !busy) {
     return (
-      <div className="flex min-h-[540px] flex-col items-center justify-center rounded-2xl border border-white/[0.08] bg-[#0b0e15] p-10 text-center">
-        <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-[#e5a93c]/30 bg-[#e5a93c]/10 text-[#e5a93c]">
+      <div className="flex min-h-[540px] flex-col items-center justify-center rounded-2xl border border-border bg-card p-10 text-center">
+        <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-accent/35 bg-accent-soft text-accent-text">
           <Sparkles className="size-6" />
         </div>
-        <h3 className="font-display text-[20px] font-bold text-[#f1f5f9]">
-          输入任意研究问题或股票/币种名称，立即开启多 Agent 深度研判
+        <h3 className="font-display text-[20px] font-bold text-text">
+          输入全市场主题、行业赛道或个股/币种，开启多 Agent 深度研判
         </h3>
-        <p className="mt-2 max-w-[56ch] text-[13.5px] leading-relaxed text-[#94a3b8]">
-          系统会自动识别 A 股、港股、美股与加密货币标的并拉取最新公开行情，协调 4 席分析师与多空双方展开辩论，为你直出结论、分歧焦点与可执行风控边界。
+        <p className="mt-2 max-w-[56ch] text-[13.5px] leading-relaxed text-text-2">
+          支持行业板块成分横截面对比、A股/港股/美股/加密货币聚合分析，协调 4 席分析师与多空辩论，直接输出可带入策略工坊的方向与风控参数。
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-2.5">
-          <VoltButton size="sm" onClick={() => onTriggerRun("300750.SZ", "评估下宁德时代当前趋势结构与风险边界")}>
-            试跑：评估下宁德时代
+          <VoltButton size="sm" onClick={() => onTriggerRun("SECTOR:a_nev_battery", "评估沪深A股新能源与锂电行业当前趋势结构、资金强弱与轮动风险")}>
+            试跑：A股新能源行业轮动
           </VoltButton>
-          <VoltButton size="sm" variant="secondary" onClick={() => onTriggerRun("BTC/USDT", "@BTC/USDT 分析当前结构突破概率与主要回撤风险")}>
-            试跑：BTC/USDT 结构突破
+          <VoltButton size="sm" variant="secondary" onClick={() => onTriggerRun("SECTOR:us_ai_semi", "分析美股 AI算力与半导体板块整体景气度、龙头分化与多空策略机会")}>
+            试跑：美股 AI 半导体赛道
           </VoltButton>
         </div>
       </div>
@@ -209,21 +235,21 @@ export function ResearchReportShowcase({
   return (
     <div className="space-y-4">
       {/* Unified Stage Header: Target + Prompt Headline + View Switcher */}
-      <div className="rounded-2xl border border-white/[0.09] bg-[#0c1018] p-5 shadow-[0_14px_36px_rgba(0,0,0,0.38)]">
+      <div className="rounded-2xl border border-border bg-card p-5 shadow-card">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0 flex-1 space-y-2">
             <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
-              <span className="rounded-md border border-[#e5a93c]/35 bg-[#e5a93c]/12 px-2 py-0.5 font-semibold text-[#f3c368]">
+              <span className="rounded-md border border-accent/35 bg-accent-soft px-2 py-0.5 font-semibold text-accent-text">
                 {focusedRun ? `#${focusedRun.id}` : "NEW"} · {isMacroRun ? "MACRO · 全球宏观主题" : resolvedSymbol}
               </span>
-              <span className="rounded-md border border-white/10 bg-[#141923] px-2 py-0.5 text-[#cbd5e1]">
+              <span className="rounded-md border border-border bg-surface px-2 py-0.5 text-text-2">
                 {isMacroRun ? "跨市场聚合 · 宏观与行业轮动" : `${marketMeta.label} · ${marketMeta.settlement}`}
               </span>
-              <span className="rounded-md border border-white/10 bg-[#141923] px-2 py-0.5 text-[#94a3b8]">
+              <span className="rounded-md border border-border bg-surface px-2 py-0.5 text-text-3">
                 {displayModel} · {displayTimeframe} · 对抗{debateRounds}轮 · 风控{riskRounds}轮
               </span>
             </div>
-            <h2 className="font-display text-[19px] font-bold leading-snug text-[#f1f5f9]">
+            <h2 className="font-display text-[19px] font-bold leading-snug text-text">
               {displayPrompt || `${resolvedSymbol} 多智能体投研结构与风险裁决`}
             </h2>
           </div>
@@ -233,14 +259,14 @@ export function ResearchReportShowcase({
               <button
                 type="button"
                 onClick={() => onRefillPrompt(displayPrompt)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-[#131823] px-2.5 py-1.5 font-mono text-[11px] text-[#cbd5e1] transition hover:border-[#e5a93c]/45 hover:text-[#f3c368]"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 py-1.5 font-mono text-[11px] text-text-2 transition hover:border-accent/45 hover:text-accent-text"
               >
                 <RotateCcw className="size-3.5" /> 追问 / 重跑
               </button>
             )}
 
             {/* Clean View Switcher: Brief Showcase vs Live DAG Graph */}
-            <div className="inline-flex rounded-lg border border-white/10 bg-[#090b10] p-0.5 font-mono text-[11px]">
+            <div className="inline-flex rounded-lg border border-border bg-surface p-0.5 font-mono text-[11px]">
               <button
                 type="button"
                 onClick={() => setViewMode("brief")}
@@ -248,7 +274,7 @@ export function ResearchReportShowcase({
                   "rounded-md px-3 py-1 transition",
                   viewMode === "brief"
                     ? "bg-[#e5a93c] font-semibold text-[#08090c]"
-                    : "text-[#94a3b8] hover:text-[#eef0f3]"
+                    : "text-text-2 hover:text-text"
                 )}
               >
                 投研简报
@@ -260,7 +286,7 @@ export function ResearchReportShowcase({
                   "inline-flex items-center gap-1 rounded-md px-3 py-1 transition",
                   viewMode === "dag"
                     ? "bg-[#e5a93c] font-semibold text-[#08090c]"
-                    : "text-[#94a3b8] hover:text-[#eef0f3]"
+                    : "text-text-2 hover:text-text"
                 )}
               >
                 <Network className="size-3" /> 推演图谱
@@ -441,6 +467,23 @@ export function ResearchReportShowcase({
                       <VoltButton
                         size="sm"
                         variant="secondary"
+                        onClick={() => {
+                          setResearchOutcome(report.run_id, {
+                            symbol: report.symbol,
+                            rating: report.rating,
+                            direction: report.direction,
+                            confidence: report.confidence,
+                            summary: report.summary,
+                          });
+                          navigate("/factory?tab=compose");
+                        }}
+                        className="w-full justify-center"
+                      >
+                        <ArrowRight className="size-3.5" /> 携带研判进入 Step 4 策略工坊
+                      </VoltButton>
+                      <VoltButton
+                        size="sm"
+                        variant="ghost"
                         disabled={publishSignal.isPending}
                         onClick={() =>
                           publishSignal.mutate(report.run_id, {
@@ -461,6 +504,36 @@ export function ResearchReportShowcase({
                     </div>
                   </div>
                 </section>
+
+                {/* 1b. Cross-Sectional Sector / Macro Leaders Anchors (Perplexity Finance style) */}
+                {sectorAnchors.length > 0 && (
+                  <section className="rounded-2xl border border-border bg-card p-4">
+                    <div className="mb-2.5 flex items-center justify-between font-mono text-[10.5px] uppercase tracking-[0.08em] text-text-2">
+                      <span>跨市场 / 行业成分标的横截面对照 ({sectorAnchors.length})</span>
+                      <span className="text-accent-text">实时公开行情聚合基准</span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+                      {sectorAnchors.map((a) => {
+                        const bull = a.change_pct >= 0;
+                        return (
+                          <div key={a.symbol} className="rounded-xl border border-border bg-surface px-3 py-2 font-mono text-[11px]">
+                            <div className="flex items-center justify-between font-bold text-text">
+                              <span className="truncate">{a.symbol}</span>
+                              <span className={bull ? "text-bull" : "text-bear"}>
+                                {bull ? "+" : ""}
+                                {a.change_pct.toFixed(2)}%
+                              </span>
+                            </div>
+                            <div className="mt-1 flex items-center justify-between text-[10px] text-text-3">
+                              <span>收 {a.last_close.toFixed(2)}</span>
+                              {a.rsi14 != null && <span>RSI {a.rsi14.toFixed(0)}</span>}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </section>
+                )}
 
                 {/* 2. Bull vs Bear Duel Arena */}
                 {(bullEntry || bearEntry) && (

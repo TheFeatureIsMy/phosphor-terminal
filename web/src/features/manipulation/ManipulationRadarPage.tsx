@@ -5,6 +5,9 @@ import {
   Activity,
   AlertTriangle,
   ArrowRight,
+  Ban,
+  Brain,
+  CheckCircle2,
   Cpu,
   Crosshair,
   Layers,
@@ -55,6 +58,7 @@ import {
   useTrainManipulationModel,
 } from "@/lib/hooks";
 import { inferMarketFromSymbol, symbolMatchesMarket, useMarketScope } from "@/lib/market";
+import { useQuantFlow } from "@/lib/quantFlow";
 import { useToast } from "@/lib/toast";
 import { useZenMode } from "@/lib/zen";
 import { cn } from "@/lib/utils";
@@ -505,7 +509,8 @@ export default function ManipulationRadarPage() {
   const { notify } = useToast();
   const { zenMode } = useZenMode();
   const { isDark } = useTheme();
-  const { market, meta, sector, sectorMeta, setSector } = useMarketScope();
+  const { market, meta, sector, sectors, sectorMeta, setSector } = useMarketScope();
+  const { flow, cleanBasket, setExcludedSymbols, toggleExcludeSymbol, markRadarAudited } = useQuantFlow();
   const [wsLive, setWsLive] = useState(false);
   const [activeOnly, setActiveOnly] = useState(true);
   const [showProTools, setShowProTools] = useState(false);
@@ -708,38 +713,48 @@ export default function ManipulationRadarPage() {
     <div className="w-full space-y-3.5 px-5 py-3.5 xl:px-7 2xl:px-8">
       <FadeIn index={0} className="space-y-3">
         <PageHeader
-          eyebrow={`${meta.shortLabel.toUpperCase()} · MULTI-MARKET RADAR`}
-          title="全市场全景雷达"
-          subtitle={`在「${meta.label}」全域扫盘捕获异动（作案过程回放 / 盘口诱捕拆解 / 双向反制），并将雷达信号直接写入量化策略。`}
+          eyebrow={`STEP 2 · ANTI-MANIPULATION SURVEILLANCE (${meta.shortLabel.toUpperCase()})`}
+          title="全景雷达排雷控制室"
+          subtitle={`正在审计工作流篮子 (${flow.basketSymbols.length} 只) 与「${meta.label}」全域异动：识别诱多骗炮标的并直接隔离出策略池。`}
           trailing={
             <div className="relative flex flex-wrap items-center gap-2">
-              <WarmTooltip content="扫描当前所选市场全部活跃标的，自动识别异常放量与诱多骗炮并更新狩猎示波带">
-                <SpecularButton
-                  size="sm"
-                  tint="#e5a93c"
-                  tintOpacity={0.32}
-                  disabled={runMarketSweep.isPending}
-                  onClick={handleFullMarketRadarSweep}
-                >
-                  <RadarIcon className="size-3.5" />
-                  {runMarketSweep.isPending ? "扫盘定位中…" : `扫全市场 · 发现异动 (${meta.shortLabel})`}
-                </SpecularButton>
-              </WarmTooltip>
-              <VoltButton size="sm" variant="secondary" icon={<Plus />} onClick={() => setShowCreate(true)}>
-                指定标的精查
+              <VoltButton
+                size="sm"
+                variant="secondary"
+                disabled={runMarketSweep.isPending}
+                onClick={handleFullMarketRadarSweep}
+              >
+                <RadarIcon className="size-3.5" />
+                {runMarketSweep.isPending ? "扫盘中…" : "扫盘更新异动"}
+              </VoltButton>
+              <SpecularButton
+                size="sm"
+                tint="#e5a93c"
+                tintOpacity={0.32}
+                onClick={() => {
+                  markRadarAudited();
+                  navigate("/research?tab=ai");
+                }}
+              >
+                <Brain className="size-3.5" />
+                <span>送入 Step 3 AI 深度研判 ({cleanBasket.length} 只净池)</span>
+                <ArrowRight className="size-3.5" />
+              </SpecularButton>
+              <VoltButton size="sm" variant="ghost" icon={<Plus />} onClick={() => setShowCreate(true)}>
+                建案精查
               </VoltButton>
               <button
                 type="button"
                 onClick={() => setShowProTools((v) => !v)}
                 aria-label="专业工具"
-                className="inline-flex h-8 items-center gap-1 rounded-lg border border-white/[0.08] bg-[#121620] px-2.5 font-mono text-[11px] text-[#949ba6] transition hover:border-white/20 hover:text-white"
+                className="inline-flex h-8 items-center gap-1 rounded-lg border border-border bg-surface px-2.5 font-mono text-[11px] text-text-2 transition hover:border-border-hover hover:text-text"
               >
                 <MoreHorizontal className="size-3.5" />
                 <span>更多</span>
               </button>
 
               {showProTools && (
-                <div className="absolute right-0 top-10 z-30 w-64 space-y-2 rounded-xl border border-white/[0.12] bg-[#10141d] p-3 shadow-modal">
+                <div className="absolute right-0 top-10 z-30 w-64 space-y-2 rounded-xl border border-border bg-card p-3 shadow-modal">
                   <div className="flex items-center justify-between text-[11px] text-text-2">
                     <span>实时通道</span>
                     <span className={wsLive ? "text-bull" : "text-text-3"}>
@@ -793,6 +808,14 @@ export default function ManipulationRadarPage() {
           hits={marketHits}
           scores={scoreList}
           cases={scopedCases}
+          fallbackTickers={Array.from(
+            new Set([
+              ...cleanBasket,
+              ...(sectorMeta?.tickers ?? []),
+              ...sectors.flatMap((s) => s.tickers),
+              ...meta.watchSymbols,
+            ])
+          )}
           activeSymbol={activeTargetSymbol}
           marketLabel={sectorMeta ? `${meta.shortLabel}·${sectorMeta.shortName}` : meta.shortLabel}
           wsLive={wsLive}
@@ -804,14 +827,17 @@ export default function ManipulationRadarPage() {
           }}
         />
 
-        {/* 全市场 & 行业风险热点矩阵 + 批量导出防骗炮黑名单 */}
+        {/* 全市场 & 行业风险热点矩阵 + 排雷工作流衔接 */}
         {!zenMode && (
           <div className="rounded-xl border border-border bg-card p-3">
             <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5">
               <div className="flex flex-wrap items-center gap-2">
                 <Layers className="size-4 text-accent-text" />
                 <span className="font-display text-[13px] font-bold text-text">
-                  行业异动密集度总览 ({meta.shortLabel})
+                  行业异动密集度与排雷状态 ({meta.shortLabel})
+                </span>
+                <span className="rounded bg-surface px-2 py-0.5 font-mono text-[10px] text-text-2">
+                  篮子 {flow.basketSymbols.length} 只 · 已隔离 {flow.excludedSymbols.length} 只 · 净池 {cleanBasket.length} 只
                 </span>
                 {sector !== "all" && (
                   <button
@@ -825,20 +851,31 @@ export default function ManipulationRadarPage() {
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-mono text-[10.5px] text-text-2">
-                  高危疑似洗盘/极端波动：{highRiskBlacklist.length > 0 ? highRiskBlacklist.join(", ") : "当前安全"}
+                  高危提示：{highRiskBlacklist.length > 0 ? highRiskBlacklist.join(", ") : "当前安全"}
                 </span>
                 <VoltButton
                   size="sm"
                   variant="secondary"
                   disabled={highRiskBlacklist.length === 0}
                   onClick={() => {
-                    navigate(
-                      `/factory?tab=compose&market=${encodeURIComponent(market)}&sector=${encodeURIComponent(sector)}&exclude_symbols=${encodeURIComponent(highRiskBlacklist.join(","))}`
+                    setExcludedSymbols(highRiskBlacklist, true);
+                    notify(
+                      "已同步屏蔽列表至工作流",
+                      `已隔离 ${highRiskBlacklist.length} 只高危标的；可直接前往 Step 3 AI 研判或 Step 4 构建策略`,
+                      "bull",
                     );
-                    notify("已导出防骗炮黑名单", `将 ${highRiskBlacklist.length} 个高危标的带入策略工坊隔离过滤`, "bull");
                   }}
                 >
-                  导出行业高危黑名单至策略 ({highRiskBlacklist.length})
+                  <Ban className="size-3.5" /> 一键加入屏蔽列表 ({highRiskBlacklist.length})
+                </VoltButton>
+                <VoltButton
+                  size="sm"
+                  onClick={() => {
+                    markRadarAudited();
+                    navigate("/research?tab=ai");
+                  }}
+                >
+                  进入 Step 3 AI 研判 ({cleanBasket.length}) →
                 </VoltButton>
               </div>
             </div>
@@ -967,35 +1004,67 @@ export default function ManipulationRadarPage() {
               </div>
 
               <div className="max-h-[280px] divide-y divide-border/50 overflow-y-auto">
-                {marketHits.slice(0, 6).map((h) => (
-                  <button
-                    key={h.id ?? h.symbol}
-                    type="button"
-                    onClick={() => {
-                      setLockedMarketSymbol(h.symbol);
-                      const idx = scoreList.findIndex((s) => s.symbol === h.symbol);
-                      if (idx >= 0) setSelectedSymbolIdx(idx);
-                    }}
-                    className={cn(
-                      "flex w-full items-center gap-2.5 px-4 py-2.5 text-left transition hover:bg-white/[0.03]",
-                      activeTargetSymbol === h.symbol && "bg-[#e5a93c]/10"
-                    )}
-                  >
-                    <span className="font-mono text-xs font-semibold text-text">{h.symbol}</span>
-                    <span
+                {marketHits.slice(0, 8).map((h) => {
+                  const isExcluded = flow.excludedSymbols.includes(h.symbol);
+                  const inBasket = flow.basketSymbols.includes(h.symbol);
+                  return (
+                    <div
+                      key={h.id ?? h.symbol}
+                      onClick={() => {
+                        setLockedMarketSymbol(h.symbol);
+                        const idx = scoreList.findIndex((s) => s.symbol === h.symbol);
+                        if (idx >= 0) setSelectedSymbolIdx(idx);
+                      }}
                       className={cn(
-                        "rounded px-1.5 py-0.5 font-mono text-[10px]",
-                        h.direction === "short" ? "bg-bear/15 text-bear" : "bg-bull/15 text-bull"
+                        "flex cursor-pointer items-center gap-2 px-4 py-2.5 text-left transition hover:bg-surface-hover",
+                        activeTargetSymbol === h.symbol && "bg-accent-soft/50"
                       )}
                     >
-                      {h.direction.toUpperCase()}
-                    </span>
-                    <span className="min-w-0 flex-1 truncate font-mono text-[10.5px] text-text-3">
-                      {(h.tags ?? []).slice(0, 2).join(" · ")}
-                    </span>
-                    <span className="tnum font-mono text-xs font-bold text-[#e5a93c]">{h.score.toFixed(0)}分</span>
-                  </button>
-                ))}
+                      <span className="font-mono text-xs font-semibold text-text">{h.symbol}</span>
+                      {inBasket && (
+                        <span className="rounded bg-accent-soft px-1 py-0.5 font-mono text-[9px] font-semibold text-accent-text">
+                          篮子
+                        </span>
+                      )}
+                      <span
+                        className={cn(
+                          "rounded px-1.5 py-0.5 font-mono text-[10px]",
+                          h.direction === "short" ? "bg-bear/15 text-bear" : "bg-bull/15 text-bull"
+                        )}
+                      >
+                        {h.direction.toUpperCase()}
+                      </span>
+                      <span className="min-w-0 flex-1 truncate font-mono text-[10px] text-text-3">
+                        {h.sector_name || (h.tags ?? []).slice(0, 1).join(" · ")}
+                      </span>
+                      <span className="tnum font-mono text-xs font-bold text-accent-text">{Number(h.score ?? 50).toFixed(0)}分</span>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleExcludeSymbol(h.symbol);
+                        }}
+                        title={isExcluded ? "从隔离名单恢复" : "加入防骗炮黑名单"}
+                        className={cn(
+                          "inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[9.5px] transition",
+                          isExcluded
+                            ? "border-bear/50 bg-bear/15 font-semibold text-bear"
+                            : "border-border bg-surface text-text-2 hover:border-bear/45 hover:text-bear"
+                        )}
+                      >
+                        {isExcluded ? (
+                          <>
+                            <Ban className="size-2.5" /> 已隔离
+                          </>
+                        ) : (
+                          <>
+                            <CheckCircle2 className="size-2.5" /> 放行
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  );
+                })}
 
                 {filteredCases.map((c) => {
                   const focused = c.symbol === activeTargetSymbol;

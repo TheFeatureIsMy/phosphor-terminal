@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { AnimatePresence, motion } from "motion/react";
-import { Brain, Search, Settings2, SlidersHorizontal, Sparkles } from "lucide-react";
+import { ArrowRight, Brain, Search, Settings2, SlidersHorizontal, Sparkles } from "lucide-react";
 import PromptBar from "@/components/PromptBar";
 import RubberSegment from "@/components/RubberSegment";
 import SpringCheck from "@/components/SpringCheck";
@@ -16,6 +16,7 @@ import {
   useExecuteResearchRunV2,
 } from "@/lib/hooks";
 import { useMarketScope } from "@/lib/market";
+import { useQuantFlow } from "@/lib/quantFlow";
 import { resolvePromptTarget } from "@/lib/symbolResolver";
 import { useToast } from "@/lib/toast";
 import { useZenMode } from "@/lib/zen";
@@ -53,7 +54,8 @@ export default function AIResearchRoomPage() {
   const { notify } = useToast();
   const { zenMode } = useZenMode();
   const { isDark } = useTheme();
-  const { market, meta, sectorMeta, sectors } = useMarketScope();
+  const { market, meta, sector, sectorMeta, sectors } = useMarketScope();
+  const { flow, cleanBasket } = useQuantFlow();
   const [searchParams] = useSearchParams();
   const urlSymbol = searchParams.get("symbol");
   const { data: runs } = useAIResearchRuns();
@@ -146,6 +148,14 @@ export default function AIResearchRoomPage() {
 
     const chosenModel = detail?.model?.key ?? promptModels[0]?.key ?? "openai";
     const today = new Date().toISOString().slice(0, 10);
+    if (!activeLlmProvider) {
+      notify(
+        "未配置外部 LLM 模型密钥",
+        "已保留当前板块与安全篮子上下文，可在「连接与设置 > LLM」添加密钥后实时推演，当前可先浏览已有历史研报并一键进入 Step 4。",
+        "amber"
+      );
+      return;
+    }
     setActiveSubmission({
       prompt: trimmed,
       symbol: resolved.matchedExplicit ? resolved.symbol : resolved.market === "macro" ? "MACRO · 全球宏观" : "识别标的中…",
@@ -260,6 +270,23 @@ export default function AIResearchRoomPage() {
                 </span>
                 <Settings2 className="size-3 text-text-3" />
               </Link>
+
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  const prefix = sector !== "all" ? `SECTOR:${sector} ` : "";
+                  const exText = flow.excludedSymbols.length > 0 ? `（已排除高危标的：${flow.excludedSymbols.join(", ")}）` : "";
+                  handlePromptSend(
+                    `${prefix}围绕「${sectorMeta?.name ?? meta.label}」安全篮子 (${cleanBasket.slice(0, 6).join(", ")})${exText}，结合宏观、技术结构与多空分歧生成可转化的量化策略结论`
+                  );
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-accent/45 bg-accent-soft px-2.5 py-1 font-mono text-[11px] font-semibold text-accent-text transition hover:brightness-110 disabled:opacity-50"
+              >
+                <Sparkles className="size-3" />
+                <span>一键研判安全篮子 ({cleanBasket.length} 只)</span>
+                <ArrowRight className="size-3" />
+              </button>
 
               {urlSymbol && (
                 <button
