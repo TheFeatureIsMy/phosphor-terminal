@@ -11,12 +11,10 @@ import { ErrorBoundary } from "@/components/shell/ErrorBoundary";
 import { GlobalStatusBar } from "@/components/shell/GlobalStatusBar";
 import { LiveIgnitionDrawer } from "@/components/shell/LiveIgnitionDrawer";
 import { PageHeader } from "@/components/shell/PageHeader";
-import { QuantPipelineRail } from "@/components/shell/QuantPipelineRail";
 import { InviteAcceptPage, LoginPage } from "@/features/auth";
 import { getAuthToken } from "@/lib/api";
 import { MarketScopeProvider } from "@/lib/market";
 import { ALL_ROUTES } from "@/lib/nav";
-import { QuantFlowProvider } from "@/lib/quantFlow";
 import { ToastProvider } from "@/lib/toast";
 import { useZenMode, ZenProvider } from "@/lib/zen";
 import { LandingPage } from "@/pages/Landing/LandingPage";
@@ -152,8 +150,6 @@ function ShellFrame({
         onOpenIgnition={() => setIgnitionOpen(true)}
       />
 
-      <QuantPipelineRail />
-
       <main className={`relative z-10 flex min-h-0 flex-1 flex-col overflow-y-auto ${zenMode ? "pb-[24px]" : "pb-[102px]"}`}>
         <ErrorBoundary resetKey={pathname}>
           <Suspense fallback={<PageLoader />}>
@@ -237,16 +233,14 @@ function Shell() {
   return (
     <ToastProvider>
       <MarketScopeProvider>
-        <QuantFlowProvider>
-          <ZenProvider>
-            <ShellFrame
-              paletteOpen={paletteOpen}
-              setPaletteOpen={setPaletteOpen}
-              ignitionOpen={ignitionOpen}
-              setIgnitionOpen={setIgnitionOpen}
-            />
-          </ZenProvider>
-        </QuantFlowProvider>
+        <ZenProvider>
+          <ShellFrame
+            paletteOpen={paletteOpen}
+            setPaletteOpen={setPaletteOpen}
+            ignitionOpen={ignitionOpen}
+            setIgnitionOpen={setIgnitionOpen}
+          />
+        </ZenProvider>
       </MarketScopeProvider>
     </ToastProvider>
   );

@@ -31,7 +31,6 @@ import {
   useResearchReport,
 } from "@/lib/hooks";
 import { inferMarketFromSymbol, MARKET_METAS, type MarketScopeId } from "@/lib/market";
-import { useQuantFlow } from "@/lib/quantFlow";
 import { useToast } from "@/lib/toast";
 import { useTheme } from "@/theme/ThemeProvider";
 import type { AIResearchRun, AgentOpinion, StrategyDraftResponse } from "@/lib/types";
@@ -96,7 +95,6 @@ export function ResearchReportShowcase({
   const navigate = useNavigate();
   const { notify } = useToast();
   const { isDark } = useTheme();
-  const { setResearchOutcome } = useQuantFlow();
   const [viewMode, setViewMode] = useState<"brief" | "dag">("brief");
   const [draft, setDraft] = useState<StrategyDraftResponse | null>(null);
   const [confirmedStrategyId, setConfirmedStrategyId] = useState<string | null>(null);
@@ -194,18 +192,6 @@ export function ResearchReportShowcase({
       ? (raw as Array<{ symbol: string; label?: string; last_close: number; change_pct: number; rsi14?: number }>)
       : [];
   }, [focusedRun]);
-
-  useEffect(() => {
-    if (report && report.run_id) {
-      setResearchOutcome(report.run_id, {
-        symbol: report.symbol,
-        rating: report.rating,
-        direction: report.direction,
-        confidence: report.confidence,
-        summary: report.summary,
-      });
-    }
-  }, [report, setResearchOutcome]);
 
   // Empty initial state before any run exists
   if (!focusedRun && !busy) {
@@ -464,23 +450,6 @@ export function ResearchReportShowcase({
                         <Code2 className="size-3.5" />
                         {generateDraft.isPending ? "正在转换策略规则…" : "一键生成策略并去回测"}
                       </SpecularButton>
-                      <VoltButton
-                        size="sm"
-                        variant="secondary"
-                        onClick={() => {
-                          setResearchOutcome(report.run_id, {
-                            symbol: report.symbol,
-                            rating: report.rating,
-                            direction: report.direction,
-                            confidence: report.confidence,
-                            summary: report.summary,
-                          });
-                          navigate("/factory?tab=compose");
-                        }}
-                        className="w-full justify-center"
-                      >
-                        <ArrowRight className="size-3.5" /> 携带研判进入 Step 4 策略工坊
-                      </VoltButton>
                       <VoltButton
                         size="sm"
                         variant="ghost"

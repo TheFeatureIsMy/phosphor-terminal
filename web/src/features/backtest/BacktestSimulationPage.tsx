@@ -24,7 +24,6 @@ import {
   useSyncDryRun,
 } from "@/lib/hooks";
 import { MARKET_LIST, sectorsForMarket, useMarketScope } from "@/lib/market";
-import { useQuantFlow } from "@/lib/quantFlow";
 import { useToast } from "@/lib/toast";
 import { useZenMode } from "@/lib/zen";
 import { useTheme } from "@/theme/ThemeProvider";
@@ -104,21 +103,22 @@ const RUN_LABEL: Record<string, string> = {
 
 /** 新建运行弹窗(有策略→表单;无策略→引导) */
 function NewRunDialog({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
-  const { market, meta, sector, activeBasket } = useMarketScope();
+  const { market, meta } = useMarketScope();
+  const watchSymbols = meta.watchSymbols;
   const { data: strategies } = useQuery({
     queryKey: ["strategies", "list"],
     queryFn: () => api.get<StrategyBrief[]>("/api/v2/strategies"),
     select: (d) => (Array.isArray(d) ? d : []),
   });
   const [strategyId, setStrategyId] = useState("");
-  const [symbol, setSymbol] = useState(() => activeBasket.slice(0, 3).join(", "));
+  const [symbol, setSymbol] = useState(() => watchSymbols.slice(0, 3).join(", "));
   const [capital, setCapital] = useState("10000");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    setSymbol(activeBasket.slice(0, 3).join(", "));
-  }, [market, sector, activeBasket]);
+    setSymbol(watchSymbols.slice(0, 3).join(", "));
+  }, [market, watchSymbols]);
 
   const hasStrategies = (strategies ?? []).length > 0;
 
@@ -144,7 +144,7 @@ function NewRunDialog({ onClose, onCreated }: { onClose: () => void; onCreated: 
       await api.post("/api/v2/backtest", backtestRequestBody({
         dsl: latest.rule_dsl,
         strategyVersionId: latest.id,
-        symbols: parsedSymbols.length > 0 ? parsedSymbols : activeBasket.slice(0, 3),
+        symbols: parsedSymbols.length > 0 ? parsedSymbols : watchSymbols.slice(0, 3),
         initialCapital: parseFloat(capital) || 10000,
       }));
       onCreated();
@@ -202,12 +202,12 @@ function NewRunDialog({ onClose, onCreated }: { onClose: () => void; onCreated: 
             <div className="mt-2 flex flex-wrap gap-1.5">
               <button
                 type="button"
-                onClick={() => setSymbol(activeBasket.slice(0, 5).join(", "))}
+                onClick={() => setSymbol(watchSymbols.slice(0, 5).join(", "))}
                 className="rounded-md border border-accent/45 bg-accent-soft px-2 py-0.5 font-mono text-[10.5px] font-semibold text-accent-text"
               >
-                全选当前篮子 ({Math.min(5, activeBasket.length)})
+                全选代表标的 ({Math.min(5, watchSymbols.length)})
               </button>
-              {activeBasket.slice(0, 5).map((s) => (
+              {watchSymbols.slice(0, 5).map((s) => (
                 <button
                   key={s}
                   type="button"
@@ -268,8 +268,7 @@ function UniverseBacktestDialog({
 }) {
   const { notify } = useToast();
   const { isDark } = useTheme();
-  const { market, sector } = useMarketScope();
-  const { setBacktestOutcome } = useQuantFlow();
+  const { market } = useMarketScope();
   const { data: strategies } = useQuery({
     queryKey: ["strategies", "list"],
     queryFn: () => api.get<StrategyBrief[]>("/api/v2/strategies"),
@@ -278,7 +277,7 @@ function UniverseBacktestDialog({
   const universeMut = useRunUniverseBacktest();
   const [strategyId, setStrategyId] = useState("");
   const [targetMarket, setTargetMarket] = useState(initialMarket || market || "crypto");
-  const [targetSector, setTargetSector] = useState(initialSector || sector || "all");
+  const [targetSector, setTargetSector] = useState(initialSector || "all");
   const [mode, setMode] = useState<"dynamic_screener" | "scanner_replay">("dynamic_screener");
   const [rankBy, setRankBy] = useState("volume_surge");
   const [topK, setTopK] = useState("8");
@@ -336,7 +335,7 @@ function UniverseBacktestDialog({
         market_id: targetMarket,
         sector_id: targetSector,
         quote_asset: quoteByMarket[targetMarket] ?? "*",
-        symbols: initialSymbols && initialSymbols.length >= 2 && targetSector === (initialSector || sector) ? initialSymbols : undefined,
+        symbols: initialSymbols && initialSymbols.length >= 2 && targetSector === (initialSector || "all") ? initialSymbols : undefined,
         rank_by: rankBy,
         top_k: Math.max(1, parseInt(topK, 10) || 8),
         rebalance_interval: rebalance,
@@ -345,15 +344,6 @@ function UniverseBacktestDialog({
         allow_offline_benchmark: allowOffline,
         persist: true,
       });
-      if (res.backtest_run_id != null) {
-        setBacktestOutcome({
-          id: res.backtest_run_id,
-          totalReturn: Number(res.metrics.total_return ?? 0),
-          sharpe: Number(res.metrics.sharpe_ratio ?? 0),
-          maxDrawdown: Number(res.metrics.max_drawdown ?? 0),
-          sectorId: targetSector,
-        });
-      }
       notify(
         "全市场 / 行业组合回测完成",
         `扫描 ${res.universe_symbols.length} 标的 · 总交易 ${String(res.metrics.total_trades ?? 0)} 笔 · 收益 ${Number(res.metrics.total_return ?? 0).toFixed(2)}%`,
@@ -548,8 +538,7 @@ export default function BacktestSimulationPage() {
   const { notify } = useToast();
   const { zenMode } = useZenMode();
   const { isDark } = useTheme();
-  const { market, sector } = useMarketScope();
-  const { cleanBasket, setBacktestOutcome } = useQuantFlow();
+  const { market } = useMarketScope();
   const queryClient = useQueryClient();
   const { data: runs } = useStrategyRuns();
   const syncDryRun = useSyncDryRun();
@@ -574,22 +563,22 @@ export default function BacktestSimulationPage() {
   const [universeInitSector, setUniverseInitSector] = useState<string | undefined>(() => searchParams.get("sector") || undefined);
   const [universeInitSymbols, setUniverseInitSymbols] = useState<string[] | undefined>(() => {
     const raw = searchParams.get("symbols");
-    return raw ? raw.split(",").map((s) => s.trim()).filter(Boolean) : cleanBasket;
+    return raw ? raw.split(",").map((s) => s.trim()).filter(Boolean) : undefined;
   });
   const [selectedRunId, setSelectedRunId] = useState<number | null>(null);
 
   useEffect(() => {
     if (searchParams.get("universe") === "1") {
       setUniverseInitMarket(searchParams.get("market") || market);
-      setUniverseInitSector(searchParams.get("sector") || sector);
+      setUniverseInitSector(searchParams.get("sector") || "all");
       const raw = searchParams.get("symbols");
-      setUniverseInitSymbols(raw ? raw.split(",").map((s) => s.trim()).filter(Boolean) : cleanBasket);
+      setUniverseInitSymbols(raw ? raw.split(",").map((s) => s.trim()).filter(Boolean) : undefined);
       setShowUniverseNew(true);
       const next = new URLSearchParams(searchParams);
       next.delete("universe");
       setSearchParams(next, { replace: true });
     }
-  }, [searchParams, setSearchParams, market, sector, cleanBasket]);
+  }, [searchParams, setSearchParams, market]);
 
   const backtestRows = backtests ?? [];
   const simRuns = useMemo(
@@ -827,16 +816,7 @@ export default function BacktestSimulationPage() {
               {activeRunId != null && (
                 <BacktestTearsheetPanel
                   backtestId={activeRunId}
-                  onProceedLive={(m) => {
-                    const row = visibleBacktests.find((b) => b.id === activeRunId);
-                    setBacktestOutcome({
-                      id: activeRunId,
-                      totalReturn: m.totalReturn || Number(row?.total_return ?? 0),
-                      sharpe: m.sharpe,
-                      maxDrawdown: m.maxDrawdown,
-                    });
-                    navigate("/trade");
-                  }}
+                  onProceedReadiness={() => navigate("/factory?tab=readiness")}
                 />
               )}
             </div>
@@ -871,10 +851,10 @@ export default function BacktestSimulationPage() {
 
 function BacktestTearsheetPanel({
   backtestId,
-  onProceedLive,
+  onProceedReadiness,
 }: {
   backtestId: number;
-  onProceedLive: (metrics: { totalReturn: number; sharpe: number; maxDrawdown: number }) => void;
+  onProceedReadiness: () => void;
 }) {
   const { data: detail, isLoading } = useBacktestDetail(backtestId);
   const [diagTab, setDiagTab] = useState<"attribution" | "windows" | "trades">("attribution");
@@ -1003,16 +983,10 @@ function BacktestTearsheetPanel({
           size="sm"
           tint="#14c878"
           tintOpacity={0.25}
-          onClick={() =>
-            onProceedLive({
-              totalReturn: Number(d?.total_return ?? 0),
-              sharpe: Number(d?.sharpe_ratio ?? 0),
-              maxDrawdown: Number(d?.max_drawdown ?? 0),
-            })
-          }
+          onClick={onProceedReadiness}
         >
           <ShieldCheck className="size-3.5" />
-          <span>部署至 Step 5 实盘与风控</span>
+          <span>前往实盘准入检查</span>
           <ArrowRight className="size-3.5" />
         </SpecularButton>
       </div>

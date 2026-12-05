@@ -244,22 +244,14 @@ interface MarketScopeContextValue {
   market: MarketScopeId;
   meta: MarketMeta;
   setMarket: (next: MarketScopeId) => void;
-  sector: string;
-  sectorMeta: SectorMeta | null;
   sectors: SectorMeta[];
-  setSector: (next: string) => void;
-  activeBasket: string[];
 }
 
 const MarketScopeContext = createContext<MarketScopeContextValue>({
   market: "all",
   meta: MARKET_METAS.all,
   setMarket: () => {},
-  sector: "all",
-  sectorMeta: null,
   sectors: SECTOR_METAS,
-  setSector: () => {},
-  activeBasket: MARKET_METAS.all.watchSymbols,
 });
 
 export function MarketScopeProvider({ children }: { children: ReactNode }) {
@@ -267,28 +259,14 @@ export function MarketScopeProvider({ children }: { children: ReactNode }) {
     const saved = window.localStorage.getItem("alphaloop_market_scope") as MarketScopeId | null;
     return saved && saved in MARKET_METAS ? saved : "all";
   });
-  const [sector, setSectorState] = useState<string>(() => {
-    const saved = window.localStorage.getItem("alphaloop_sector_scope");
-    return saved || "all";
-  });
 
   const setMarket = (next: MarketScopeId) => {
     setMarketState(next);
-    setSectorState("all");
     window.localStorage.setItem("alphaloop_market_scope", next);
-    window.localStorage.setItem("alphaloop_sector_scope", "all");
-  };
-
-  const setSector = (next: string) => {
-    const val = next || "all";
-    setSectorState(val);
-    window.localStorage.setItem("alphaloop_sector_scope", val);
-    // If clicking a specific sector from "all", auto-align sectorMeta cleanly without losing "all" unless needed
+    window.localStorage.removeItem("alphaloop_sector_scope");
   };
 
   const sectors = sectorsForMarket(market);
-  const sectorMeta = getSectorMeta(sector);
-  const activeBasket = activeBasketSymbols(market, sector);
 
   return (
     <MarketScopeContext.Provider
@@ -296,11 +274,7 @@ export function MarketScopeProvider({ children }: { children: ReactNode }) {
         market,
         meta: MARKET_METAS[market],
         setMarket,
-        sector,
-        sectorMeta,
         sectors,
-        setSector,
-        activeBasket,
       }}
     >
       {children}

@@ -34,13 +34,13 @@ export function PublishFlow({
   dslSymbols?: string[];
   onGoto: (tab: "validation" | "backtest") => void;
 }) {
-  const { market, sectorMeta, activeBasket } = useMarketScope();
+  const { market, meta } = useMarketScope();
   const startPaper = useStartPaper();
   const [msg, setMsg] = useState("");
   const status = version?.status ?? "draft";
   const stageIdx = STAGES.indexOf(status as (typeof STAGES)[number]);
   const basketSymbols =
-    dslSymbols && dslSymbols.length > 0 ? dslSymbols : activeBasket.slice(0, 5);
+    dslSymbols && dslSymbols.length > 0 ? dslSymbols : meta.watchSymbols.slice(0, 5);
 
   const publishToDryRun = () => {
     if (!version) return;
@@ -67,9 +67,7 @@ export function PublishFlow({
   return (
     <div>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface px-3 py-2 font-mono text-[11px]">
-        <span className="text-text-2">
-          拟运行资产池{sectorMeta ? ` · ${sectorMeta.name}` : ""}：
-        </span>
+        <span className="text-text-2">拟运行资产池：</span>
         <span className="font-semibold text-accent-text">
           {basketSymbols.slice(0, 5).join(" / ")}
           {basketSymbols.length > 5 ? ` 等 ${basketSymbols.length} 标的` : ""}

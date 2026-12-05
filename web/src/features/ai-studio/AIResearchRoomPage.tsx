@@ -16,7 +16,6 @@ import {
   useExecuteResearchRunV2,
 } from "@/lib/hooks";
 import { useMarketScope } from "@/lib/market";
-import { useQuantFlow } from "@/lib/quantFlow";
 import { resolvePromptTarget } from "@/lib/symbolResolver";
 import { useToast } from "@/lib/toast";
 import { useZenMode } from "@/lib/zen";
@@ -54,8 +53,7 @@ export default function AIResearchRoomPage() {
   const { notify } = useToast();
   const { zenMode } = useZenMode();
   const { isDark } = useTheme();
-  const { market, meta, sector, sectorMeta, sectors } = useMarketScope();
-  const { flow, cleanBasket } = useQuantFlow();
+  const { market, meta, sectors } = useMarketScope();
   const [searchParams] = useSearchParams();
   const urlSymbol = searchParams.get("symbol");
   const { data: runs } = useAIResearchRuns();
@@ -228,9 +226,9 @@ export default function AIResearchRoomPage() {
 
   const quickExamples = [
     {
-      label: sectorMeta ? `${sectorMeta.shortName} · 板块全景研判` : "美股 AI 半导体 · 行业评估",
-      text: sectorMeta
-        ? `评估${meta.label}「${sectorMeta.name}」行业当前景气度、成分股强弱分化与轮动策略机会`
+      label: sectors[0] ? `${sectors[0].shortName} · 板块全景研判` : "美股 AI 半导体 · 行业评估",
+      text: sectors[0]
+        ? `SECTOR:${sectors[0].id} 评估${meta.label}「${sectors[0].name}」行业当前景气度、成分股强弱分化与轮动策略机会`
         : "评估美股 AI算力与半导体板块整体景气度、龙头分化与多空策略机会",
     },
     { label: "沪深 A 股新能源 · 板块轮动", text: "评估沪深A股新能源与锂电行业当前趋势结构、资金强弱与轮动风险" },
@@ -270,23 +268,6 @@ export default function AIResearchRoomPage() {
                 </span>
                 <Settings2 className="size-3 text-text-3" />
               </Link>
-
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  const prefix = sector !== "all" ? `SECTOR:${sector} ` : "";
-                  const exText = flow.excludedSymbols.length > 0 ? `（已排除高危标的：${flow.excludedSymbols.join(", ")}）` : "";
-                  handlePromptSend(
-                    `${prefix}围绕「${sectorMeta?.name ?? meta.label}」安全篮子 (${cleanBasket.slice(0, 6).join(", ")})${exText}，结合宏观、技术结构与多空分歧生成可转化的量化策略结论`
-                  );
-                }}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-accent/45 bg-accent-soft px-2.5 py-1 font-mono text-[11px] font-semibold text-accent-text transition hover:brightness-110 disabled:opacity-50"
-              >
-                <Sparkles className="size-3" />
-                <span>一键研判安全篮子 ({cleanBasket.length} 只)</span>
-                <ArrowRight className="size-3" />
-              </button>
 
               {urlSymbol && (
                 <button
@@ -359,7 +340,7 @@ export default function AIResearchRoomPage() {
                     : []),
                 ]}
                 commands={[
-                  { key: "sector", name: sectorMeta ? `/debate SECTOR:${sectorMeta.id}` : "/debate 行业轮动", description: "对当前行业板块篮子发起多标的对比研究" },
+                  { key: "sector", name: sectors[0] ? `/debate SECTOR:${sectors[0].id}` : "/debate 行业轮动", description: "对当前行业板块发起多标的对比研究" },
                   { key: "debate", name: `/debate ${meta.defaultSymbol}`, description: `对 ${meta.defaultSymbol} 发起多 Agent 结构化研究` },
                   { key: "factor", name: "/factor", description: "切换到量化因子实验室" },
                   { key: "rag", name: "/rag", description: "切换到 RAG 研报知识库" },

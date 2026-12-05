@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Bell, EyeOff, Globe, Layers, OctagonAlert, Search, Settings, ShieldCheck } from "lucide-react";
+import { Bell, EyeOff, Globe, OctagonAlert, Search, Settings, ShieldCheck } from "lucide-react";
 import CallChip from "@/components/CallChip";
 import CountUp from "@/components/CountUp";
 import DecryptedText from "@/components/DecryptedText";
@@ -58,7 +58,7 @@ export function GlobalStatusBar({
   const { data: dashboard } = useDashboard();
   const { zenMode, toggleZen } = useZenMode();
   const { isDark } = useTheme();
-  const { market, setMarket, sector, sectors, setSector } = useMarketScope();
+  const { market, setMarket } = useMarketScope();
   const [showEmergency, setShowEmergency] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
 
@@ -151,29 +151,6 @@ export function GlobalStatusBar({
                 </button>
               );
             })}
-          </div>
-
-          {/* Global Sector / Industry Selector */}
-          <div
-            className="hidden items-center gap-1 rounded-lg border border-border bg-surface px-2 py-0.5 font-mono text-[10.5px] md:flex"
-            title="按行业 / 赛道切换全市场研究与组合篮子作用域"
-          >
-            <Layers className="size-3 text-accent-text" />
-            <select
-              aria-label="全球行业赛道筛选"
-              value={sector}
-              onChange={(e) => setSector(e.target.value)}
-              className="max-w-[148px] cursor-pointer bg-transparent py-0.5 text-[11px] font-semibold text-text outline-none"
-            >
-              <option value="all" className="bg-card text-text">
-                全部行业 ({sectors.length})
-              </option>
-              {sectors.map((s) => (
-                <option key={s.id} value={s.id} className="bg-card text-text">
-                  {market === "all" ? `[${s.marketId === "a_share" ? "A股" : s.marketId === "us_stock" ? "美股" : s.marketId === "hk_stock" ? "港股" : "币"}] ${s.name}` : s.name}
-                </option>
-              ))}
-            </select>
           </div>
 
           {!zenMode && (

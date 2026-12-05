@@ -6,8 +6,6 @@ import {
   AlertTriangle,
   ArrowRight,
   Ban,
-  Brain,
-  CheckCircle2,
   Cpu,
   Crosshair,
   Layers,
@@ -57,8 +55,7 @@ import {
   useScannerHits,
   useTrainManipulationModel,
 } from "@/lib/hooks";
-import { inferMarketFromSymbol, symbolMatchesMarket, useMarketScope } from "@/lib/market";
-import { useQuantFlow } from "@/lib/quantFlow";
+import { getSectorMeta, inferMarketFromSymbol, symbolMatchesMarket, useMarketScope } from "@/lib/market";
 import { useToast } from "@/lib/toast";
 import { useZenMode } from "@/lib/zen";
 import { cn } from "@/lib/utils";
@@ -509,8 +506,9 @@ export default function ManipulationRadarPage() {
   const { notify } = useToast();
   const { zenMode } = useZenMode();
   const { isDark } = useTheme();
-  const { market, meta, sector, sectors, sectorMeta, setSector } = useMarketScope();
-  const { flow, cleanBasket, setExcludedSymbols, toggleExcludeSymbol, markRadarAudited } = useQuantFlow();
+  const { market, meta, sectors } = useMarketScope();
+  const [radarSector, setRadarSector] = useState<string>("all");
+  const radarSectorMeta = getSectorMeta(radarSector);
   const [wsLive, setWsLive] = useState(false);
   const [activeOnly, setActiveOnly] = useState(true);
   const [showProTools, setShowProTools] = useState(false);
@@ -560,13 +558,13 @@ export default function ManipulationRadarPage() {
   const { data: alerts } = useManipulationAlerts();
   const { data: signalsData } = useManipulationSignals("conservative");
   const { data: trainingStats } = useManipulationTrainingStats();
-  const { data: marketHitsResp } = useScannerHits(undefined, 20, market, sector);
+  const { data: marketHitsResp } = useScannerHits(undefined, 20, market, radarSector);
   const snapshotQ = useQuery({
-    queryKey: ["radar", "universe-snapshot", market, sector],
+    queryKey: ["radar", "universe-snapshot", market, radarSector],
     queryFn: () => {
       const qs = new URLSearchParams({
         market_id: market,
-        sector_id: sector,
+        sector_id: radarSector,
         allow_offline_benchmark: "true",
         limit: "36",
       });
@@ -595,6 +593,7 @@ export default function ManipulationRadarPage() {
   const pushSignalMut = usePushManipulationSignal();
 
   useEffect(() => {
+    setRadarSector("all");
     setCreateSymbol(meta.defaultSymbol);
     setLockedMarketSymbol(null);
     setSelectedSymbolIdx(0);
@@ -625,14 +624,14 @@ export default function ManipulationRadarPage() {
     const out = [];
     for (const h of base) {
       const mktOk = market === "all" || h.market_id === market || symbolMatchesMarket(h.symbol, market);
-      const secOk = sector === "all" || !h.sector_id || h.sector_id === sector;
+      const secOk = radarSector === "all" || !h.sector_id || h.sector_id === radarSector;
       if (mktOk && secOk && !seen.has(h.symbol)) {
         seen.add(h.symbol);
         out.push(h);
       }
     }
     return out;
-  }, [marketHitsResp, snapshotQ.data, market, sector]);
+  }, [marketHitsResp, snapshotQ.data, market, radarSector]);
   const radarSectorHeatmap = snapshotQ.data?.sector_heatmap ?? [];
   const highRiskBlacklist = useMemo(() => {
     const fromScores = scoreList.filter((s) => normalizePct(s.manipulation_score) >= 55).map((s) => s.symbol);
@@ -676,7 +675,7 @@ export default function ManipulationRadarPage() {
       {
         preset_id: "composite",
         market_id: market,
-        sector_id: sector,
+        sector_id: radarSector,
         quote_asset: meta.quoteAsset,
         min_24h_volume: 10_000_000,
         top_k: 12,
@@ -713,34 +712,22 @@ export default function ManipulationRadarPage() {
     <div className="w-full space-y-3.5 px-5 py-3.5 xl:px-7 2xl:px-8">
       <FadeIn index={0} className="space-y-3">
         <PageHeader
-          eyebrow={`STEP 2 · ANTI-MANIPULATION SURVEILLANCE (${meta.shortLabel.toUpperCase()})`}
-          title="全景雷达排雷控制室"
-          subtitle={`正在审计工作流篮子 (${flow.basketSymbols.length} 只) 与「${meta.label}」全域异动：识别诱多骗炮标的并直接隔离出策略池。`}
+          eyebrow={`ANTI-MANIPULATION SURVEILLANCE (${meta.shortLabel.toUpperCase()})`}
+          title="全景反操纵雷达控制室"
+          subtitle={`全天候自动扫描「${meta.label}」全域异动：识别吸筹、拉升、诱多派发与砸盘生命周期，为风控红线与跟庄策略提供真实防骗炮情报。`}
           trailing={
             <div className="relative flex flex-wrap items-center gap-2">
-              <VoltButton
-                size="sm"
-                variant="secondary"
-                disabled={runMarketSweep.isPending}
-                onClick={handleFullMarketRadarSweep}
-              >
-                <RadarIcon className="size-3.5" />
-                {runMarketSweep.isPending ? "扫盘中…" : "扫盘更新异动"}
-              </VoltButton>
               <SpecularButton
                 size="sm"
                 tint="#e5a93c"
                 tintOpacity={0.32}
-                onClick={() => {
-                  markRadarAudited();
-                  navigate("/research?tab=ai");
-                }}
+                disabled={runMarketSweep.isPending}
+                onClick={handleFullMarketRadarSweep}
               >
-                <Brain className="size-3.5" />
-                <span>送入 Step 3 AI 深度研判 ({cleanBasket.length} 只净池)</span>
-                <ArrowRight className="size-3.5" />
+                <RadarIcon className="size-3.5" />
+                {runMarketSweep.isPending ? "扫盘中…" : "主动全市场扫盘"}
               </SpecularButton>
-              <VoltButton size="sm" variant="ghost" icon={<Plus />} onClick={() => setShowCreate(true)}>
+              <VoltButton size="sm" variant="secondary" icon={<Plus />} onClick={() => setShowCreate(true)}>
                 建案精查
               </VoltButton>
               <button
@@ -810,14 +797,13 @@ export default function ManipulationRadarPage() {
           cases={scopedCases}
           fallbackTickers={Array.from(
             new Set([
-              ...cleanBasket,
-              ...(sectorMeta?.tickers ?? []),
+              ...(radarSectorMeta?.tickers ?? []),
               ...sectors.flatMap((s) => s.tickers),
               ...meta.watchSymbols,
             ])
           )}
           activeSymbol={activeTargetSymbol}
-          marketLabel={sectorMeta ? `${meta.shortLabel}·${sectorMeta.shortName}` : meta.shortLabel}
+          marketLabel={radarSectorMeta ? `${meta.shortLabel}·${radarSectorMeta.shortName}` : meta.shortLabel}
           wsLive={wsLive}
           scanning={runMarketSweep.isPending}
           onSelectSymbol={(sym) => {
@@ -827,67 +813,55 @@ export default function ManipulationRadarPage() {
           }}
         />
 
-        {/* 全市场 & 行业风险热点矩阵 + 排雷工作流衔接 */}
+        {/* 全市场 & 行业异动密集度观察区（纯雷达本地过滤 + 避险规则出口） */}
         {!zenMode && (
           <div className="rounded-xl border border-border bg-card p-3">
             <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5">
               <div className="flex flex-wrap items-center gap-2">
                 <Layers className="size-4 text-accent-text" />
                 <span className="font-display text-[13px] font-bold text-text">
-                  行业异动密集度与排雷状态 ({meta.shortLabel})
+                  全市场行业异动密集度 ({meta.shortLabel})
                 </span>
-                <span className="rounded bg-surface px-2 py-0.5 font-mono text-[10px] text-text-2">
-                  篮子 {flow.basketSymbols.length} 只 · 已隔离 {flow.excludedSymbols.length} 只 · 净池 {cleanBasket.length} 只
-                </span>
-                {sector !== "all" && (
+                {radarSector !== "all" && (
                   <button
                     type="button"
-                    onClick={() => setSector("all")}
+                    onClick={() => setRadarSector("all")}
                     className="rounded border border-accent/40 bg-accent-soft px-2 py-0.5 font-mono text-[10px] font-semibold text-accent-text"
                   >
-                    已筛：{sectorMeta?.name} ×
+                    已筛：{radarSectorMeta?.name} ×
                   </button>
                 )}
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-mono text-[10.5px] text-text-2">
-                  高危提示：{highRiskBlacklist.length > 0 ? highRiskBlacklist.join(", ") : "当前安全"}
+                  高危预警：{highRiskBlacklist.length > 0 ? highRiskBlacklist.join(", ") : "当前市场域平稳"}
                 </span>
                 <VoltButton
                   size="sm"
                   variant="secondary"
                   disabled={highRiskBlacklist.length === 0}
                   onClick={() => {
-                    setExcludedSymbols(highRiskBlacklist, true);
+                    navigate(`/factory?tab=compose&keyword=${encodeURIComponent(highRiskBlacklist[0] ?? activeTargetSymbol)}`);
                     notify(
-                      "已同步屏蔽列表至工作流",
-                      `已隔离 ${highRiskBlacklist.length} 只高危标的；可直接前往 Step 3 AI 研判或 Step 4 构建策略`,
-                      "bull",
+                      "已携高危名单前往策略避险规则",
+                      `已提取 ${highRiskBlacklist.length} 只高危异动标的，可在策略过滤节点配置拦截`,
+                      "amber",
                     );
                   }}
                 >
-                  <Ban className="size-3.5" /> 一键加入屏蔽列表 ({highRiskBlacklist.length})
-                </VoltButton>
-                <VoltButton
-                  size="sm"
-                  onClick={() => {
-                    markRadarAudited();
-                    navigate("/research?tab=ai");
-                  }}
-                >
-                  进入 Step 3 AI 研判 ({cleanBasket.length}) →
+                  <Ban className="size-3.5" /> 导出防骗炮避险规则 ({highRiskBlacklist.length})
                 </VoltButton>
               </div>
             </div>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-6">
               {radarSectorHeatmap.slice(0, 6).map((sec) => {
-                const activeSec = sector === sec.sector_id;
+                const activeSec = radarSector === sec.sector_id;
                 const highBeta = sec.avg_volume_ratio >= 2.5 || Math.abs(sec.avg_change_pct) >= 5.0;
                 return (
                   <button
                     key={sec.sector_id}
                     type="button"
-                    onClick={() => setSector(activeSec ? "all" : sec.sector_id)}
+                    onClick={() => setRadarSector(activeSec ? "all" : sec.sector_id)}
                     className={cn(
                       "rounded-lg border px-2.5 py-2 text-left transition",
                       activeSec
@@ -1004,67 +978,35 @@ export default function ManipulationRadarPage() {
               </div>
 
               <div className="max-h-[280px] divide-y divide-border/50 overflow-y-auto">
-                {marketHits.slice(0, 8).map((h) => {
-                  const isExcluded = flow.excludedSymbols.includes(h.symbol);
-                  const inBasket = flow.basketSymbols.includes(h.symbol);
-                  return (
-                    <div
-                      key={h.id ?? h.symbol}
-                      onClick={() => {
-                        setLockedMarketSymbol(h.symbol);
-                        const idx = scoreList.findIndex((s) => s.symbol === h.symbol);
-                        if (idx >= 0) setSelectedSymbolIdx(idx);
-                      }}
+                {marketHits.slice(0, 8).map((h) => (
+                  <button
+                    key={h.id ?? h.symbol}
+                    type="button"
+                    onClick={() => {
+                      setLockedMarketSymbol(h.symbol);
+                      const idx = scoreList.findIndex((s) => s.symbol === h.symbol);
+                      if (idx >= 0) setSelectedSymbolIdx(idx);
+                    }}
+                    className={cn(
+                      "flex w-full items-center gap-2 px-4 py-2.5 text-left transition hover:bg-surface-hover",
+                      activeTargetSymbol === h.symbol && "bg-accent-soft/50"
+                    )}
+                  >
+                    <span className="font-mono text-xs font-semibold text-text">{h.symbol}</span>
+                    <span
                       className={cn(
-                        "flex cursor-pointer items-center gap-2 px-4 py-2.5 text-left transition hover:bg-surface-hover",
-                        activeTargetSymbol === h.symbol && "bg-accent-soft/50"
+                        "rounded px-1.5 py-0.5 font-mono text-[10px]",
+                        h.direction === "short" ? "bg-bear/15 text-bear" : "bg-bull/15 text-bull"
                       )}
                     >
-                      <span className="font-mono text-xs font-semibold text-text">{h.symbol}</span>
-                      {inBasket && (
-                        <span className="rounded bg-accent-soft px-1 py-0.5 font-mono text-[9px] font-semibold text-accent-text">
-                          篮子
-                        </span>
-                      )}
-                      <span
-                        className={cn(
-                          "rounded px-1.5 py-0.5 font-mono text-[10px]",
-                          h.direction === "short" ? "bg-bear/15 text-bear" : "bg-bull/15 text-bull"
-                        )}
-                      >
-                        {h.direction.toUpperCase()}
-                      </span>
-                      <span className="min-w-0 flex-1 truncate font-mono text-[10px] text-text-3">
-                        {h.sector_name || (h.tags ?? []).slice(0, 1).join(" · ")}
-                      </span>
-                      <span className="tnum font-mono text-xs font-bold text-accent-text">{Number(h.score ?? 50).toFixed(0)}分</span>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          toggleExcludeSymbol(h.symbol);
-                        }}
-                        title={isExcluded ? "从隔离名单恢复" : "加入防骗炮黑名单"}
-                        className={cn(
-                          "inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[9.5px] transition",
-                          isExcluded
-                            ? "border-bear/50 bg-bear/15 font-semibold text-bear"
-                            : "border-border bg-surface text-text-2 hover:border-bear/45 hover:text-bear"
-                        )}
-                      >
-                        {isExcluded ? (
-                          <>
-                            <Ban className="size-2.5" /> 已隔离
-                          </>
-                        ) : (
-                          <>
-                            <CheckCircle2 className="size-2.5" /> 放行
-                          </>
-                        )}
-                      </button>
-                    </div>
-                  );
-                })}
+                      {h.direction.toUpperCase()}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate font-mono text-[10px] text-text-3">
+                      {h.sector_name || (h.tags ?? []).slice(0, 1).join(" · ")}
+                    </span>
+                    <span className="tnum font-mono text-xs font-bold text-accent-text">{Number(h.score ?? 50).toFixed(0)}分</span>
+                  </button>
+                ))}
 
                 {filteredCases.map((c) => {
                   const focused = c.symbol === activeTargetSymbol;
@@ -1312,7 +1254,7 @@ export default function ManipulationRadarPage() {
                   <button
                     type="button"
                     aria-label="注入全市场历史回测验证"
-                    onClick={() => navigate("/factory?tab=backtest")}
+                    onClick={() => navigate(`/factory?tab=backtest&universe=1&market=${market}&sector=${radarSector}`)}
                     className="flex w-full flex-col items-start gap-1 p-2.5 text-left"
                   >
                     <span className="flex items-center gap-1.5 text-[12px] font-semibold text-[#e5a93c]">
@@ -1329,10 +1271,10 @@ export default function ManipulationRadarPage() {
                 <div
                   className={cn(
                     "rounded-lg border p-2.5",
-                    leadScorePct >= 70 ? "border-bear/35 bg-bear/10" : "border-white/[0.08] bg-[#141821]"
+                    leadScorePct >= 70 ? "border-bear/35 bg-bear/10" : "border-border bg-surface"
                   )}
                 >
-                  <div className="font-semibold text-white">保守避险策略组</div>
+                  <div className="font-semibold text-text">保守避险策略组</div>
                   <div className={cn("mt-1 font-mono text-[11px]", leadScorePct >= 70 ? "text-bear" : "text-bull")}>
                     {conservativeSignal?.action
                       ? `${conservativeSignal.action} (${conservativeSignal.sizing || "standard"})`
@@ -1344,10 +1286,10 @@ export default function ManipulationRadarPage() {
                 <div
                   className={cn(
                     "rounded-lg border p-2.5",
-                    leadScorePct >= 70 ? "border-warn/35 bg-warn/10" : "border-white/[0.08] bg-[#141821]"
+                    leadScorePct >= 70 ? "border-warn/35 bg-warn/10" : "border-border bg-surface"
                   )}
                 >
-                  <div className="font-semibold text-white">激进趋势策略组</div>
+                  <div className="font-semibold text-text">激进趋势策略组</div>
                   <div className={cn("mt-1 font-mono text-[11px]", leadScorePct >= 70 ? "text-warn" : "text-bull")}>
                     {aggressiveSignal?.action
                       ? `${aggressiveSignal.action} (${aggressiveSignal.sizing || "reduced"})`

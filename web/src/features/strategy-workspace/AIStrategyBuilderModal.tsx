@@ -50,7 +50,7 @@ export function AIStrategyBuilderModal({
   onClose: () => void;
   onCreated: (strategyId: string) => void;
 }) {
-  const { market, meta, sector, sectorMeta, activeBasket } = useMarketScope();
+  const { market, meta } = useMarketScope();
   const { notify } = useToast();
   const [input, setInput] = useState("");
   const [strategyName, setStrategyName] = useState("");
@@ -67,14 +67,14 @@ export function AIStrategyBuilderModal({
     const promptText = (promptOverride ?? input).trim();
     if (!promptText || generating) return;
     const resolved = resolvePromptTarget(promptText, meta.defaultSymbol, market);
-    const resolvedSectorMeta = resolved.sectorId ? getSectorMeta(resolved.sectorId) : sectorMeta;
+    const resolvedSectorMeta = resolved.sectorId ? getSectorMeta(resolved.sectorId) : null;
     const isBasketIntent =
       resolved.symbol.startsWith("SECTOR:") ||
       resolved.symbol === "MACRO" ||
       /(行业|板块|赛道|全市场|轮动|篮子|Top-)/i.test(promptText);
     const basketSymbols =
       resolvedSectorMeta?.tickers ??
-      (isBasketIntent ? activeBasket : [resolved.matchedExplicit ? resolved.symbol : meta.defaultSymbol]);
+      (isBasketIntent ? meta.watchSymbols : [resolved.matchedExplicit ? resolved.symbol : meta.defaultSymbol]);
     const existingSymbol = Array.isArray(result?.dsl?.symbols)
       ? String(result.dsl.symbols[0] ?? "")
       : "";
@@ -103,7 +103,7 @@ export function AIStrategyBuilderModal({
           universe: {
             mode: "dynamic_screener",
             market_id: targetMkt,
-            sector_id: resolvedSectorMeta?.id ?? sector ?? "all",
+            sector_id: resolvedSectorMeta?.id ?? "all",
             rank_by: "volume_surge",
             top_k: 6,
             rebalance_interval: "4h",

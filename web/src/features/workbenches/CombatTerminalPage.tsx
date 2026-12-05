@@ -3,18 +3,14 @@ import { Link, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";
 import {
-  Activity,
-  ArrowRight,
   BarChart3,
   Brain,
-  CheckSquare,
   Flame,
   Layers,
   Play,
   Radar,
   Search,
   Sparkles,
-  Square,
   TrendingUp,
 } from "lucide-react";
 import BorderGlow from "@/components/BorderGlow";
@@ -51,8 +47,7 @@ import {
   useSignalSourceStats,
   useSignalTransition,
 } from "@/lib/hooks";
-import { currencyPrefixForSymbol, symbolMatchesMarket, useMarketScope } from "@/lib/market";
-import { useQuantFlow } from "@/lib/quantFlow";
+import { currencyPrefixForSymbol, getSectorMeta, symbolMatchesMarket, useMarketScope } from "@/lib/market";
 import { useToast } from "@/lib/toast";
 import type { MarketBreadthSummary, MarketScanResponse, ScannerHitItem, SectorHeatmapEntry } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -99,24 +94,33 @@ export default function CombatTerminalPage() {
   const { notify } = useToast();
   const { zenMode } = useZenMode();
   const { isDark } = useTheme();
-  const { market, meta, sector, sectorMeta, setSector, activeBasket } = useMarketScope();
-  const { flow, cleanBasket, setBasket, toggleBasketSymbol } = useQuantFlow();
+  const { market, meta } = useMarketScope();
 
   const [tab, setTab] = useUrlTab("combat", TABS);
   const [scanPreset, setScanPreset] = useState<string>("volume_surge");
+  const [localSector, setLocalSector] = useState<string>("all");
   const [lastScan, setLastScan] = useState<MarketScanResponse | null>(null);
   const [expandAllSectors, setExpandAllSectors] = useState(false);
-  const [inspectorTab, setInspectorTab] = useState<"chart" | "signals" | "hotspots">("chart");
-  const [symbol, setSymbol] = useState(sectorMeta?.benchmarkSymbol || meta.defaultSymbol);
+  const [inspectorTab, setInspectorTab] = useState<"signals" | "chart" | "hotspots">("signals");
+  const [symbol, setSymbol] = useState(meta.defaultSymbol);
   const [customPair, setCustomPair] = useState("");
   const [timeframe, setTimeframe] = useState("15m");
   const [showStructure, setShowStructure] = useState(true);
   const [showManipMarkers, setShowManipMarkers] = useState(true);
 
+  const localSectorMeta = getSectorMeta(localSector);
+
   useEffect(() => {
-    setSymbol(sectorMeta?.benchmarkSymbol || activeBasket[0] || meta.defaultSymbol);
+    setLocalSector("all");
+    setSymbol(meta.defaultSymbol);
     setLastScan(null);
-  }, [market, sector, sectorMeta, activeBasket, meta.defaultSymbol]);
+  }, [market, meta.defaultSymbol]);
+
+  useEffect(() => {
+    if (localSectorMeta) {
+      setSymbol(localSectorMeta.benchmarkSymbol);
+    }
+  }, [localSectorMeta]);
 
   const { data: dash } = useDashboard();
   const { data: kpis } = useDashboardKPIs();
@@ -132,17 +136,17 @@ export default function CombatTerminalPage() {
   const marketScanMut = useRunMarketScan();
   const promoteHitMut = usePromoteScannerHit();
   const { data: scannerPresetsResp } = useScannerPresets();
-  const { data: scannerHitsResp } = useScannerHits(scanPreset, 30, market, sector);
+  const { data: scannerHitsResp } = useScannerHits(scanPreset, 30, market, localSector);
   const observeMut = useObservePaper();
   const transitionMut = useSignalTransition();
   const closePaperMut = useClosePaperSignal();
 
   const snapshotQ = useQuery({
-    queryKey: ["combat", "universe-snapshot", market, sector],
+    queryKey: ["combat", "universe-snapshot", market, localSector],
     queryFn: () => {
       const qs = new URLSearchParams({
         market_id: market,
-        sector_id: sector,
+        sector_id: localSector,
         allow_offline_benchmark: "true",
         limit: "50",
       });
@@ -167,7 +171,7 @@ export default function CombatTerminalPage() {
       {
         preset_id: scanPreset,
         market_id: market,
-        sector_id: sector,
+        sector_id: localSector,
         quote_asset: meta.quoteAsset === "*" ? undefined : meta.quoteAsset,
         top_k: 16,
         cooldown_minutes: 0,
@@ -215,12 +219,14 @@ export default function CombatTerminalPage() {
       if (!hitBySym.has(h.symbol)) hitBySym.set(h.symbol, h);
     }
 
+    const q = customPair.trim().toUpperCase();
     const seen = new Set<string>();
     const out: ScannerHitItem[] = [];
     for (const item of candidatePool) {
       const mktOk = market === "all" || item.market_id === market || symbolMatchesMarket(item.symbol, market);
-      const secOk = sector === "all" || !item.sector_id || item.sector_id === sector;
-      if (!mktOk || !secOk || seen.has(item.symbol)) continue;
+      const secOk = localSector === "all" || !item.sector_id || item.sector_id === localSector;
+      const queryOk = !q || item.symbol.toUpperCase().includes(q) || (item.sector_name ?? "").toUpperCase().includes(q);
+      if (!mktOk || !secOk || !queryOk || seen.has(item.symbol)) continue;
       seen.add(item.symbol);
       const persisted = hitBySym.get(item.symbol);
       out.push({
@@ -230,7 +236,7 @@ export default function CombatTerminalPage() {
       });
     }
     return out;
-  }, [lastScan, scanPreset, snapshotQ.data, scannerHitsResp, market, sector]);
+  }, [lastScan, scanPreset, snapshotQ.data, scannerHitsResp, market, localSector, customPair]);
 
   const candlesQ = useQuery({
     queryKey: ["combat", "candles", symbol, timeframe],
@@ -343,29 +349,33 @@ export default function CombatTerminalPage() {
     if (!clean) return;
     const next = clean.includes("/") || clean.includes(".") || (market !== "crypto" && market !== "all") ? clean : `${clean}/USDT`;
     setSymbol(next);
-    if (!flow.basketSymbols.includes(next)) {
-      toggleBasketSymbol(next);
-    }
+    setInspectorTab("chart");
     setCustomPair("");
   };
 
-  const proceedToRadarStep = () => {
-    if (flow.basketSymbols.length === 0 && screenerRows.length > 0) {
-      setBasket(screenerRows.slice(0, 5).map((r) => r.symbol));
+  const launchUniverseBacktest = () => {
+    const qs = new URLSearchParams({
+      tab: "backtest",
+      universe: "1",
+      market,
+      sector: localSector,
+    });
+    if (screenerRows.length > 0) {
+      qs.set("symbols", screenerRows.slice(0, 8).map((r) => r.symbol).join(","));
     }
-    navigate("/radar");
+    navigate(`/factory?${qs.toString()}`);
   };
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <WorkbenchTabBar
-        eyebrow="STEP 1 · MARKET DISCOVERY"
+        eyebrow="WHOLE-MARKET COMBAT DESK"
         title="作战终端"
         active={tab}
         onChange={setTab}
         tabs={[
-          { id: "combat", label: "全市场发现与选池", badge: screenerRows.length, icon: Layers },
-          { id: "radar", label: "全景雷达排雷", badge: scopedScores.length, icon: Radar },
+          { id: "combat", label: "全市场 / 行业机会矩阵", badge: screenerRows.length, icon: Layers },
+          { id: "radar", label: "全景反操纵雷达", badge: scopedScores.length, icon: Radar },
           { id: "structure", label: "SMC 多周期结构", icon: TrendingUp },
         ]}
         trailing={
@@ -379,9 +389,9 @@ export default function CombatTerminalPage() {
               <Radar className="size-3.5" />
               {marketScanMut.isPending ? "扫描中…" : "扫描更新全市场"}
             </VoltButton>
-            <SpecularButton size="sm" tint="#e5a93c" tintOpacity={0.32} onClick={proceedToRadarStep}>
-              <span>送入 Step 2 雷达排雷 ({cleanBasket.length})</span>
-              <ArrowRight className="size-3.5" />
+            <SpecularButton size="sm" tint="#e5a93c" tintOpacity={0.32} onClick={launchUniverseBacktest}>
+              <Layers className="size-3.5" />
+              <span>组合回测当前机会池</span>
             </SpecularButton>
           </div>
         }
@@ -408,7 +418,7 @@ export default function CombatTerminalPage() {
 
       {tab === "combat" && (
         <div className="flex min-h-0 w-full flex-1 flex-col gap-3 px-4 py-3 lg:px-6 xl:px-7 2xl:px-8">
-          {/* 顶部 4 维简洁全景状态卡（Zen 模式下隐藏） */}
+          {/* 顶部 3 维紧凑全景状态带（Zen 模式下隐藏） */}
           <AnimatePresence initial={false}>
             {!zenMode && (
               <motion.div
@@ -418,7 +428,7 @@ export default function CombatTerminalPage() {
                 transition={{ duration: 0.2 }}
                 className="shrink-0 overflow-hidden"
               >
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-3">
                   <BorderGlow
                     glowColor="40 76 57"
                     backgroundColor={isDark ? "#0f1218" : "#ffffff"}
@@ -427,7 +437,9 @@ export default function CombatTerminalPage() {
                     <div className="flex items-center justify-between gap-2 p-3">
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 font-mono text-[10.5px] uppercase tracking-[0.08em] text-text-2">
-                          <span className="truncate">市场宽度 · {sectorMeta ? sectorMeta.shortName : meta.shortLabel}</span>
+                          <span className="truncate">
+                            市场宽度 · {localSectorMeta ? localSectorMeta.shortName : meta.shortLabel}
+                          </span>
                           <span className={cn("font-semibold", (breadth?.avg_change_pct ?? 0) >= 0 ? "text-bull" : "text-bear")}>
                             {(breadth?.avg_change_pct ?? 0) >= 0 ? "+" : ""}
                             {(breadth?.avg_change_pct ?? 0).toFixed(2)}%
@@ -443,7 +455,7 @@ export default function CombatTerminalPage() {
                           领涨：{breadth?.top_sector ?? "待刷新"} · {breadth?.total ?? 0} 标的
                         </div>
                       </div>
-                      <div className="hidden w-14 shrink-0 flex-col items-end gap-1 sm:flex">
+                      <div className="hidden w-16 shrink-0 flex-col items-end gap-1 sm:flex">
                         <div className="flex h-2 w-full overflow-hidden rounded-full bg-surface">
                           <div className="h-full bg-[#14c878]" style={{ width: `${Math.max(8, breadth?.adv_ratio_pct ?? 50)}%` }} />
                           <div className="h-full flex-1 bg-[#ef455a]/75" />
@@ -456,27 +468,36 @@ export default function CombatTerminalPage() {
                   </BorderGlow>
 
                   <SpotlightCard
-                    className="obsidian-hairline rounded-xl border border-border bg-card p-3"
+                    className="obsidian-hairline flex flex-col justify-between rounded-xl border border-border bg-card p-3"
                     spotlightColor="rgba(229, 169, 60, 0.14)"
                   >
                     <div className="flex items-center justify-between font-mono text-[10.5px] uppercase tracking-[0.08em] text-text-2">
-                      <span>工作流篮子 (FLOW BASKET)</span>
-                      <StatusMark status="running" size={11} color="#14c878" />
+                      <span>全市场机会漏斗 · {(scannerPresetsResp?.presets.find((p) => p.id === scanPreset)?.name ?? scanPreset)}</span>
+                      <span className="rounded bg-surface px-1.5 py-0.5 text-[9.5px] text-accent-text">
+                        {snapshotQ.data?.source_mode === "live_exchange" ? "LIVE" : "BENCHMARK"}
+                      </span>
                     </div>
-                    <div className="tnum mt-1 flex items-baseline gap-2 font-display text-xl font-bold text-bull">
-                      <span>{cleanBasket.length} 只净池标的</span>
-                      {flow.excludedSymbols.length > 0 && (
-                        <span className="font-mono text-[11px] text-warn">已剔除 {flow.excludedSymbols.length}</span>
-                      )}
+                    <div className="tnum mt-1 flex items-baseline gap-2 font-display text-xl font-bold text-text">
+                      <span>{screenerRows.length} 只入围</span>
+                      <span className="font-mono text-[11px] font-normal text-text-2">
+                        L0 留存 {snapshotQ.data?.l0_eligible_pairs ?? screenerRows.length} / {snapshotQ.data?.total_pairs ?? 0}
+                      </span>
                     </div>
-                    <div className="mt-0.5 truncate font-mono text-[10.5px] text-text-2">
-                      {cleanBasket.slice(0, 3).join(", ") || "勾选下表标的入池"}
-                      {cleanBasket.length > 3 ? ` 等` : ""}
+                    <div className="mt-0.5 flex items-center justify-between font-mono text-[10.5px] text-text-2">
+                      <span className="truncate">
+                        领跑：{screenerRows.slice(0, 3).map((r) => r.symbol).join(", ") || "待扫盘"}
+                      </span>
+                      <Link
+                        to={`/factory?tab=compose`}
+                        className="shrink-0 font-semibold text-accent-text hover:underline"
+                      >
+                        去搭全市场策略 →
+                      </Link>
                     </div>
                   </SpotlightCard>
 
                   <SpotlightCard
-                    className="obsidian-hairline rounded-xl border border-border bg-card p-3"
+                    className="obsidian-hairline flex flex-col justify-between rounded-xl border border-border bg-card p-3"
                     spotlightColor="rgba(20, 200, 120, 0.12)"
                   >
                     <div className="flex items-center justify-between font-mono text-[10.5px] uppercase tracking-[0.08em] text-text-2">
@@ -496,63 +517,33 @@ export default function CombatTerminalPage() {
                       Sharpe {sharpe.toFixed(2)} · Paper {openPapers.length} 笔 ({avgPaperWin.toFixed(0)}%)
                     </div>
                   </SpotlightCard>
-
-                  <div className="obsidian-hairline flex flex-col justify-between rounded-xl border border-accent/35 bg-accent-soft/35 p-3">
-                    <div className="flex items-center justify-between font-mono text-[10.5px] uppercase tracking-[0.08em] text-accent-text">
-                      <span>闭环直通车 · NEXT STEP</span>
-                      <span>{snapshotQ.data?.source_mode === "live_exchange" ? "LIVE" : "BENCHMARK"}</span>
-                    </div>
-                    <div className="mt-1 text-[12px] font-semibold text-text">
-                      {flow.researchVerdict
-                        ? `AI 结论已就绪 (${flow.researchVerdict.rating})`
-                        : flow.radarAudited
-                        ? "已完成排雷，去 Step 3 AI 论证"
-                        : "选好行业与篮子后，送入雷达排雷"}
-                    </div>
-                    <div className="mt-1.5 flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={proceedToRadarStep}
-                        className="rounded-md bg-accent px-2.5 py-1 font-mono text-[10.5px] font-bold text-on-accent transition hover:brightness-110"
-                      >
-                        ② 雷达排雷 →
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => navigate("/factory?tab=backtest&universe=1")}
-                        className="rounded-md border border-border bg-card px-2.5 py-1 font-mono text-[10.5px] font-semibold text-text hover:border-accent/50"
-                      >
-                        ④ 直接组合回测
-                      </button>
-                    </div>
-                  </div>
                 </div>
               </motion.div>
             )}
           </AnimatePresence>
 
-          {/* 2栏不对称工作区：左/中 行业热力与筛选器列表 | 右 联动标的 K 线与行动抽屉 */}
-          <div className="grid min-h-0 flex-1 grid-cols-1 items-stretch gap-3.5 xl:grid-cols-[minmax(0,1.58fr)_400px] 2xl:grid-cols-[minmax(0,1.72fr)_440px]">
-            {/* 左/中主区：Koyfin 风格全市场行业热力图 + 多资产筛选表格 */}
-            <VoltCard voltBorder className="flex min-h-[520px] flex-col overflow-hidden">
+          {/* 2栏布局：左/中 全市场/行业机会矩阵 | 右 信号&Paper · K线精查 · 热点X 三合一实战轨 */}
+          <div className="grid min-h-0 flex-1 grid-cols-1 items-stretch gap-3.5 xl:grid-cols-[minmax(0,1.65fr)_400px] 2xl:grid-cols-[minmax(0,1.78fr)_440px]">
+            {/* 左/中主舞台：全市场 / 行业机会矩阵 */}
+            <VoltCard voltBorder className="flex min-h-[540px] flex-col overflow-hidden">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2.5">
                 <div className="flex flex-wrap items-center gap-2">
                   <BarChart3 className="size-4 text-accent-text" />
                   <span className="font-display text-[13.5px] font-bold text-text">
-                    {sectorMeta ? `${meta.shortLabel} · ${sectorMeta.name}` : `${meta.label} · 行业轮动与筛选器`}
+                    {localSectorMeta ? `${meta.shortLabel} · ${localSectorMeta.name}` : `${meta.label} · 行业轮动与机会矩阵`}
                   </span>
-                  {sector !== "all" && (
+                  {localSector !== "all" && (
                     <button
                       type="button"
-                      onClick={() => setSector("all")}
+                      onClick={() => setLocalSector("all")}
                       className="rounded-md border border-accent/40 bg-accent-soft px-2 py-0.5 font-mono text-[10px] font-semibold text-accent-text"
                     >
-                      查看全部行业 ×
+                      返回全部行业 ×
                     </button>
                   )}
                 </div>
 
-                {/* Preset Pills + Quick Search */}
+                {/* Preset Pills */}
                 <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10.5px]">
                   {(scannerPresetsResp?.presets ?? [
                     { id: "volume_surge", name: "放量突破" },
@@ -583,8 +574,19 @@ export default function CombatTerminalPage() {
                 {sectorHeatmap.length > 0 && (
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between font-mono text-[10.5px] uppercase tracking-[0.06em] text-text-2">
-                      <span>行业/赛道热力分布 (点击过滤，自动聚焦对应行业筛选器)</span>
+                      <span>行业 / 赛道热力分布 (点击下钻过滤，或直接发起组合回测 / AI 研判)</span>
                       <div className="flex items-center gap-2">
+                        {localSector !== "all" && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              navigate(`/research?tab=ai&symbol=${encodeURIComponent(`SECTOR:${localSector}`)}`)
+                            }
+                            className="rounded border border-accent/40 bg-accent-soft px-2 py-0.5 text-[10px] font-semibold text-accent-text hover:brightness-110"
+                          >
+                            AI 研判该行业 →
+                          </button>
+                        )}
                         {sectorHeatmap.length > 4 && (
                           <button
                             type="button"
@@ -598,7 +600,7 @@ export default function CombatTerminalPage() {
                     </div>
                     <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                       {(expandAllSectors ? sectorHeatmap : sectorHeatmap.slice(0, 4)).map((sec) => {
-                        const activeSec = sector === sec.sector_id;
+                        const activeSec = localSector === sec.sector_id;
                         const bull = sec.avg_change_pct >= 0;
                         const mktBadge =
                           sec.market_id === "a_share"
@@ -612,7 +614,7 @@ export default function CombatTerminalPage() {
                           <button
                             key={sec.sector_id}
                             type="button"
-                            onClick={() => setSector(activeSec ? "all" : sec.sector_id)}
+                            onClick={() => setLocalSector(activeSec ? "all" : sec.sector_id)}
                             className={cn(
                               "flex flex-col justify-between rounded-xl border px-3 py-2 text-left transition",
                               activeSec
@@ -659,46 +661,21 @@ export default function CombatTerminalPage() {
                   </div>
                 )}
 
-                {/* Zone B: Koyfin 风格高精度筛选表格 (勾选组成 Flow Basket，行点击联动右栏 K 线) */}
+                {/* Zone B: 全市场多标的机会评分矩阵（点击行在右轨查K线，行内直达 Paper/AI） */}
                 <div className="space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-text">
-                        多标的筛选矩阵 ({screenerRows.length} 只入围 · 已入篮 {flow.basketSymbols.length} 只)
-                      </span>
-                      <div className="relative">
-                        <Search className="pointer-events-none absolute left-2 top-1/2 size-3 -translate-y-1/2 text-text-3" />
-                        <input
-                          value={customPair}
-                          onChange={(e) => setCustomPair(e.target.value)}
-                          onKeyDown={(e) => e.key === "Enter" && applyCustomPair()}
-                          placeholder={`+ 自定义标的 (回车入篮)`}
-                          className="w-44 rounded-lg border border-border bg-surface py-1 pl-6 pr-2 font-mono text-[10.5px] text-text outline-none focus:border-accent"
-                        />
-                      </div>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10.5px]">
-                      <button
-                        type="button"
-                        onClick={() => setBasket(screenerRows.slice(0, 5).map((r) => r.symbol))}
-                        className="rounded-md border border-border bg-surface px-2.5 py-1 text-text-2 hover:border-accent/45 hover:text-text"
-                      >
-                        选当前 Top-5 入篮
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setBasket(screenerRows.slice(0, 10).map((r) => r.symbol))}
-                        className="rounded-md border border-border bg-surface px-2.5 py-1 text-text-2 hover:border-accent/45 hover:text-text"
-                      >
-                        选 Top-10
-                      </button>
-                      <button
-                        type="button"
-                        onClick={proceedToRadarStep}
-                        className="rounded-md border border-accent/45 bg-accent-soft px-2.5 py-1 font-semibold text-accent-text hover:brightness-110"
-                      >
-                        带篮子去雷达排雷 →
-                      </button>
+                    <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-text">
+                      多标的机会矩阵 ({screenerRows.length} 只入围 · 点击行在右栏精查 K 线)
+                    </span>
+                    <div className="relative">
+                      <Search className="pointer-events-none absolute left-2 top-1/2 size-3 -translate-y-1/2 text-text-3" />
+                      <input
+                        value={customPair}
+                        onChange={(e) => setCustomPair(e.target.value)}
+                        onKeyDown={(e) => e.key === "Enter" && applyCustomPair()}
+                        placeholder="过滤或输入标的回车查 K 线"
+                        className="w-52 rounded-lg border border-border bg-surface py-1 pl-6 pr-2 font-mono text-[10.5px] text-text outline-none focus:border-accent"
+                      />
                     </div>
                   </div>
 
@@ -706,21 +683,18 @@ export default function CombatTerminalPage() {
                     <table className="w-full text-left font-mono text-[11.5px]">
                       <thead>
                         <tr className="border-b border-border bg-surface/65 text-[10px] uppercase tracking-[0.06em] text-text-3">
-                          <th className="w-9 px-3 py-2">入篮</th>
                           <th className="px-3 py-2">标的</th>
                           <th className="px-3 py-2">所属行业</th>
                           <th className="px-3 py-2 text-right">最新价</th>
                           <th className="px-3 py-2 text-right">24h 涨跌</th>
                           <th className="px-3 py-2 text-right">24h 成交额</th>
                           <th className="px-3 py-2 text-right">量比</th>
-                          <th className="px-3 py-2 text-right">评分</th>
-                          <th className="px-3 py-2 text-right">操作</th>
+                          <th className="px-3 py-2 text-right">机会评分</th>
+                          <th className="px-3 py-2 text-right">快捷行动</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-border/50">
                         {screenerRows.slice(0, 18).map((item) => {
-                          const checked = flow.basketSymbols.includes(item.symbol);
-                          const isExcluded = flow.excludedSymbols.includes(item.symbol);
                           const isSelected = symbol === item.symbol;
                           const bull = item.change_24h_pct >= 0;
                           const pfx = currencyPrefixForSymbol(item.symbol);
@@ -736,29 +710,7 @@ export default function CombatTerminalPage() {
                                 isSelected ? "bg-accent-soft/45" : "hover:bg-surface-hover"
                               )}
                             >
-                              <td
-                                className="px-3 py-2"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  toggleBasketSymbol(item.symbol);
-                                }}
-                              >
-                                {checked ? (
-                                  <CheckSquare className="size-3.5 text-accent-text" />
-                                ) : (
-                                  <Square className="size-3.5 text-text-3" />
-                                )}
-                              </td>
-                              <td className="px-3 py-2 font-bold text-text">
-                                <div className="flex items-center gap-1.5">
-                                  <span>{item.symbol}</span>
-                                  {isExcluded && (
-                                    <span className="rounded bg-bear/15 px-1 py-0.5 text-[9px] font-semibold text-bear">
-                                      雷达隔离
-                                    </span>
-                                  )}
-                                </div>
-                              </td>
+                              <td className="px-3 py-2 font-bold text-text">{item.symbol}</td>
                               <td className="px-3 py-2 text-[10.5px] text-text-2">
                                 {item.sector_name || item.market_id}
                               </td>
@@ -791,8 +743,10 @@ export default function CombatTerminalPage() {
                                         promoteHitMut.mutate(
                                           { hitId: item.id!, openPaper: true },
                                           {
-                                            onSuccess: (r) =>
-                                              notify("已开启 Paper 模拟", `${r.symbol} 已加入模拟跟踪`, "bull"),
+                                            onSuccess: (r) => {
+                                              notify("已开启 Paper 模拟", `${r.symbol} 已加入模拟跟踪`, "bull");
+                                              setInspectorTab("signals");
+                                            },
                                           }
                                         )
                                       }
@@ -822,12 +776,12 @@ export default function CombatTerminalPage() {
               </div>
             </VoltCard>
 
-            {/* 右侧同步检查器：K线结构精查 / 信号与Paper / 热点X */}
+            {/* 右侧实战行动轨：信号 & Paper 观察 | K 线结构精查 | 突发热点 & X */}
             <VoltCard spotlight className="flex min-h-[480px] flex-col overflow-hidden">
               <div className="space-y-2 border-b border-border p-3">
                 <div className="flex items-center justify-between">
                   <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-text-2">
-                    右侧联动检视器 · {symbol}
+                    实战行动轨 · {symbol}
                   </span>
                   <button
                     type="button"
@@ -839,12 +793,12 @@ export default function CombatTerminalPage() {
                 </div>
                 <RubberSegment
                   items={[
-                    { value: "chart", label: "K线结构精查" },
                     { value: "signals", label: `信号/Paper (${openPapers.length + actionableSignals.length})` },
+                    { value: "chart", label: "K线结构精查" },
                     { value: "hotspots", label: `热点X (${hotspots?.items?.length ?? 0})` },
                   ]}
                   value={inspectorTab}
-                  onChange={(v) => setInspectorTab(v as "chart" | "signals" | "hotspots")}
+                  onChange={(v) => setInspectorTab(v as "signals" | "chart" | "hotspots")}
                   size="sm"
                   trackColor={isDark ? "#141821" : "#eef2f6"}
                   thumbColor="#e5a93c"
@@ -1002,7 +956,7 @@ export default function CombatTerminalPage() {
                     </div>
                     {actionableSignals.length === 0 ? (
                       <div className="rounded-lg border border-dashed border-border p-4 text-center text-[12px] text-text-3">
-                        暂无待决策信号。可将左侧扫描命中标的 +Paper，或在 Step 3 AI 投研后一键发布信号。
+                        暂无待决策信号。可在左侧机会矩阵点击 +Paper，或在投研室发布 AI 信号。
                       </div>
                     ) : (
                       actionableSignals.map((sig) => (
@@ -1058,20 +1012,28 @@ export default function CombatTerminalPage() {
                                   onClick={() => {
                                     const s = tk.includes("/") ? tk : `${tk}/USDT`;
                                     setSymbol(s);
-                                    if (!flow.basketSymbols.includes(s)) toggleBasketSymbol(s);
                                     setInspectorTab("chart");
                                   }}
                                   className="text-accent-text hover:underline"
                                 >
-                                  +${tk} 入篮并查看
+                                  +${tk} 查结构
                                 </button>
-                                <button
-                                  type="button"
-                                  onClick={() => navigate(`/research?tab=ai&symbol=${encodeURIComponent(`${tk}/USDT`)}`)}
-                                  className="inline-flex items-center gap-0.5 text-text-2 hover:text-text"
-                                >
-                                  <Sparkles className="size-2.5" /> AI 评估
-                                </button>
+                                <div className="flex items-center gap-2.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => navigate(`/factory?tab=compose&keyword=${encodeURIComponent(tk)}`)}
+                                    className="font-semibold text-accent-text hover:underline"
+                                  >
+                                    用此搭策略 →
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => navigate(`/research?tab=ai&symbol=${encodeURIComponent(`${tk}/USDT`)}`)}
+                                    className="inline-flex items-center gap-0.5 text-text-2 hover:text-text"
+                                  >
+                                    <Sparkles className="size-2.5" /> AI 评
+                                  </button>
+                                </div>
                               </div>
                             )}
                           </div>
