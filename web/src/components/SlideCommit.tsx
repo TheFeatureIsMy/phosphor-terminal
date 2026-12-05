@@ -355,7 +355,7 @@ const SlideCommit: React.FC<SlideCommitProps> = ({
       <style>{STYLE}</style>
       <motion.div
         ref={trackRef}
-        className="relative h-full w-full cursor-grab touch-none select-none [-webkit-touch-callout:none] [-webkit-tap-highlight-color:transparent] rounded-[var(--sc-radius)] [background:var(--sc-track)] group-data-[held]:cursor-grabbing group-data-[phase=pending]:cursor-default group-data-[phase=done]:cursor-default"
+        className="relative h-full w-full cursor-grab touch-none select-none border border-border [-webkit-touch-callout:none] [-webkit-tap-highlight-color:transparent] rounded-[var(--sc-radius)] [background:var(--sc-track)] group-data-[held]:cursor-grabbing group-data-[phase=pending]:cursor-default group-data-[phase=done]:cursor-default"
         style={{ transform: trackTransform }}
         onPointerDown={down}
       >
@@ -364,7 +364,7 @@ const SlideCommit: React.FC<SlideCommitProps> = ({
           style={{ opacity: say }}
           aria-hidden="true"
         >
-          <span className="[grid-area:1/1] [transition:opacity_200ms_ease,filter_200ms_ease] [color:color-mix(in_srgb,var(--sc-ink)_45%,transparent)] group-data-[phase=error]:opacity-0 group-data-[phase=error]:blur-[2px]">
+          <span className="[grid-area:1/1] [transition:opacity_200ms_ease,filter_200ms_ease] [color:color-mix(in_srgb,var(--text)_72%,transparent)] group-data-[phase=error]:opacity-0 group-data-[phase=error]:blur-[2px]">
             {label}
           </span>
           <span className="[grid-area:1/1] [transition:opacity_200ms_ease,filter_200ms_ease] [color:var(--sc-no)] opacity-0 blur-[2px] group-data-[phase=error]:opacity-100 group-data-[phase=error]:blur-none">

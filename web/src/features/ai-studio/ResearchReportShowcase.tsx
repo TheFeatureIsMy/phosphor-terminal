@@ -61,14 +61,14 @@ const RATING_LABEL: Record<string, { zh: string; tone: "bull" | "bear" | "warn" 
 };
 
 const STANCE_BADGE: Record<string, { label: string; cls: string }> = {
-  bullish: { label: "看多", cls: "border-[#14c878]/35 bg-[#14c878]/12 text-[#34d399]" },
-  buy: { label: "看多", cls: "border-[#14c878]/35 bg-[#14c878]/12 text-[#34d399]" },
-  long: { label: "看多", cls: "border-[#14c878]/35 bg-[#14c878]/12 text-[#34d399]" },
-  bearish: { label: "看空", cls: "border-[#ef455a]/35 bg-[#ef455a]/12 text-[#fb7185]" },
-  sell: { label: "看空", cls: "border-[#ef455a]/35 bg-[#ef455a]/12 text-[#fb7185]" },
-  short: { label: "看空", cls: "border-[#ef455a]/35 bg-[#ef455a]/12 text-[#fb7185]" },
-  cautious: { label: "谨慎", cls: "border-[#e5a93c]/35 bg-[#e5a93c]/12 text-[#f3c368]" },
-  neutral: { label: "中性", cls: "border-white/15 bg-white/[0.05] text-[#cbd5e1]" },
+  bullish: { label: "看多", cls: "border-bull/35 bg-bull-soft text-bull" },
+  buy: { label: "看多", cls: "border-bull/35 bg-bull-soft text-bull" },
+  long: { label: "看多", cls: "border-bull/35 bg-bull-soft text-bull" },
+  bearish: { label: "看空", cls: "border-bear/35 bg-bear-soft text-bear" },
+  sell: { label: "看空", cls: "border-bear/35 bg-bear-soft text-bear" },
+  short: { label: "看空", cls: "border-bear/35 bg-bear-soft text-bear" },
+  cautious: { label: "谨慎", cls: "border-accent/35 bg-accent-soft text-accent-text" },
+  neutral: { label: "中性", cls: "border-border bg-surface text-text-2" },
 };
 
 function getStanceMeta(stance: string) {
@@ -259,7 +259,7 @@ export function ResearchReportShowcase({
                 className={cn(
                   "rounded-md px-3 py-1 transition",
                   viewMode === "brief"
-                    ? "bg-[#e5a93c] font-semibold text-[#08090c]"
+                    ? "bg-accent font-semibold text-on-accent"
                     : "text-text-2 hover:text-text"
                 )}
               >
@@ -271,7 +271,7 @@ export function ResearchReportShowcase({
                 className={cn(
                   "inline-flex items-center gap-1 rounded-md px-3 py-1 transition",
                   viewMode === "dag"
-                    ? "bg-[#e5a93c] font-semibold text-[#08090c]"
+                    ? "bg-accent font-semibold text-on-accent"
                     : "text-text-2 hover:text-text"
                 )}
               >
@@ -330,11 +330,11 @@ export function ResearchReportShowcase({
                 promptText={displayPrompt}
               />
             ) : reportLoading ? (
-              <div className="flex justify-center rounded-2xl border border-white/[0.07] bg-[#0b0e15] py-14">
-                <LatticeLoader pattern="ripple" color="#e5a93c" label="LOADING REPORT" />
+              <div className="flex justify-center rounded-2xl border border-border bg-card py-14 shadow-card">
+                <LatticeLoader pattern="ripple" color={isDark ? "#e5a93c" : "#c26d0b"} label="LOADING REPORT" />
               </div>
             ) : !report ? (
-              <div className="rounded-2xl border border-white/[0.08] bg-[#0b0e15] p-6 text-[13px] text-[#94a3b8]">
+              <div className="rounded-2xl border border-border bg-card p-6 text-[13px] text-text-2 shadow-card">
                 {focusedRun?.error_message || focusedRun?.final_decision || "该研究暂无结构化 v2 研报内容，点击上方「追问 / 重跑」可重新生成。"}
               </div>
             ) : (
@@ -396,14 +396,14 @@ export function ResearchReportShowcase({
                     <div className="space-y-3.5">
                       <div>
                         <div className="flex items-center justify-between text-xs">
-                          <span className="text-[#94a3b8]">研究置信度</span>
-                          <span className="tnum font-mono text-[15px] font-bold text-[#34d399]">
+                          <span className="text-text-2">研究置信度</span>
+                          <span className="tnum font-mono text-[15px] font-bold text-bull">
                             {confPct}%
                           </span>
                         </div>
-                        <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-white/[0.07]">
+                        <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-surface-2">
                           <div
-                            className="h-full rounded-full bg-[#14c878] transition-all duration-500"
+                            className="h-full rounded-full bg-bull transition-all duration-500"
                             style={{ width: `${Math.max(4, confPct)}%` }}
                           />
                         </div>
@@ -411,22 +411,22 @@ export function ResearchReportShowcase({
 
                       <div>
                         <div className="flex items-center justify-between text-xs">
-                          <span className="text-[#94a3b8]">认知不确定性</span>
-                          <span className="tnum font-mono text-[15px] font-bold text-[#f3c368]">
+                          <span className="text-text-2">认知不确定性</span>
+                          <span className="tnum font-mono text-[15px] font-bold text-accent-text">
                             {uncertPct}%
                           </span>
                         </div>
-                        <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-white/[0.07]">
+                        <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-surface-2">
                           <div
-                            className="h-full rounded-full bg-[#e5a93c] transition-all duration-500"
+                            className="h-full rounded-full bg-accent transition-all duration-500"
                             style={{ width: `${Math.max(4, uncertPct)}%` }}
                           />
                         </div>
                       </div>
 
-                      <div className="flex items-center justify-between border-t border-white/[0.06] pt-2.5 text-xs">
-                        <span className="text-[#94a3b8]">参与视角 / 事实锚点</span>
-                        <span className="tnum font-mono text-[#e2e8f0]">
+                      <div className="flex items-center justify-between border-t border-border pt-2.5 text-xs">
+                        <span className="text-text-2">参与视角 / 事实锚点</span>
+                        <span className="tnum font-mono text-text">
                           {opinions.length} 席观点 · {report.facts?.length ?? 0} 条事实
                         </span>
                       </div>
@@ -506,39 +506,39 @@ export function ResearchReportShowcase({
 
                 {/* 2. Bull vs Bear Duel Arena */}
                 {(bullEntry || bearEntry) && (
-                  <section className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0b0e15]">
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.07] px-5 py-3.5">
-                      <h3 className="font-display text-[15px] font-bold text-[#f1f5f9]">
+                  <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-card">
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3.5">
+                      <h3 className="font-display text-[15px] font-bold text-text">
                         多空对抗核心交锋
                       </h3>
                       <div className="flex items-center gap-3 font-mono text-[11px]">
-                        <span className="text-[#34d399]">多头信念 {bullScore}%</span>
-                        <div className="flex h-2 w-36 overflow-hidden rounded-full bg-white/[0.08]">
+                        <span className="text-bull">多头信念 {bullScore}%</span>
+                        <div className="flex h-2 w-36 overflow-hidden rounded-full bg-surface-2">
                           <div
-                            className="h-full bg-[#14c878] transition-all duration-500"
+                            className="h-full bg-bull transition-all duration-500"
                             style={{ width: `${bullSharePct}%` }}
                           />
                           <div
-                            className="h-full bg-[#ef455a] transition-all duration-500"
+                            className="h-full bg-bear transition-all duration-500"
                             style={{ width: `${100 - bullSharePct}%` }}
                           />
                         </div>
-                        <span className="text-[#fb7185]">空头反证 {bearScore}%</span>
+                        <span className="text-bear">空头反证 {bearScore}%</span>
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 divide-y divide-white/[0.07] md:grid-cols-2 md:divide-x md:divide-y-0">
+                    <div className="grid grid-cols-1 divide-y divide-border md:grid-cols-2 md:divide-x md:divide-y-0">
                       {/* Bull Column */}
-                      <div className="space-y-3 bg-[#14c878]/[0.03] p-5">
+                      <div className="space-y-3 bg-bull/[0.04] p-5">
                         <div className="flex items-center justify-between">
-                          <span className="inline-flex items-center gap-1.5 font-display text-[14px] font-bold text-[#34d399]">
+                          <span className="inline-flex items-center gap-1.5 font-display text-[14px] font-bold text-bull">
                             <TrendingUp className="size-4" /> Bull 多头研究员
                           </span>
-                          <span className="tnum font-mono text-[11px] font-semibold text-[#34d399]">
+                          <span className="tnum font-mono text-[11px] font-semibold text-bull">
                             信念 {bullScore}%
                           </span>
                         </div>
-                        <p className="text-[13.5px] leading-relaxed text-[#e2e8f0]">
+                        <p className="text-[13.5px] leading-relaxed text-text">
                           {bullEntry?.[1]?.reasoning || "未提供明确多头顺势依据"}
                         </p>
                         {(bullEntry?.[1]?.key_factors ?? []).length > 0 && (
@@ -546,7 +546,7 @@ export function ResearchReportShowcase({
                             {bullEntry![1].key_factors.map((kf, i) => (
                               <span
                                 key={i}
-                                className="rounded-md border border-[#14c878]/25 bg-[#14c878]/10 px-2 py-0.5 font-mono text-[10.5px] text-[#a7f3d0]"
+                                className="rounded-md border border-bull/25 bg-bull/10 px-2 py-0.5 font-mono text-[10.5px] text-bull"
                               >
                                 {kf}
                               </span>
@@ -556,16 +556,16 @@ export function ResearchReportShowcase({
                       </div>
 
                       {/* Bear Column */}
-                      <div className="space-y-3 bg-[#ef455a]/[0.03] p-5">
+                      <div className="space-y-3 bg-bear/[0.04] p-5">
                         <div className="flex items-center justify-between">
-                          <span className="inline-flex items-center gap-1.5 font-display text-[14px] font-bold text-[#fb7185]">
+                          <span className="inline-flex items-center gap-1.5 font-display text-[14px] font-bold text-bear">
                             <TrendingDown className="size-4" /> Bear 空头风控官
                           </span>
-                          <span className="tnum font-mono text-[11px] font-semibold text-[#fb7185]">
+                          <span className="tnum font-mono text-[11px] font-semibold text-bear">
                             反证 {bearScore}%
                           </span>
                         </div>
-                        <p className="text-[13.5px] leading-relaxed text-[#e2e8f0]">
+                        <p className="text-[13.5px] leading-relaxed text-text">
                           {bearEntry?.[1]?.reasoning || "未提供额外空头反证"}
                         </p>
                         {(bearEntry?.[1]?.key_factors ?? []).length > 0 && (
@@ -573,7 +573,7 @@ export function ResearchReportShowcase({
                             {bearEntry![1].key_factors.map((kf, i) => (
                               <span
                                 key={i}
-                                className="rounded-md border border-[#ef455a]/25 bg-[#ef455a]/10 px-2 py-0.5 font-mono text-[10.5px] text-[#fecdd3]"
+                                className="rounded-md border border-bear/25 bg-bear/10 px-2 py-0.5 font-mono text-[10.5px] text-bear"
                               >
                                 {kf}
                               </span>
@@ -595,39 +595,39 @@ export function ResearchReportShowcase({
 
                 {/* 4. 4-Seat Specialist Analyst Matrix (Unified Hairline Grid) */}
                 {analystCards.some((a) => a.op) && (
-                  <section className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0b0e15]">
-                    <div className="flex items-center justify-between border-b border-white/[0.07] px-5 py-3">
-                      <h3 className="font-display text-[15px] font-bold text-[#f1f5f9]">
+                  <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-card">
+                    <div className="flex items-center justify-between border-b border-border px-5 py-3">
+                      <h3 className="font-display text-[15px] font-bold text-text">
                         四维专职分析师证据面板
                       </h3>
-                      <span className="font-mono text-[11px] text-[#94a3b8]">
+                      <span className="font-mono text-[11px] text-text-2">
                         技术 · 催化 · 情绪 · 基本面并行取证
                       </span>
                     </div>
-                    <div className="grid grid-cols-1 divide-y divide-white/[0.06] md:grid-cols-2 md:divide-x">
+                    <div className="grid grid-cols-1 divide-y divide-border md:grid-cols-2 md:divide-x">
                       {analystCards.map((item) => {
                         const op = item.op;
                         const st = getStanceMeta(op?.stance ?? "neutral");
                         return (
                           <div key={item.key} className="space-y-2.5 p-4.5">
                             <div className="flex items-center justify-between gap-2">
-                              <span className="flex items-center gap-1.5 font-semibold text-[13.5px] text-[#f1f5f9]">
-                                {item.key === "market" && <Activity className="size-3.5 text-[#38bdf8]" />}
-                                {item.key === "news" && <Newspaper className="size-3.5 text-[#a78bfa]" />}
-                                {item.key === "social" && <Sparkles className="size-3.5 text-[#f472b6]" />}
-                                {item.key === "fundamentals" && <ShieldAlert className="size-3.5 text-[#e5a93c]" />}
+                              <span className="flex items-center gap-1.5 font-semibold text-[13.5px] text-text">
+                                {item.key === "market" && <Activity className="size-3.5 text-info" />}
+                                {item.key === "news" && <Newspaper className="size-3.5 text-violet" />}
+                                {item.key === "social" && <Sparkles className="size-3.5 text-bear" />}
+                                {item.key === "fundamentals" && <ShieldAlert className="size-3.5 text-accent-text" />}
                                 {op?.role || item.title}
                               </span>
                               <div className="flex items-center gap-2 font-mono text-[10.5px]">
                                 <span className={cn("rounded border px-1.5 py-0.5", st.cls)}>
                                   {st.label}
                                 </span>
-                                <span className="tnum text-[#94a3b8]">
+                                <span className="tnum text-text-2">
                                   {op ? `${Math.round((op.confidence ?? 0) * 100)}%` : "—"}
                                 </span>
                               </div>
                             </div>
-                            <p className="text-[13px] leading-relaxed text-[#cbd5e1]">
+                            <p className="text-[13px] leading-relaxed text-text-2">
                               {op?.reasoning || "本次快照未包含该维度独立证据，已自动降低权重。"}
                             </p>
                             {(op?.key_factors ?? []).length > 0 && (
@@ -635,7 +635,7 @@ export function ResearchReportShowcase({
                                 {op!.key_factors.map((kf, i) => (
                                   <span
                                     key={i}
-                                    className="rounded bg-white/[0.05] px-2 py-0.5 font-mono text-[10px] text-[#94a3b8]"
+                                    className="rounded border border-border bg-surface px-2 py-0.5 font-mono text-[10px] text-text-2"
                                   >
                                     {kf}
                                   </span>
@@ -650,23 +650,23 @@ export function ResearchReportShowcase({
                 )}
 
                 {/* 4. 4-Layer Evidence Isolation Ledger */}
-                <section className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0b0e15]">
-                  <div className="flex items-center justify-between border-b border-white/[0.07] px-5 py-3">
-                    <h3 className="font-display text-[15px] font-bold text-[#f1f5f9]">
+                <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-card">
+                  <div className="flex items-center justify-between border-b border-border px-5 py-3">
+                    <h3 className="font-display text-[15px] font-bold text-text">
                       四层证据隔离核查台
                     </h3>
-                    <span className="font-mono text-[10.5px] text-[#94a3b8]">
+                    <span className="font-mono text-[10.5px] text-text-2">
                       隔离「客观行情数据」与「主观模型判断」
                     </span>
                   </div>
-                  <div className="grid grid-cols-1 divide-y divide-white/[0.06] md:grid-cols-2 md:divide-x">
+                  <div className="grid grid-cols-1 divide-y divide-border md:grid-cols-2 md:divide-x">
                     <div className="space-y-2 p-5">
-                      <div className="flex items-center gap-1.5 font-mono text-[11px] font-semibold text-[#34d399]">
+                      <div className="flex items-center gap-1.5 font-mono text-[11px] font-semibold text-bull">
                         <CheckCircle2 className="size-3.5" /> 客观事实基线 (FACTS)
                       </div>
-                      <ul className="space-y-1.5 text-[13px] leading-relaxed text-[#cbd5e1]">
+                      <ul className="space-y-1.5 text-[13px] leading-relaxed text-text-2">
                         {(report.facts ?? []).length === 0 ? (
-                          <li className="text-[#94a3b8]">暂无结构化事实条目</li>
+                          <li className="text-text-3">暂无结构化事实条目</li>
                         ) : (
                           report.facts.map((f, i) => <li key={i}>• {f}</li>)
                         )}
@@ -674,28 +674,28 @@ export function ResearchReportShowcase({
                     </div>
 
                     <div className="space-y-2 p-5">
-                      <div className="font-mono text-[11px] font-semibold text-[#f3c368]">
+                      <div className="font-mono text-[11px] font-semibold text-accent-text">
                         模型逻辑解读
                       </div>
-                      <p className="text-[13px] leading-relaxed text-[#cbd5e1]">
+                      <p className="text-[13px] leading-relaxed text-text-2">
                         {report.model_interpretation || "—"}
                       </p>
                     </div>
 
                     <div className="space-y-2 p-5">
-                      <div className="font-mono text-[11px] font-semibold text-[#60a5fa]">
+                      <div className="font-mono text-[11px] font-semibold text-info">
                         策略与仓位影响
                       </div>
-                      <p className="text-[13px] leading-relaxed text-[#cbd5e1]">
+                      <p className="text-[13px] leading-relaxed text-text-2">
                         {report.strategy_impact || report.trading_implication || "—"}
                       </p>
                     </div>
 
                     <div className="space-y-2 p-5">
-                      <div className="flex items-center gap-1.5 font-mono text-[11px] font-semibold text-[#fb7185]">
+                      <div className="flex items-center gap-1.5 font-mono text-[11px] font-semibold text-bear">
                         <ShieldAlert className="size-3.5" /> 风险警示与失效边界 ({report.risk_level})
                       </div>
-                      <p className="text-[13px] leading-relaxed text-[#cbd5e1]">
+                      <p className="text-[13px] leading-relaxed text-text-2">
                         {report.risk_warning || "严格执行 L4 硬止损与仓位上限控制。"}
                       </p>
                     </div>
@@ -704,12 +704,12 @@ export function ResearchReportShowcase({
 
                 {/* 5. Signal Candidates -> Strategy DSL Modal */}
                 {(candidates ?? []).length > 0 && (
-                  <section className="rounded-2xl border border-[#e5a93c]/25 bg-[#0f131c] p-5">
+                  <section className="rounded-2xl border border-accent/25 bg-accent-soft/35 p-5 shadow-card">
                     <div className="mb-3 flex items-center justify-between">
-                      <h3 className="font-display text-[15px] font-bold text-[#f1f5f9]">
+                      <h3 className="font-display text-[15px] font-bold text-text">
                         可转化策略信号候选 ({candidates!.length})
                       </h3>
-                      <span className="font-mono text-[10.5px] text-[#94a3b8]">
+                      <span className="font-mono text-[10.5px] text-text-2">
                         需人工滑动确认写入策略工坊，禁止直连实盘
                       </span>
                     </div>
@@ -717,22 +717,22 @@ export function ResearchReportShowcase({
                       {candidates!.map((c) => (
                         <div
                           key={c.id}
-                          className="flex flex-col justify-between gap-3 rounded-xl border border-white/[0.08] bg-[#0a0d14] p-4"
+                          className="flex flex-col justify-between gap-3 rounded-xl border border-border bg-card p-4 shadow-card"
                         >
                           <div className="space-y-1.5">
                             <div className="flex items-center justify-between">
                               <span className="font-display text-[14px] font-bold text-text">
                                 {c.symbol} · {c.direction.toUpperCase()}
                               </span>
-                              <span className="tnum font-mono text-[11px] text-[#f3c368]">
+                              <span className="tnum font-mono text-[11px] text-accent-text">
                                 置信 {Math.round(c.confidence * 100)}% · {c.time_horizon}
                               </span>
                             </div>
-                            <p className="text-[12.5px] leading-relaxed text-[#cbd5e1]">
+                            <p className="text-[12.5px] leading-relaxed text-text-2">
                               {c.reasoning || c.entry_logic}
                             </p>
                           </div>
-                          <div className="flex justify-end border-t border-white/[0.06] pt-2.5">
+                          <div className="flex justify-end border-t border-border pt-2.5">
                             <VoltButton
                               size="sm"
                               disabled={generateDraft.isPending}
@@ -805,9 +805,9 @@ export function ResearchReportShowcase({
                     label="右滑确认写入策略工坊"
                     doneLabel="已写入策略工坊"
                     disabled={!draft.dsl_valid || confirmDraft.isPending}
-                    successColor="#14c878"
-                    trackColor="#181c26"
-                    handleColor="#e5a93c"
+                    successColor={isDark ? "#14c878" : "#059669"}
+                    trackColor={isDark ? "#181c26" : "#f0f2f5"}
+                    handleColor={isDark ? "#e5a93c" : "#c26d0b"}
                     width={240}
                     onConfirm={async () => {
                       const confirmed = await confirmDraft.mutateAsync(draft.id);
@@ -820,7 +820,7 @@ export function ResearchReportShowcase({
             </div>
           }
         >
-          <pre className="max-h-[360px] overflow-auto rounded-xl border border-white/[0.08] bg-[#07090d] p-4 font-mono text-[11.5px] leading-relaxed text-[#cbd5e1]">
+          <pre className="max-h-[360px] overflow-auto rounded-xl border border-border bg-surface p-4 font-mono text-[11.5px] leading-relaxed text-text">
             {JSON.stringify(draft.rule_dsl, null, 2)}
           </pre>
           {draft.dsl_errors.length > 0 && (

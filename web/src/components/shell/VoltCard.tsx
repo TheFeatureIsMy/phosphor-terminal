@@ -1,4 +1,5 @@
 import { cn } from "@/lib/utils";
+import { useTheme } from "@/theme/ThemeProvider";
 import { useRef, useState, type HTMLAttributes } from "react";
 
 /**
@@ -16,6 +17,7 @@ export function VoltCard({
   voltBorder?: boolean;
   spotlight?: boolean;
 }) {
+  const { isDark } = useTheme();
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ x: 0, y: 0 });
   const [spotOpacity, setSpotOpacity] = useState(0);
@@ -34,7 +36,9 @@ export function VoltCard({
         "obsidian-hairline relative overflow-hidden rounded-xl border bg-card shadow-card transition-all duration-200",
         "hover:-translate-y-0.5 hover:shadow-elevated",
         voltBorder
-          ? "border-accent/45 hover:border-accent/65 shadow-[0_0_28px_-8px_var(--glow-accent)]"
+          ? isDark
+            ? "border-accent/45 hover:border-accent/65 shadow-[0_0_28px_-8px_var(--glow-accent)]"
+            : "border-accent/35 hover:border-accent/60 shadow-card"
           : "border-border hover:border-border-hover",
         className
       )}
@@ -45,7 +49,9 @@ export function VoltCard({
           className="pointer-events-none absolute inset-0 transition-opacity duration-300"
           style={{
             opacity: spotOpacity,
-            background: `radial-gradient(480px circle at ${pos.x}px ${pos.y}px, rgba(229, 169, 60, 0.11), transparent 65%)`,
+            background: isDark
+              ? `radial-gradient(480px circle at ${pos.x}px ${pos.y}px, rgba(229, 169, 60, 0.11), transparent 65%)`
+              : `radial-gradient(440px circle at ${pos.x}px ${pos.y}px, rgba(15, 23, 42, 0.03), transparent 65%)`,
           }}
         />
       )}

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Bell, EyeOff, Globe, OctagonAlert, Search, Settings, ShieldCheck } from "lucide-react";
+import { Bell, EyeOff, Globe, Moon, OctagonAlert, Search, Settings, ShieldCheck, SunMedium } from "lucide-react";
 import CallChip from "@/components/CallChip";
 import CountUp from "@/components/CountUp";
 import DecryptedText from "@/components/DecryptedText";
@@ -57,7 +57,7 @@ export function GlobalStatusBar({
   const { data: readiness } = useLiveReadiness();
   const { data: dashboard } = useDashboard();
   const { zenMode, toggleZen } = useZenMode();
-  const { isDark } = useTheme();
+  const { isDark, preference, toggle: toggleTheme } = useTheme();
   const { market, setMarket } = useMarketScope();
   const [showEmergency, setShowEmergency] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
@@ -190,9 +190,9 @@ export function GlobalStatusBar({
                   argument={exchangeOk ? "LIVE" : "STANDBY"}
                   status={exchangeOk ? "done" : "idle"}
                   size={11}
-                  color="#949ba6"
-                  doneColor="#14c878"
-                  surfaceColor="#12151c"
+                  color={isDark ? "#949ba6" : "#64748b"}
+                  doneColor={isDark ? "#14c878" : "#059669"}
+                  surfaceColor="var(--surface)"
                 />
               </div>
             </>
@@ -221,11 +221,11 @@ export function GlobalStatusBar({
                 className={cn(
                   "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 font-mono text-[11px] font-semibold transition",
                   liveReady
-                    ? "border-[#14c878]/35 bg-[#14c878]/10 text-[#14c878] hover:border-[#14c878]/60"
+                    ? "border-bull/35 bg-bull/10 text-bull hover:border-bull/60"
                     : "border-border bg-surface text-text-2 hover:border-accent/45 hover:text-text"
                 )}
               >
-                <ShieldCheck className={cn("size-3.5", liveReady ? "text-[#14c878]" : "text-[#e5a93c]")} />
+                <ShieldCheck className={cn("size-3.5", liveReady ? "text-bull" : "text-accent-text")} />
                 <span>
                   {checks.length > 0 ? `${modeLabel} · ${passedCount}/${checks.length}` : modeLabel}
                 </span>
@@ -258,6 +258,19 @@ export function GlobalStatusBar({
                 <span className="hidden sm:inline">⌘K</span>
               </button>
 
+              <WarmTooltip
+                content={`切换主题（当前：${isDark ? "Obsidian 暗夜" : "Editorial 晨曦"}${preference === "system" ? " · 跟随系统" : ""}）`}
+              >
+                <button
+                  type="button"
+                  onClick={(e) => toggleTheme({ clientX: e.clientX, clientY: e.clientY })}
+                  aria-label="切换日夜主题"
+                  className="rounded-lg border border-border bg-surface p-1.5 text-text-2 transition hover:border-accent/45 hover:text-accent-text"
+                >
+                  {isDark ? <SunMedium className="size-4" /> : <Moon className="size-4" />}
+                </button>
+              </WarmTooltip>
+
               <Link
                 to="/settings"
                 aria-label="打开工作站设置"
@@ -272,10 +285,11 @@ export function GlobalStatusBar({
                 onClick={() => setShowNotifications((v) => !v)}
                 className="relative rounded-lg border border-border bg-surface p-1.5 text-text-2 transition hover:border-border-hover hover:text-text"
                 title="通知中心"
+                aria-label="打开通知告警"
               >
                 <Bell className="size-4" />
                 {unreadAlerts > 0 && (
-                  <span className="absolute -right-0.5 -top-0.5 size-2 rounded-full bg-[#e5a93c] shadow-[0_0_6px_#e5a93c]" />
+                  <span className="absolute -right-0.5 -top-0.5 size-2 rounded-full bg-accent shadow-glow-accent" />
                 )}
               </button>
             </>

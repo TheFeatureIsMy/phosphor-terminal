@@ -136,8 +136,8 @@ export default function DashboardPage() {
       />
 
       <div className={zenMode ? "grid grid-cols-1 gap-4" : "grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_320px]"}>
-        <BorderGlow glowColor="40 76 57" backgroundColor="#0f1218" borderRadius={12}>
-          <div className="flex items-end justify-between gap-4 border-b border-white/[0.08] px-5 py-4">
+        <BorderGlow glowColor="40 76 57" backgroundColor="var(--card)" borderRadius={12}>
+          <div className="flex items-end justify-between gap-4 border-b border-border px-5 py-4">
             <div>
               <div className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-3">
                 {symbol} · {timeframe} · {meta.label}公开行情

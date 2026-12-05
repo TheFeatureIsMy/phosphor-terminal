@@ -246,19 +246,23 @@ export function RadarScannerRibbon({
   const activeSignalsCount = slots.filter((s) => s.hasSignal).length;
 
   return (
-    <BorderGlow glowColor="40 76 57" backgroundColor="#0f1218" borderRadius={12}>
+    <BorderGlow glowColor="40 76 57" backgroundColor={isDark ? "#0f1218" : "var(--card)"} borderRadius={12}>
       <div className="p-3.5">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2.5 font-mono text-[11px]">
-            <StatusMark status={paused ? "done" : "running"} size={13} color={scanning ? "#14c878" : "#e5a93c"} />
-            <span className="font-bold uppercase tracking-[0.08em] text-[#e5a93c]">
+            <StatusMark
+              status={paused ? "done" : "running"}
+              size={13}
+              color={scanning ? (isDark ? "#14c878" : "#059669") : isDark ? "#e5a93c" : "#c26d0b"}
+            />
+            <span className="font-bold uppercase tracking-[0.08em] text-accent-text">
               {marketLabel} 实时狩猎声波带 · {scanning ? "全市场扫盘定位中…" : `巡检 ${currentScanningSlot?.symbol ?? "—"}`}
             </span>
-            <span className="hidden text-[#949ba6] sm:inline">
-              | 捕获 <strong className="text-white">{activeSignalsCount}</strong> 个异动目标（点击声波峰值切换主舞台）
+            <span className="hidden text-text-2 sm:inline">
+              | 捕获 <strong className="text-text">{activeSignalsCount}</strong> 个异动目标（点击声波峰值切换主舞台）
             </span>
             {hoveredSlot && (
-              <span className="rounded border border-white/10 bg-[#141821] px-2 py-0.5 text-[10.5px] text-white">
+              <span className="rounded border border-border bg-surface px-2 py-0.5 text-[10.5px] text-text">
                 {hoveredSlot.symbol} · {hoveredSlot.hasSignal ? `异动分 ${hoveredSlot.score}` : "平稳监控"}
               </span>
             )}
@@ -267,13 +271,13 @@ export function RadarScannerRibbon({
           <div className="flex items-center gap-2">
             <ShinyText
               text={wsLive ? "WS STREAM LIVE" : paused ? "PAUSED" : "POLLING ACTIVE"}
-              color={wsLive ? (isDark ? "#14c878" : "#059669") : isDark ? "#e5a93c" : "#b45309"}
+              color={wsLive ? (isDark ? "#14c878" : "#059669") : isDark ? "#e5a93c" : "#9a4a06"}
               shineColor={isDark ? "#ffffff" : "#f59e0b"}
             />
             <button
               type="button"
               onClick={() => setPaused((p) => !p)}
-              className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-[#141821] px-2.5 py-1 font-mono text-[10.5px] text-[#cbd5e1] transition hover:border-[#e5a93c]/50"
+              className="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-2.5 py-1 font-mono text-[10.5px] text-text-2 transition hover:border-accent/50 hover:text-text"
             >
               {paused ? <Play className="size-3" /> : <Pause className="size-3" />}
               {paused ? "恢复" : "暂停"}
@@ -281,7 +285,7 @@ export function RadarScannerRibbon({
           </div>
         </div>
 
-        <div className="relative h-[72px] w-full overflow-hidden rounded-lg bg-[#090b10]">
+        <div className="relative h-[72px] w-full overflow-hidden rounded-lg border border-border/60 bg-surface">
           <canvas
             ref={canvasRef}
             onMouseMove={(e) => setHoveredIdx(slotAtX(e.clientX))}

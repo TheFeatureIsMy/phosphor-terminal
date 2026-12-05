@@ -419,15 +419,16 @@ function SignalDetailDrawer({ signalId, onClose }: { signalId: string; onClose: 
             </div>
           ) : (
             <>
-              <div className="flex items-center justify-around rounded-xl border border-white/[0.08] bg-[#121620] p-3">
+              <div className="flex items-center justify-around rounded-xl border border-border bg-surface p-3">
                 <CometDial
                   value={Math.min(100, Math.max(0, Math.round(Number(d.score ?? 0))))}
                   min={0}
                   max={100}
                   unit="分"
                   label="信号评分"
-                  accent="#e5a93c"
-                  ink="#eef0f3"
+                  accent="var(--accent)"
+                  ink="var(--text)"
+                  trackColor="var(--surface-2)"
                   size={108}
                   disabled
                 />
@@ -437,8 +438,9 @@ function SignalDetailDrawer({ signalId, onClose }: { signalId: string; onClose: 
                   max={100}
                   unit="%"
                   label="模型置信"
-                  accent="#14c878"
-                  ink="#eef0f3"
+                  accent="var(--bull)"
+                  ink="var(--text)"
+                  trackColor="var(--surface-2)"
                   size={108}
                   disabled
                 />
@@ -476,7 +478,7 @@ function SignalDetailDrawer({ signalId, onClose }: { signalId: string; onClose: 
               {d.reasoning != null && (
                 <div>
                   <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-text-3">理由</div>
-                  <div className="mt-1.5 rounded-lg border border-white/[0.06] bg-[#121620] p-3 text-[12.5px] leading-relaxed text-text-2">
+                  <div className="mt-1.5 rounded-lg border border-border bg-surface p-3 text-[12.5px] leading-relaxed text-text-2">
                     {String(d.reasoning)}
                   </div>
                 </div>

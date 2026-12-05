@@ -12,6 +12,7 @@ import SpotlightCard from "@/components/SpotlightCard";
 import { DeskChart, type DeskCandle, type DeskMarker, type DeskPriceLine } from "@/components/desk/DeskChart";
 import { EmptyState } from "@/components/shell/EmptyState";
 import { api } from "@/lib/api";
+import { useTheme } from "@/theme/ThemeProvider";
 import type {
   ManipulationCaseDetail,
   ManipulationCaseSummary,
@@ -73,6 +74,7 @@ export function RadarReplayStage({
   onOpenCreate: () => void;
   onOpenCaseDetail?: (caseId: string) => void;
 }) {
+  const { isDark } = useTheme();
   const [timeframe, setTimeframe] = useState("1h");
   const [stepIdx, setStepIdx] = useState(0);
   const [autoReplay, setAutoReplay] = useState(false);
@@ -91,7 +93,11 @@ export function RadarReplayStage({
 
   const stageKey = (caseDetail?.lifecycle_stage ?? activeCase?.lifecycle_stage ?? "standby").toLowerCase();
   const isDanger = leadScorePct >= 70;
-  const accentHex = leadScorePct >= 70 ? "#ef455a" : leadScorePct >= 40 ? "#e5a93c" : "#14c878";
+  const accentHex = leadScorePct >= 70
+    ? (isDark ? "#ef455a" : "#d92d20")
+    : leadScorePct >= 40
+    ? (isDark ? "#e5a93c" : "#c26d0b")
+    : (isDark ? "#14c878" : "#059669");
 
   const whaleIntentText = useMemo(() => {
     if (caseDetail?.trading_signal?.aggressive?.rationale) {
@@ -237,24 +243,30 @@ export function RadarReplayStage({
   return (
     <div className="flex flex-col gap-3.5">
       {/* 主舞台 A: 主力作案过程「一键回放」与意图拆解 */}
-      <BorderGlow glowColor={isDanger ? "352 84 60" : "40 76 57"} backgroundColor="#0f1218" borderRadius={14}>
+      <BorderGlow
+        glowColor={isDanger ? "352 84 60" : "40 76 57"}
+        backgroundColor={isDark ? "#0f1218" : "var(--card)"}
+        borderRadius={14}
+      >
         <div className="flex flex-col gap-3.5 p-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
-                <RadarIcon className="size-4 text-[#e5a93c]" />
-                <span className="text-sm font-bold text-white">{symbol}</span>
+                <RadarIcon className="size-4 text-accent-text" />
+                <span className="text-sm font-bold text-text">{symbol}</span>
                 <span
                   className="rounded px-2 py-0.5 font-bold"
                   style={{
-                    backgroundColor: isDanger ? "rgba(239,69,90,0.16)" : "rgba(229,169,60,0.14)",
+                    backgroundColor: isDanger
+                      ? isDark ? "rgba(239,69,90,0.16)" : "rgba(217,45,32,0.10)"
+                      : isDark ? "rgba(229,169,60,0.14)" : "rgba(194,109,11,0.10)",
                     color: accentHex,
                   }}
                 >
                   {caseDetail?.manipulation_type ?? activeCase?.manipulation_type ?? (lead ? `风险评级 ${lead.risk_level.toUpperCase()}` : "实时监测待命")}
                 </span>
                 {activeCase && (
-                  <span className="text-[#949ba6]">
+                  <span className="text-text-2">
                     置信度 {normPct(activeCase.confidence)}%
                   </span>
                 )}
@@ -262,14 +274,14 @@ export function RadarReplayStage({
                   <button
                     type="button"
                     onClick={() => onOpenCaseDetail(activeCase.id)}
-                    className="text-[#e5a93c] hover:underline"
+                    className="text-accent-text hover:underline"
                   >
                     打开深度裁决卷宗 →
                   </button>
                 )}
               </div>
-              <p className="mt-1.5 text-xs leading-relaxed text-[#cbd5e1]">
-                <strong className="text-[#e5a93c]">主力意图拆解：</strong>
+              <p className="mt-1.5 text-xs leading-relaxed text-text-2">
+                <strong className="text-accent-text">主力意图拆解：</strong>
                 {whaleIntentText}
               </p>
             </div>
@@ -280,15 +292,15 @@ export function RadarReplayStage({
                 value={timeframe}
                 onChange={setTimeframe}
                 size="sm"
-                trackColor="#141821"
-                thumbColor="#e5a93c"
-                textColor="#949ba6"
-                activeTextColor="#08090c"
+                trackColor={isDark ? "#141821" : "#f0f2f5"}
+                thumbColor={isDark ? "#e5a93c" : "#c26d0b"}
+                textColor={isDark ? "#949ba6" : "#475569"}
+                activeTextColor={isDark ? "#08090c" : "#ffffff"}
               />
               <SplitFlapText
                 words={[(STAGE_ZH[stageKey] ? stageKey : "STANDBY").toUpperCase().slice(0, 7)]}
                 fontSize={12}
-                tileColor="#141821"
+                tileColor={isDark ? "#141821" : "#f0f2f5"}
                 textColor={accentHex}
                 gap={3}
                 padTo={7}
@@ -317,11 +329,11 @@ export function RadarReplayStage({
                 priceLines={priceLines}
                 markers={markers}
                 volume
-                background="#090b0f"
-                text="#949ba6"
-                grid="#171b24"
-                up="#14c878"
-                down="#ef455a"
+                background={isDark ? "#090b0f" : "#ffffff"}
+                text={isDark ? "#949ba6" : "#64748b"}
+                grid={isDark ? "#171b24" : "#eef2f6"}
+                up={isDark ? "#14c878" : "#059669"}
+                down={isDark ? "#ef455a" : "#d92d20"}
               />
             ) : (
               <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
@@ -341,7 +353,7 @@ export function RadarReplayStage({
                   </SpecularButton>
                   <Link
                     to="/settings?tab=connections"
-                    className="rounded-lg border border-white/10 bg-[#141821] px-3 py-1.5 text-[#949ba6] hover:border-[#e5a93c]/40 hover:text-white"
+                    className="rounded-lg border border-border bg-surface px-3 py-1.5 text-text-2 transition hover:border-accent/40 hover:text-text"
                   >
                     配置行情源 →
                   </Link>
@@ -354,16 +366,30 @@ export function RadarReplayStage({
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
             {replaySteps.map((st, idx) => {
               const isCur = idx === stepIdx;
-              const toneCol = st.tone === "bear" ? "#ef455a" : st.tone === "bull" ? "#14c878" : "#e5a93c";
+              const toneCol = st.tone === "bear"
+                ? (isDark ? "#ef455a" : "#d92d20")
+                : st.tone === "bull"
+                ? (isDark ? "#14c878" : "#059669")
+                : (isDark ? "#e5a93c" : "#9a4a06");
               return (
                 <GlareHover
                   key={st.step}
                   width="100%"
                   height="100%"
                   borderRadius="12px"
-                  background={isCur ? "rgba(229,169,60,0.12)" : idx < stepIdx ? "#141821" : "#0c0f15"}
+                  background={
+                    isCur
+                      ? isDark ? "rgba(229,169,60,0.12)" : "rgba(194,109,11,0.08)"
+                      : idx < stepIdx
+                      ? isDark ? "#141821" : "#f0f2f5"
+                      : isDark ? "#0c0f15" : "#ffffff"
+                  }
                   borderColor={
-                    isCur ? "rgba(229,169,60,0.75)" : idx < stepIdx ? "rgba(255,255,255,0.12)" : "rgba(255,255,255,0.06)"
+                    isCur
+                      ? isDark ? "rgba(229,169,60,0.75)" : "rgba(194,109,11,0.55)"
+                      : idx < stepIdx
+                      ? isDark ? "rgba(255,255,255,0.12)" : "#cbd5e1"
+                      : isDark ? "rgba(255,255,255,0.06)" : "#e2e6ed"
                   }
                   glareColor={toneCol}
                   glareOpacity={0.14}
@@ -381,10 +407,10 @@ export function RadarReplayStage({
                       <span style={{ color: toneCol }} className="font-bold">
                         STEP {st.step} · {st.phase}
                       </span>
-                      <span className="text-[#8892a0]">{st.time}</span>
+                      <span className="text-text-3">{st.time}</span>
                     </div>
-                    <div className="truncate text-xs font-bold text-white">{st.title}</div>
-                    <div className="line-clamp-2 text-[11px] leading-snug text-[#949ba6]">{st.detail}</div>
+                    <div className="truncate text-xs font-bold text-text">{st.title}</div>
+                    <div className="line-clamp-2 text-[11px] leading-snug text-text-2">{st.detail}</div>
                   </button>
                 </GlareHover>
               );
@@ -393,15 +419,15 @@ export function RadarReplayStage({
 
           {/* 当前步进聚焦条 */}
           {curStep && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#e5a93c]/25 bg-[#121620] px-3.5 py-2.5 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-accent/25 bg-surface px-3.5 py-2.5 text-xs">
               <div className="flex items-center gap-2">
-                <Eye className="size-4 shrink-0 text-[#e5a93c]" />
+                <Eye className="size-4 shrink-0 text-accent-text" />
                 <span>
-                  <strong className="text-white">[{curStep.time} {curStep.phase}]</strong>{" "}
-                  <span className="text-[#cbd5e1]">{curStep.detail}</span>
+                  <strong className="text-text">[{curStep.time} {curStep.phase}]</strong>{" "}
+                  <span className="text-text-2">{curStep.detail}</span>
                 </span>
               </div>
-              <span className="font-mono text-[11px] font-bold text-[#e5a93c]">{curStep.metric}</span>
+              <span className="font-mono text-[11px] font-bold text-accent-text">{curStep.metric}</span>
             </div>
           )}
         </div>
@@ -410,32 +436,47 @@ export function RadarReplayStage({
       {/* 主舞台 B: 盘口深度与资金角力现场 */}
       <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-2">
         <SpotlightCard
-          className="rounded-xl border border-white/[0.08] bg-[#0f1218] p-4"
-          spotlightColor="rgba(229, 169, 60, 0.1)"
+          className="rounded-xl border border-border bg-card p-4 shadow-card"
+          spotlightColor={isDark ? "rgba(229, 169, 60, 0.1)" : "rgba(154, 74, 6, 0.05)"}
         >
           <div className="mb-3 flex items-center justify-between font-mono text-[11px]">
-            <span className="flex items-center gap-1.5 font-bold text-white">
-              <Flame className="size-3.5 text-[#e5a93c]" />
+            <span className="flex items-center gap-1.5 font-bold text-text">
+              <Flame className="size-3.5 text-accent-text" />
               盘口深度与量价异常现场 (A+B)
             </span>
-            <span className="text-[#949ba6]">
+            <span className="text-text-2">
               {activeHit ? `点差 ${activeHit.spread_bps.toFixed(1)} bps · 量比 ${activeHit.volume_ratio.toFixed(2)}x` : "L1–L2 实时监测"}
             </span>
           </div>
 
           <div className="space-y-2 font-mono text-[11px]">
             {[
-              { label: "L1 猎杀止损脉冲", pct: stopHuntPct, note: stopHuntPct >= 65 ? "插针高危" : "正常", tone: stopHuntPct >= 65 ? "#ef455a" : "#14c878" },
-              { label: "L1 拉砸洗盘振幅", pct: pumpDumpPct, note: pumpDumpPct >= 65 ? "洗盘剧烈" : "温和", tone: pumpDumpPct >= 65 ? "#e5a93c" : "#14c878" },
-              { label: "L2 盘口假墙 / 流动性陷阱", pct: liqTrapPct, note: liqTrapPct >= 65 ? "疑似撤单诱捕" : "承接正常", tone: liqTrapPct >= 65 ? "#ef455a" : "#14c878" },
+              {
+                label: "L1 猎杀止损脉冲",
+                pct: stopHuntPct,
+                note: stopHuntPct >= 65 ? "插针高危" : "正常",
+                tone: stopHuntPct >= 65 ? (isDark ? "#ef455a" : "#d92d20") : (isDark ? "#14c878" : "#059669"),
+              },
+              {
+                label: "L1 拉砸洗盘振幅",
+                pct: pumpDumpPct,
+                note: pumpDumpPct >= 65 ? "洗盘剧烈" : "温和",
+                tone: pumpDumpPct >= 65 ? (isDark ? "#e5a93c" : "#c26d0b") : (isDark ? "#14c878" : "#059669"),
+              },
+              {
+                label: "L2 盘口假墙 / 流动性陷阱",
+                pct: liqTrapPct,
+                note: liqTrapPct >= 65 ? "疑似撤单诱捕" : "承接正常",
+                tone: liqTrapPct >= 65 ? (isDark ? "#ef455a" : "#d92d20") : (isDark ? "#14c878" : "#059669"),
+              },
             ].map((row) => (
-              <div key={row.label} className="relative overflow-hidden rounded-md border border-white/[0.06] bg-[#121620] px-3 py-2">
+              <div key={row.label} className="relative overflow-hidden rounded-md border border-border bg-surface px-3 py-2">
                 <div
                   className="absolute inset-y-0 left-0 transition-all duration-500"
-                  style={{ width: `${row.pct}%`, backgroundColor: `${row.tone}24` }}
+                  style={{ width: `${row.pct}%`, backgroundColor: isDark ? `${row.tone}24` : `${row.tone}18` }}
                 />
                 <div className="relative z-10 flex items-center justify-between">
-                  <span className="text-[#cbd5e1]">{row.label}</span>
+                  <span className="text-text-2">{row.label}</span>
                   <span className="tnum font-bold" style={{ color: row.tone }}>
                     {row.pct}分 · {row.note}
                   </span>
@@ -444,9 +485,9 @@ export function RadarReplayStage({
             ))}
 
             {bFeatures.length > 0 && (
-              <div className="flex flex-wrap gap-1.5 pt-1 text-[10px] text-[#949ba6]">
+              <div className="flex flex-wrap gap-1.5 pt-1 text-[10px] text-text-2">
                 {bFeatures.slice(0, 3).map((f) => (
-                  <span key={f.name} className="rounded border border-white/[0.06] bg-[#0a0d13] px-2 py-0.5">
+                  <span key={f.name} className="rounded border border-border bg-surface px-2 py-0.5">
                     {f.name}: {f.value.toFixed(2)}
                   </span>
                 ))}
@@ -456,32 +497,32 @@ export function RadarReplayStage({
         </SpotlightCard>
 
         <SpotlightCard
-          className="flex flex-col justify-between rounded-xl border border-white/[0.08] bg-[#0f1218] p-4"
-          spotlightColor="rgba(239, 69, 90, 0.1)"
+          className="flex flex-col justify-between rounded-xl border border-border bg-card p-4 shadow-card"
+          spotlightColor={isDark ? "rgba(239, 69, 90, 0.1)" : "rgba(217, 45, 32, 0.05)"}
         >
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0 flex-1">
               <div className="mb-2 flex items-center justify-between font-mono text-[11px]">
-                <span className="flex items-center gap-1.5 font-bold text-white">
-                  <Swords className="size-3.5 text-[#e5a93c]" />
+                <span className="flex items-center gap-1.5 font-bold text-text">
+                  <Swords className="size-3.5 text-accent-text" />
                   筹码集中与费率挤压角力 (C+E)
                 </span>
-                <span className="text-[#949ba6]">
+                <span className="text-text-2">
                   {activeHit?.funding_rate != null ? `费率 ${(activeHit.funding_rate * 100).toFixed(4)}%` : "合约压力"}
                 </span>
               </div>
 
               <div className="mb-1 flex justify-between font-mono text-[10.5px]">
-                <span className="font-bold text-[#e5a93c]">大资金筹码集中 ({holderPct}%)</span>
-                <span className="text-[#14c878]">分散筹码 ({100 - holderPct}%)</span>
+                <span className="font-bold text-accent-text">大资金筹码集中 ({holderPct}%)</span>
+                <span className="text-bull">分散筹码 ({100 - holderPct}%)</span>
               </div>
-              <div className="flex h-3 w-full overflow-hidden rounded-full border border-white/10 bg-[#141821]">
+              <div className="flex h-3 w-full overflow-hidden rounded-full border border-border bg-surface">
                 <div
-                  className="h-full bg-gradient-to-r from-[#ef455a] to-[#e5a93c] transition-all duration-500"
+                  className="h-full bg-gradient-to-r from-bear to-accent transition-all duration-500"
                   style={{ width: `${holderPct}%` }}
                 />
                 <div
-                  className="h-full bg-[#14c878]/65 transition-all duration-500"
+                  className="h-full bg-bull/65 transition-all duration-500"
                   style={{ width: `${100 - holderPct}%` }}
                 />
               </div>
@@ -491,24 +532,24 @@ export function RadarReplayStage({
               value={leadScorePct}
               unit="%"
               liquidColor={accentHex}
-              glassColor="#141821"
+              glassColor={isDark ? "#141821" : "#f0f2f5"}
               width={64}
               height={70}
             />
           </div>
 
           <div className="mt-3 grid grid-cols-2 gap-2.5 font-mono text-[11px]">
-            <div className="rounded-lg border border-white/[0.07] bg-[#121620] p-2.5">
-              <div className="text-[10px] text-[#949ba6]">L4 费率 / 合约挤压</div>
-              <div className="mt-0.5 font-bold" style={{ color: fundingSqPct >= 65 ? "#ef455a" : "#e5a93c" }}>
+            <div className="rounded-lg border border-border bg-surface p-2.5">
+              <div className="text-[10px] text-text-2">L4 费率 / 合约挤压</div>
+              <div className="mt-0.5 font-bold" style={{ color: fundingSqPct >= 65 ? (isDark ? "#ef455a" : "#d92d20") : (isDark ? "#e5a93c" : "#9a4a06") }}>
                 {fundingSqPct} / 100
               </div>
             </div>
-            <div className="rounded-lg border border-white/[0.07] bg-[#121620] p-2.5">
-              <div className="text-[10px] text-[#949ba6]">
+            <div className="rounded-lg border border-border bg-surface p-2.5">
+              <div className="text-[10px] text-text-2">
                 {cFeatures.length > 0 ? cFeatures[0].name : "24h 成交额"}
               </div>
-              <div className="mt-0.5 font-bold text-[#cbd5e1]">
+              <div className="mt-0.5 font-bold text-text">
                 {cFeatures.length > 0
                   ? cFeatures[0].value.toFixed(2)
                   : activeHit

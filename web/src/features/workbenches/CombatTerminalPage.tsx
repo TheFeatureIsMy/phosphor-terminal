@@ -457,8 +457,8 @@ export default function CombatTerminalPage() {
                       </div>
                       <div className="hidden w-16 shrink-0 flex-col items-end gap-1 sm:flex">
                         <div className="flex h-2 w-full overflow-hidden rounded-full bg-surface">
-                          <div className="h-full bg-[#14c878]" style={{ width: `${Math.max(8, breadth?.adv_ratio_pct ?? 50)}%` }} />
-                          <div className="h-full flex-1 bg-[#ef455a]/75" />
+                          <div className="h-full bg-bull" style={{ width: `${Math.max(8, breadth?.adv_ratio_pct ?? 50)}%` }} />
+                          <div className="h-full flex-1 bg-bear/75" />
                         </div>
                         <span className="font-mono text-[9.5px] text-text-3">
                           ${((breadth?.total_volume_24h ?? 0) / 1e9).toFixed(1)}B
@@ -845,7 +845,7 @@ export default function CombatTerminalPage() {
                           onClick={() => setShowStructure((v) => !v)}
                           className={cn(
                             "rounded-md border px-2 py-0.5 transition",
-                            showStructure ? "border-[#14c878]/50 bg-[#14c878]/10 text-bull" : "border-border text-text-3"
+                            showStructure ? "border-bull/50 bg-bull-soft text-bull" : "border-border text-text-3"
                           )}
                         >
                           FVG/OB ({activeZonesCount})
@@ -933,8 +933,9 @@ export default function CombatTerminalPage() {
                                 label="按市价平仓结算"
                                 undoLabel="撤回"
                                 doneLabel="已结算"
-                                color="#e5a93c"
-                                fuseColor="#e5a93c"
+                                color="var(--accent-text)"
+                                background="var(--card)"
+                                fuseColor="var(--accent)"
                                 undoWindow={1800}
                                 commitOn="fuseEnd"
                                 disabled={closePaperMut.isPending}

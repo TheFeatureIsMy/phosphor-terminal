@@ -248,15 +248,35 @@ const SpecularButton = ({
   const buttonRef = useRef<HTMLButtonElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wakeRef = useRef<(() => void) | null>(null);
-  const resolvedTextColor =
-    !isDark && ['#f5f5f5', '#ffffff', '#eef0f3', '#e2e8f0'].includes(String(textColor).trim().toLowerCase())
+  const normTint = String(tint).trim().toLowerCase();
+  const isAmberTint = normTint === '#e5a93c' || normTint === '#f59e0b' || normTint === '#d97706';
+  const isBullTint = normTint === '#14c878' || normTint === '#10b981' || normTint === '#059669';
+  const resolvedTint = !isDark
+    ? isAmberTint
+      ? '#c26d0b'
+      : isBullTint
+      ? '#059669'
+      : normTint === '#ffffff' || normTint === '#f5f5f5'
       ? '#0f172a'
-      : resolveThemeColor(textColor, 'var(--text)');
-  const resolvedLineColor =
-    !isDark && String(lineColor).trim().toLowerCase() === '#ffffff' ? '#d97706' : String(lineColor);
-  const resolvedBaseColor =
-    !isDark && String(baseColor).trim().toLowerCase() === '#525252' ? '#cbd5e1' : String(baseColor);
-  const resolvedTintOpacity = !isDark && tintOpacity < 0.16 ? 0.16 : tintOpacity;
+      : tint
+    : tint;
+  const resolvedTintOpacity = !isDark
+    ? isAmberTint || isBullTint
+      ? 0.94
+      : Math.max(0.88, tintOpacity)
+    : tintOpacity;
+  const resolvedTextColor = !isDark
+    ? '#ffffff'
+    : resolveThemeColor(textColor, 'var(--text)');
+  const resolvedLineColor = !isDark
+    ? isAmberTint
+      ? '#fde68a'
+      : isBullTint
+      ? '#a7f3d0'
+      : '#cbd5e1'
+    : String(lineColor);
+  const resolvedBaseColor = !isDark ? '#cbd5e1' : String(baseColor);
+  const effectiveGlow = !isDark ? Math.min(glow, 0.35) : glow;
   const settings: Settings = {
     radius: Math.max(0, radius),
     lineColor: resolvedLineColor,
@@ -266,7 +286,7 @@ const SpecularButton = ({
     shineSize: Math.max(0, shineSize),
     shineFade: Math.max(0, shineFade),
     thickness: Math.max(0, thickness),
-    glow: Math.max(0, glow),
+    glow: Math.max(0, effectiveGlow),
     speed,
     followMouse,
     proximity: Math.max(1, proximity),
@@ -501,7 +521,7 @@ const SpecularButton = ({
       style={
         {
           '--sb-radius': `${radius}px`,
-          '--sb-tint': tint,
+          '--sb-tint': resolvedTint,
           '--sb-tint-opacity': resolvedTintOpacity,
           '--sb-blur': `${blur}px`,
           '--sb-text-color': resolvedTextColor,

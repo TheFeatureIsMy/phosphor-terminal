@@ -307,7 +307,7 @@ export default function StrategyWorkspacePage() {
             <div className="mt-4 space-y-4">
               <div className="obsidian-hairline flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-card px-5 py-4">
                 <div className="flex items-center gap-3.5">
-                  <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-[#e5a93c]/30 bg-[#e5a93c]/12 text-[#e5a93c]">
+                  <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-accent/30 bg-accent-soft text-accent-text">
                     <Cpu className="size-5" />
                   </div>
                   <div>
@@ -336,14 +336,14 @@ export default function StrategyWorkspacePage() {
                       setNewName(tpl.name);
                       setShowNew(true);
                     }}
-                    className="obsidian-hairline group flex cursor-pointer flex-col justify-between gap-4 rounded-xl border border-white/[0.08] bg-[#0f1218] p-5 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-[#e5a93c]/50 hover:bg-[#131822]"
+                    className="obsidian-hairline group flex cursor-pointer flex-col justify-between gap-4 rounded-xl border border-border bg-card p-5 text-left shadow-card transition-all duration-200 hover:-translate-y-0.5 hover:border-accent/50 hover:bg-surface-hover"
                   >
                     <div>
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#e5a93c]">
+                        <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-accent-text">
                           STARTER BLUEPRINT
                         </span>
-                        <span className="rounded border border-white/[0.08] bg-[#141821] px-1.5 py-0.5 font-mono text-[10px] text-text-2">
+                        <span className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] text-text-2">
                           DSL v2.5
                         </span>
                       </div>
@@ -352,7 +352,7 @@ export default function StrategyWorkspacePage() {
                       </div>
                       <div className="mt-1.5 text-xs leading-relaxed text-text-2">{tpl.desc}</div>
                     </div>
-                    <div className="flex items-center justify-between border-t border-white/[0.06] pt-3 font-mono text-[11px] text-[#e5a93c]">
+                    <div className="flex items-center justify-between border-t border-border pt-3 font-mono text-[11px] text-accent-text">
                       <span>加载蓝图进可视化画布</span>
                       <ArrowRight className="size-3.5 transition-transform duration-150 group-hover:translate-x-0.5" />
                     </div>

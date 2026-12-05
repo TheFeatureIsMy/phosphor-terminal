@@ -21,16 +21,16 @@ const ToastContext = createContext<ToastContextValue>({
 
 const TONE_ACCENT: Record<ToastTone, { fuse: string; icon: ReactNode }> = {
   amber: {
-    fuse: "#e5a93c",
-    icon: <Info className="size-4 text-[#e5a93c]" />,
+    fuse: "var(--accent)",
+    icon: <Info className="size-4 text-accent-text" />,
   },
   bull: {
-    fuse: "#14c878",
-    icon: <CheckCircle2 className="size-4 text-[#14c878]" />,
+    fuse: "var(--bull)",
+    icon: <CheckCircle2 className="size-4 text-bull" />,
   },
   bear: {
-    fuse: "#ef455a",
-    icon: <AlertTriangle className="size-4 text-[#ef455a]" />,
+    fuse: "var(--bear)",
+    icon: <AlertTriangle className="size-4 text-bear" />,
   },
 };
 
@@ -58,8 +58,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 title={it.title}
                 description={it.description}
                 icon={spec.icon}
-                background="#11151e"
-                color="#eef0f3"
+                background="var(--card)"
+                color="var(--text)"
                 fuseColor={spec.fuse}
                 width={340}
                 radius={12}

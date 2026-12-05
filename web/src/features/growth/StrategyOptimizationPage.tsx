@@ -63,7 +63,7 @@ function ShadowDraftCard({
           color={s.validation_state?.valid === false ? "#ef455a" : "#e5a93c"}
         />
         <span className="font-semibold text-text">{s.title}</span>
-        <span className="rounded bg-[#141821] px-2 py-0.5 font-mono text-[11px] text-[#e5a93c]">
+        <span className="rounded border border-border bg-surface px-2 py-0.5 font-mono text-[11px] text-accent-text">
           {s.status}
         </span>
         {s.validation_state?.valid != null && (
@@ -81,7 +81,7 @@ function ShadowDraftCard({
       {s.summary && <p className="text-[12.5px] text-text-2">{s.summary}</p>}
 
       {patchList.length > 0 && (
-        <div className="obsidian-hairline rounded-lg bg-[#0a0c11]/70 px-3 py-2 font-mono text-[11px] text-text-2">
+        <div className="obsidian-hairline rounded-lg border border-border bg-surface px-3 py-2 font-mono text-[11px] text-text-2">
           {patchList.slice(0, 4).map((op, idx) => (
             <div key={idx}>
               [{String(op.op ?? "replace")}] {String(op.path ?? "")} → {JSON.stringify(op.value)}
@@ -91,7 +91,7 @@ function ShadowDraftCard({
       )}
 
       {comp && (comp.baseline || comp.shadow) && (
-        <div className="grid grid-cols-2 gap-2 rounded-lg border border-white/[0.08] bg-[#0a0c11]/80 p-3 font-mono text-[11px] sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2 rounded-lg border border-border bg-surface p-3 font-mono text-[11px] sm:grid-cols-4">
           <div>
             <div className="text-text-3">胜率 (原 → 影)</div>
             <div className="mt-0.5 text-text">
@@ -139,7 +139,7 @@ function ShadowDraftCard({
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-2 border-t border-white/[0.06] pt-3">
+      <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
         <VoltButton
           size="sm"
           variant="secondary"

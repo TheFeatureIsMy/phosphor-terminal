@@ -28,16 +28,16 @@ export function MetricTile({
 }) {
   const dColor =
     deltaTone === "bull"
-      ? "text-[#14c878] bg-[#14c878]/12"
+      ? "text-bull bg-bull-soft"
       : deltaTone === "bear"
-      ? "text-[#ef455a] bg-[#ef455a]/12"
-      : "text-[#e5a93c] bg-[#e5a93c]/12";
+      ? "text-bear bg-bear-soft"
+      : "text-accent-text bg-accent-soft";
 
   return (
     <div
       className={cn(
-        "obsidian-hairline group rounded-xl border border-white/[0.08] bg-[#0f1218] p-3.5 transition-all duration-200",
-        "hover:-translate-y-0.5 hover:border-white/[0.16] hover:bg-[#131822]"
+        "obsidian-hairline group rounded-xl border border-border bg-card p-3.5 shadow-card transition-all duration-200",
+        "hover:-translate-y-0.5 hover:border-border-hover hover:bg-surface-hover"
       )}
     >
       <div className="flex items-center justify-between gap-2">

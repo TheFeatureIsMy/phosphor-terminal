@@ -58,19 +58,19 @@ export function SectionBar({
   return (
     <div
       className={cn(
-        "flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] pb-2.5",
+        "flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2.5",
         className
       )}
     >
       <div className="flex items-center gap-2.5">
-        <span className="h-4 w-[2px] rounded-full bg-[#e5a93c] shadow-[0_0_8px_rgba(229,169,60,0.45)]" />
+        <span className="h-4 w-[2px] rounded-full bg-accent" />
         <div className="flex flex-wrap items-baseline gap-2">
           {eyebrow && (
-            <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-[#e5a93c]/85">
+            <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-accent-text">
               {eyebrow}
             </span>
           )}
-          <h2 className="font-display text-[15px] font-bold tracking-tight text-[#eef0f3]">
+          <h2 className="font-display text-[15px] font-bold tracking-tight text-text">
             {title}
           </h2>
           {badge}

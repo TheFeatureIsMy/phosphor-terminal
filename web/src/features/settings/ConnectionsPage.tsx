@@ -79,8 +79,8 @@ export default function ConnectionsPage() {
       />
 
       {GROUP_BENEFITS[group] && (
-        <div className="mt-4 flex items-center gap-2.5 rounded-xl border border-[#e5a93c]/25 bg-[#e5a93c]/[0.07] px-4 py-2.5 text-[12px] text-[#f3c368]">
-          <ShieldCheck className="size-4 shrink-0 text-[#e5a93c]" />
+        <div className="mt-4 flex items-center gap-2.5 rounded-xl border border-accent/25 bg-accent-soft/60 px-4 py-2.5 text-[12px] text-accent-text">
+          <ShieldCheck className="size-4 shrink-0 text-accent-text" />
           <span>{GROUP_BENEFITS[group]}</span>
         </div>
       )}
@@ -112,7 +112,7 @@ export default function ConnectionsPage() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="筛选名称"
-          className="ml-auto w-[190px] rounded-lg border border-white/10 bg-[#121620] px-3 py-1.5 font-mono text-[12px] text-text outline-none focus:border-[#e5a93c]/60"
+          className="ml-auto w-[190px] rounded-lg border border-border bg-surface px-3 py-1.5 font-mono text-[12px] text-text outline-none focus:border-accent/60"
         />
       </div>
 
@@ -282,7 +282,7 @@ function ConnectionCard({ schema, providers }: { schema: ProviderSchema; provide
           </div>
           {chip && (
             <div className="mt-1.5">
-              <span className="inline-block max-w-full truncate rounded border border-white/10 bg-[#141821] px-1.5 py-0.5 font-mono text-[10px] text-text-2">
+              <span className="inline-block max-w-full truncate rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] text-text-2">
                 {chip}
               </span>
             </div>
@@ -292,14 +292,14 @@ function ConnectionCard({ schema, providers }: { schema: ProviderSchema; provide
             <p className="mt-1 font-mono text-[11px] text-bear">{String(existing.last_error)}</p>
           )}
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] pt-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
           <div>
             {href && hrefLabel ? (
               <a
                 href={href}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-[#141821] px-2.5 py-1.5 font-mono text-[11.5px] text-text-2 transition hover:border-white/20 hover:text-white"
+                className="inline-flex items-center gap-1 rounded-lg border border-border bg-surface px-2.5 py-1.5 font-mono text-[11.5px] text-text-2 transition hover:border-border-hover hover:text-text"
               >
                 {hrefLabel}
                 <ExternalLink className="size-3" />
@@ -402,7 +402,7 @@ function ConnectionCard({ schema, providers }: { schema: ProviderSchema; provide
                   <input
                     value={instanceName}
                     onChange={(e) => setInstanceDraft(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-white/10 bg-[#141821] px-3 py-2 font-mono text-[13px] text-text outline-none focus:border-[#e5a93c]/60"
+                    className="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2 font-mono text-[13px] text-text outline-none focus:border-accent/60"
                   />
                   {matches.length > 1 && (
                     <div className="mt-2 flex flex-wrap gap-2">
@@ -411,7 +411,7 @@ function ConnectionCard({ schema, providers }: { schema: ProviderSchema; provide
                           key={String(row.id)}
                           type="button"
                           onClick={() => setInstanceDraft(String(row.instance_name ?? resolvedName))}
-                          className="rounded border border-white/10 px-2 py-1 font-mono text-[11px] text-text-2"
+                          className="rounded border border-border px-2 py-1 font-mono text-[11px] text-text-2"
                         >
                           {String(row.instance_name ?? schema.name)}
                         </button>
@@ -481,7 +481,7 @@ function FieldInput({
   if (field.type === "boolean") {
     const on = value !== "false";
     return (
-      <div className="flex items-center justify-between gap-3 rounded-lg border border-white/[0.06] bg-[#121620] px-3 py-2">
+      <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-surface px-3 py-2">
         <span className="font-mono text-[11px] text-text-2">{field.label}</span>
         <SquishSwitch
           checked={on}

@@ -42,7 +42,7 @@ export function DomainSubNav() {
                 <motion.span
                   layoutId={`domain-subnav-${domain.id}`}
                   transition={{ type: "spring", stiffness: 460, damping: 36 }}
-                  className="absolute inset-0 rounded-lg bg-[#e5a93c] shadow-[0_2px_10px_rgba(229,169,60,0.28)]"
+                  className="absolute inset-0 rounded-lg bg-accent shadow-card"
                 />
               )}
               <Icon className="relative z-10 size-3.5 shrink-0" />

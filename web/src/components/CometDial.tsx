@@ -29,6 +29,7 @@ export interface CometDialProps {
   label?: string;
   accent?: string;
   ink?: string;
+  trackColor?: string;
   size?: number;
   sweep?: number;
   thickness?: number;
@@ -100,8 +101,9 @@ const CometDial: React.FC<CometDialProps> = ({
   step = 1,
   unit = '%',
   label = 'Level',
-  accent = '#f5f5f5',
-  ink = '#fdfdfd',
+  accent = 'var(--accent)',
+  ink = 'var(--text)',
+  trackColor,
   size = 250,
   sweep = 320,
   thickness = 5,
@@ -413,7 +415,8 @@ const CometDial: React.FC<CometDialProps> = ({
         onKeyDown={key}
       >
         <path
-          className="fill-none opacity-[0.24] [stroke:var(--cd-ink)] [stroke-linecap:round]"
+          className={trackColor ? 'fill-none [stroke-linecap:round]' : 'fill-none opacity-[0.24] [stroke:var(--cd-ink)] [stroke-linecap:round]'}
+          style={trackColor ? { stroke: trackColor } : undefined}
           d={arcPath(start, end)}
           strokeWidth={thickness}
         />

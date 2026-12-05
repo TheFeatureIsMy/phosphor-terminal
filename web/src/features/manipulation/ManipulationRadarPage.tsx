@@ -87,6 +87,7 @@ function normalizePct(val: number): number {
 
 function RadarCreateModal({ onClose, initialSymbol = "BTC/USDT" }: { onClose: () => void; initialSymbol?: string }) {
   const { notify } = useToast();
+  const { isDark } = useTheme();
   const { market, meta } = useMarketScope();
   const scanRealtime = useScanManipulation();
   const scanHistorical = useHistoricalScanManipulation();
@@ -177,7 +178,7 @@ function RadarCreateModal({ onClose, initialSymbol = "BTC/USDT" }: { onClose: ()
     >
       <div className="space-y-4">
         <div>
-          <div className="mb-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-[#949ba6]">扫描模式</div>
+          <div className="mb-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-text-2">扫描模式</div>
           <RubberSegment
             items={[
               { value: "realtime", label: "实时 5 层评分 (/scan)" },
@@ -190,20 +191,20 @@ function RadarCreateModal({ onClose, initialSymbol = "BTC/USDT" }: { onClose: ()
               setProviderMissing(false);
             }}
             size="sm"
-            trackColor="#141821"
-            thumbColor="#e5a93c"
-            textColor="#949ba6"
-            activeTextColor="#08090c"
+            trackColor={isDark ? "#141821" : "#f0f2f5"}
+            thumbColor={isDark ? "#e5a93c" : "#c26d0b"}
+            textColor={isDark ? "#949ba6" : "#475569"}
+            activeTextColor={isDark ? "#08090c" : "#ffffff"}
           />
         </div>
 
         <div>
-          <div className="mb-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-[#949ba6]">目标标的</div>
+          <div className="mb-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-text-2">目标标的</div>
           <input
             value={symbol}
             onChange={(e) => setSymbol(e.target.value)}
             placeholder={meta.defaultSymbol}
-            className="w-full rounded-lg border border-white/10 bg-[#141821] px-3 py-2 font-mono text-[13px] text-[#eef0f3] outline-none focus:border-[#e5a93c]/60"
+            className="w-full rounded-lg border border-border bg-surface px-3 py-2 font-mono text-[13px] text-text outline-none focus:border-accent"
           />
           <div className="mt-2 flex flex-wrap gap-1.5">
             {meta.watchSymbols.map((s) => (
@@ -214,8 +215,8 @@ function RadarCreateModal({ onClose, initialSymbol = "BTC/USDT" }: { onClose: ()
                 className={cn(
                   "rounded-md border px-2 py-0.5 font-mono text-[11px] transition",
                   symbol.toUpperCase() === s
-                    ? "border-[#e5a93c]/60 bg-[#e5a93c]/15 text-[#e5a93c]"
-                    : "border-white/[0.08] bg-[#141821] text-[#949ba6] hover:text-white"
+                    ? "border-accent/60 bg-accent-soft font-semibold text-accent-text"
+                    : "border-border bg-surface text-text-2 hover:text-text"
                 )}
               >
                 {s}
@@ -226,47 +227,47 @@ function RadarCreateModal({ onClose, initialSymbol = "BTC/USDT" }: { onClose: ()
 
         {mode === "realtime" ? (
           <div>
-            <div className="mb-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-[#949ba6]">扫描周期</div>
+            <div className="mb-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-text-2">扫描周期</div>
             <RubberSegment
-              items={TIMEFRAMES}
+              items={TIMEFRAMES.map((tf) => ({ value: tf, label: tf }))}
               value={timeframe}
               onChange={setTimeframe}
               size="sm"
-              trackColor="#141821"
-              thumbColor="#e5a93c"
-              textColor="#949ba6"
-              activeTextColor="#08090c"
+              trackColor={isDark ? "#141821" : "#f0f2f5"}
+              thumbColor={isDark ? "#e5a93c" : "#c26d0b"}
+              textColor={isDark ? "#949ba6" : "#475569"}
+              activeTextColor={isDark ? "#08090c" : "#ffffff"}
             />
           </div>
         ) : (
           <div>
-            <div className="mb-1.5 flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.08em] text-[#949ba6]">
+            <div className="mb-1.5 flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.08em] text-text-2">
               <span>回溯 K 线深度 (1H)</span>
-              <span className="text-[#e5a93c]">{candleLimit} Bars</span>
+              <span className="font-semibold text-accent-text">{candleLimit} Bars</span>
             </div>
             <WakeSlider
               value={candleLimit}
               min={100}
               max={1000}
               step={50}
-              fillColor="#e5a93c"
-              trackColor="#1a1f2b"
-              crestColor="#f5c96e"
+              fillColor={isDark ? "#e5a93c" : "#c26d0b"}
+              trackColor={isDark ? "#1a1f2b" : "#e2e6ed"}
+              crestColor={isDark ? "#f5c96e" : "#9a4a06"}
               onChange={setCandleLimit}
             />
           </div>
         )}
 
         {errorMsg && (
-          <div className="space-y-2 rounded-lg border border-warn/30 bg-warn/10 p-3 text-xs text-[#eef0f3]">
+          <div className="space-y-2 rounded-lg border border-warn/30 bg-warn/10 p-3 text-xs text-text">
             <div className="flex items-center gap-2 font-semibold text-warn">
               <AlertTriangle className="size-4 shrink-0" />
               <span>{errorMsg}</span>
             </div>
             {providerMissing && (
-              <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[#949ba6]">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-text-2">
                 <span>实时扫描需要已配置的行情数据源；也可切换至「历史 K 线建案」生成追踪案例。</span>
-                <Link to="/settings?tab=connections" className="inline-flex items-center gap-1 font-semibold text-[#e5a93c] hover:underline">
+                <Link to="/settings?tab=connections" className="inline-flex items-center gap-1 font-semibold text-accent-text hover:underline">
                   去配置行情源 <ArrowRight className="size-3" />
                 </Link>
               </div>
@@ -323,48 +324,48 @@ function CaseDetailDrawer({ caseId, onClose }: { caseId: string; onClose: () => 
       ) : (
         <div className="space-y-4">
           <div className="grid grid-cols-3 gap-2.5">
-            <div className="rounded-xl border border-white/[0.08] bg-[#121620] p-3">
-              <div className="font-mono text-[10px] text-[#949ba6]">判定置信度</div>
-              <div className="tnum mt-1 font-display text-[22px] font-bold text-[#e5a93c]">
+            <div className="rounded-xl border border-border bg-surface p-3">
+              <div className="font-mono text-[10px] text-text-2">判定置信度</div>
+              <div className="tnum mt-1 font-display text-[22px] font-bold text-accent-text">
                 {normalizePct(detail.confidence).toFixed(0)}%
               </div>
             </div>
-            <div className="rounded-xl border border-white/[0.08] bg-[#121620] p-3">
-              <div className="font-mono text-[10px] text-[#949ba6]">A–E 五层完整度</div>
-              <div className="tnum mt-1 font-display text-[22px] font-bold text-[#14c878]">
+            <div className="rounded-xl border border-border bg-surface p-3">
+              <div className="font-mono text-[10px] text-text-2">A–E 五层完整度</div>
+              <div className="tnum mt-1 font-display text-[22px] font-bold text-bull">
                 {completenessPct}%
               </div>
             </div>
-            <div className="rounded-xl border border-white/[0.08] bg-[#121620] p-3">
-              <div className="font-mono text-[10px] text-[#949ba6]">受保护策略</div>
-              <div className="tnum mt-1 font-display text-[22px] font-bold text-white">
+            <div className="rounded-xl border border-border bg-surface p-3">
+              <div className="font-mono text-[10px] text-text-2">受保护策略</div>
+              <div className="tnum mt-1 font-display text-[22px] font-bold text-text">
                 {impact?.total_protected ?? 0} / {impact?.total_affected ?? 0}
               </div>
             </div>
           </div>
 
           {/* 双向策略信号直推信号中枢 */}
-          <div className="rounded-xl border border-white/[0.08] bg-[#121620] p-4 space-y-3">
+          <div className="space-y-3 rounded-xl border border-border bg-surface p-4">
             <div className="flex items-center justify-between">
-              <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#949ba6]">
+              <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
                 Route 1 双向交易信号裁决
               </span>
-              <Link to="/research?tab=signals" className="font-mono text-[11px] text-[#e5a93c] hover:underline">
+              <Link to="/research?tab=signals" className="font-mono text-[11px] text-accent-text hover:underline">
                 前往信号中枢 →
               </Link>
             </div>
             <div className="grid grid-cols-1 gap-2.5">
               {detail.trading_signal?.aggressive && (
-                <div className="rounded-lg border border-white/[0.07] bg-[#0a0c11] p-3">
+                <div className="rounded-lg border border-border bg-card p-3">
                   <div className="flex items-center justify-between font-mono text-[11px]">
-                    <span className="text-[#949ba6]">激进模式 (顺风搭车 / 埋伏 / 反空)</span>
-                    <span className="font-semibold text-[#e5a93c]">
+                    <span className="text-text-2">激进模式 (顺风搭车 / 埋伏 / 反空)</span>
+                    <span className="font-semibold text-accent-text">
                       {detail.trading_signal.aggressive.action} ({detail.trading_signal.aggressive.direction})
                     </span>
                   </div>
-                  <p className="mt-1 text-xs text-[#cbd5e1]">{detail.trading_signal.aggressive.rationale}</p>
+                  <p className="mt-1 text-xs text-text-2">{detail.trading_signal.aggressive.rationale}</p>
                   <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-mono text-[10px] text-[#6b7280]">
+                    <span className="font-mono text-[10px] text-text-3">
                       建议仓位: {detail.trading_signal.aggressive.sizing} · 止损: {detail.trading_signal.aggressive.stop_loss}
                     </span>
                     <SpecularButton
@@ -381,14 +382,14 @@ function CaseDetailDrawer({ caseId, onClose }: { caseId: string; onClose: () => 
               )}
 
               {detail.trading_signal?.conservative && (
-                <div className="rounded-lg border border-white/[0.07] bg-[#0a0c11] p-3">
+                <div className="rounded-lg border border-border bg-card p-3">
                   <div className="flex items-center justify-between font-mono text-[11px]">
-                    <span className="text-[#949ba6]">保守模式 (防割避险 / 清仓警戒)</span>
+                    <span className="text-text-2">保守模式 (防割避险 / 清仓警戒)</span>
                     <span className="font-semibold text-warn">{detail.trading_signal.conservative.action}</span>
                   </div>
-                  <p className="mt-1 text-xs text-[#cbd5e1]">{detail.trading_signal.conservative.rationale}</p>
+                  <p className="mt-1 text-xs text-text-2">{detail.trading_signal.conservative.rationale}</p>
                   <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-mono text-[10px] text-[#6b7280]">
+                    <span className="font-mono text-[10px] text-text-3">
                       风险等级: {detail.trading_signal.conservative.risk_level}
                     </span>
                     <VoltButton
@@ -407,16 +408,16 @@ function CaseDetailDrawer({ caseId, onClose }: { caseId: string; onClose: () => 
 
           {/* ML 阶段转移预测 */}
           {detail.ml_prediction && (
-            <div className="flex flex-wrap items-center gap-2.5 rounded-xl border border-[#e5a93c]/25 bg-[#e5a93c]/[0.06] px-4 py-3 font-mono text-[11px]">
-              <Cpu className="size-3.5 text-[#e5a93c]" />
-              <span className="text-[#949ba6]">
+            <div className="flex flex-wrap items-center gap-2.5 rounded-xl border border-accent/25 bg-accent-soft/60 px-4 py-3 font-mono text-[11px]">
+              <Cpu className="size-3.5 text-accent-text" />
+              <span className="text-text-2">
                 阶段推理 ({detail.ml_prediction.is_trained ? detail.ml_prediction.model_type : "规则兜底"}):
               </span>
-              <span className="font-semibold text-white">
+              <span className="font-semibold text-text">
                 类型 {detail.ml_prediction.manipulation_type} ({(detail.ml_prediction.confidence * 100).toFixed(0)}%)
               </span>
               {detail.ml_prediction.stage_prediction && (
-                <span className="text-[#e5a93c]">
+                <span className="text-accent-text">
                   下一阶段倾向 → {detail.ml_prediction.stage_prediction} ({(detail.ml_prediction.stage_confidence * 100).toFixed(0)}%)
                 </span>
               )}
@@ -424,8 +425,8 @@ function CaseDetailDrawer({ caseId, onClose }: { caseId: string; onClose: () => 
           )}
 
           {/* 五层证据链 */}
-          <div className="rounded-xl border border-white/[0.08] bg-[#121620] p-4">
-            <div className="mb-3 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#949ba6]">
+          <div className="rounded-xl border border-border bg-surface p-4">
+            <div className="mb-3 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
               五层证据链贡献 (A–E)
             </div>
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -434,12 +435,12 @@ function CaseDetailDrawer({ caseId, onClose }: { caseId: string; onClose: () => 
                 const avail = Boolean(layer?.available);
                 const val = layer?.score != null ? normalizePct(layer.score).toFixed(0) : "—";
                 return (
-                  <div key={k} className="rounded-lg border border-white/[0.06] bg-[#0a0c11] px-3 py-2 text-xs">
+                  <div key={k} className="rounded-lg border border-border bg-card px-3 py-2 text-xs">
                     <div className="flex items-center justify-between font-mono text-[10px]">
-                      <span className="text-[#949ba6]">{label}</span>
-                      <span className={avail ? "text-[#14c878]" : "text-[#6b7280]"}>{avail ? "在线" : "缺口"}</span>
+                      <span className="text-text-2">{label}</span>
+                      <span className={avail ? "text-bull" : "text-text-3"}>{avail ? "在线" : "缺口"}</span>
                     </div>
-                    <div className="tnum mt-1 font-mono text-[15px] font-bold text-[#eef0f3]">{val}</div>
+                    <div className="tnum mt-1 font-mono text-[15px] font-bold text-text">{val}</div>
                   </div>
                 );
               })}
@@ -447,18 +448,18 @@ function CaseDetailDrawer({ caseId, onClose }: { caseId: string; onClose: () => 
           </div>
 
           {/* 策略联动影响 */}
-          <div className="rounded-xl border border-white/[0.08] bg-[#121620] p-4">
-            <div className="mb-2 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#949ba6]">
+          <div className="rounded-xl border border-border bg-surface p-4">
+            <div className="mb-2 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
               策略受影响评估 ({impact?.affected_strategies.length ?? 0})
             </div>
             {(impact?.affected_strategies ?? []).length === 0 ? (
-              <div className="text-xs text-[#6b7280]">当前运行策略未直接暴露在该风险敞口下。</div>
+              <div className="text-xs text-text-3">当前运行策略未直接暴露在该风险敞口下。</div>
             ) : (
               <div className="space-y-1.5">
                 {impact!.affected_strategies.map((st, idx) => (
-                  <div key={idx} className="flex items-center justify-between rounded-lg bg-[#0a0c11] px-3 py-2 text-xs">
-                    <span className="font-medium text-white">{st.name ?? st.strategy_id ?? `Strategy #${idx + 1}`}</span>
-                    <span className="font-mono text-[#e5a93c]">{st.action ?? st.impact ?? "GUARDED"}</span>
+                  <div key={idx} className="flex items-center justify-between rounded-lg border border-border bg-card px-3 py-2 text-xs">
+                    <span className="font-medium text-text">{st.name ?? st.strategy_id ?? `Strategy #${idx + 1}`}</span>
+                    <span className="font-mono text-accent-text">{st.action ?? st.impact ?? "GUARDED"}</span>
                   </div>
                 ))}
               </div>
@@ -466,24 +467,24 @@ function CaseDetailDrawer({ caseId, onClose }: { caseId: string; onClose: () => 
           </div>
 
           {/* 相似历史剧本 */}
-          <div className="rounded-xl border border-white/[0.08] bg-[#121620] p-4">
-            <div className="mb-2 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#949ba6]">
+          <div className="rounded-xl border border-border bg-surface p-4">
+            <div className="mb-2 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
               相似历史操盘剧本 Top-5 (Cosine Similarity · {similarResp?.total ?? 0})
             </div>
             {(similarResp?.similar ?? []).length === 0 ? (
-              <div className="text-xs text-[#6b7280]">暂无可对照的历史已完结案例，可通过「新建雷达扫描 → 历史建案」积累前科剧本。</div>
+              <div className="text-xs text-text-3">暂无可对照的历史已完结案例，可通过「新建雷达扫描 → 历史建案」积累前科剧本。</div>
             ) : (
               <div className="space-y-1.5">
                 {similarResp!.similar.map((sim) => {
                   const peak = sim.outcome?.peak_price_change_pct;
                   const drop = sim.outcome?.collapse_depth_pct;
                   return (
-                    <div key={sim.id} className="rounded-lg bg-[#0a0c11] px-3 py-2 font-mono text-xs text-[#cbd5e1]">
+                    <div key={sim.id} className="rounded-lg border border-border bg-card px-3 py-2 font-mono text-xs text-text-2">
                       <div className="flex items-center justify-between">
-                        <span className="font-semibold text-white">{sim.symbol} · {sim.manipulation_type}</span>
-                        <span className="text-[#e5a93c]">{(sim.similarity * 100).toFixed(1)}%</span>
+                        <span className="font-semibold text-text">{sim.symbol} · {sim.manipulation_type}</span>
+                        <span className="text-accent-text">{(sim.similarity * 100).toFixed(1)}%</span>
                       </div>
-                      <div className="mt-1 text-[10px] text-[#6b7280]">
+                      <div className="mt-1 text-[10px] text-text-3">
                         历史峰值: {peak != null ? `+${String(peak)}%` : "—"} / 后续崩盘: {drop != null ? `${String(drop)}%` : "—"}
                       </div>
                     </div>
@@ -765,10 +766,10 @@ export default function ManipulationRadarPage() {
                         onError: (e) => notify("ML 训练失败", e instanceof Error ? e.message : "请求异常", "bear"),
                       });
                     }}
-                    className="flex w-full items-center justify-between rounded-lg border border-white/[0.06] bg-[#141821] px-2.5 py-1.5 text-left font-mono text-[11px] text-[#cbd5e1] hover:border-[#e5a93c]/40"
+                    className="flex w-full items-center justify-between rounded-lg border border-border bg-surface px-2.5 py-1.5 text-left font-mono text-[11px] text-text-2 transition hover:border-accent/40 hover:text-text"
                   >
                     <span className="flex items-center gap-1.5">
-                      <Cpu className="size-3.5 text-[#e5a93c]" /> 训练阶段预测模型
+                      <Cpu className="size-3.5 text-accent-text" /> 训练阶段预测模型
                     </span>
                     <span className="text-text-3">
                       {trainingStats?.total_samples ?? 0}/{trainingStats?.ml_model_status?.min_samples ?? 20}
@@ -777,7 +778,7 @@ export default function ManipulationRadarPage() {
                   <Link
                     to="/research?tab=signals"
                     onClick={() => setShowProTools(false)}
-                    className="flex w-full items-center justify-between rounded-lg border border-white/[0.06] bg-[#141821] px-2.5 py-1.5 font-mono text-[11px] text-[#e5a93c] hover:border-[#e5a93c]/40"
+                    className="flex w-full items-center justify-between rounded-lg border border-border bg-surface px-2.5 py-1.5 font-mono text-[11px] text-accent-text transition hover:border-accent/40"
                   >
                     <span className="flex items-center gap-1.5">
                       <Sparkles className="size-3.5" /> 前往信号战绩榜
@@ -918,7 +919,7 @@ export default function ManipulationRadarPage() {
                     active
                       ? "border-accent bg-accent-soft font-bold text-accent-text"
                       : count > 0
-                      ? "border-[#14c878]/35 bg-[#14c878]/10 text-bull"
+                      ? "border-bull/35 bg-bull-soft text-bull"
                       : "border-border bg-surface text-text-3 hover:text-text"
                   )}
                 >
@@ -959,7 +960,7 @@ export default function ManipulationRadarPage() {
             <VoltCard spotlight className="flex flex-col overflow-hidden">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
                 <span className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
-                  <Crosshair className="size-4 text-[#e5a93c]" />
+                  <Crosshair className="size-4 text-accent-text" />
                   扫盘目标 &amp; 建案追踪 ({marketHits.length + filteredCases.length})
                 </span>
                 <RubberSegment
@@ -970,10 +971,10 @@ export default function ManipulationRadarPage() {
                   value={activeOnly ? "active" : "all"}
                   onChange={(v) => setActiveOnly(v === "active")}
                   size="sm"
-                  trackColor={isDark ? "#141821" : "#eef2f6"}
-                  thumbColor="#e5a93c"
+                  trackColor={isDark ? "#141821" : "#f0f2f5"}
+                  thumbColor={isDark ? "#e5a93c" : "#c26d0b"}
                   textColor={isDark ? "#949ba6" : "#475569"}
-                  activeTextColor="#08090c"
+                  activeTextColor={isDark ? "#08090c" : "#ffffff"}
                 />
               </div>
 
@@ -1015,8 +1016,8 @@ export default function ManipulationRadarPage() {
                     <div
                       key={c.id}
                       className={cn(
-                        "flex items-center gap-2 px-4 py-2.5 transition hover:bg-white/[0.03]",
-                        (focused || drawerOpen) && "bg-[#e5a93c]/10"
+                        "flex items-center gap-2 px-4 py-2.5 transition hover:bg-surface-hover",
+                        (focused || drawerOpen) && "bg-accent-soft/60"
                       )}
                     >
                       <button
@@ -1041,7 +1042,7 @@ export default function ManipulationRadarPage() {
                         type="button"
                         onClick={() => setActiveCaseId(c.id)}
                         title="打开完整案件档案"
-                        className="inline-flex items-center gap-1 rounded-md border border-white/[0.08] bg-[#141821] px-2 py-1 font-mono text-[10px] text-[#cbd5e1] transition hover:border-[#e5a93c]/45 hover:text-[#e5a93c]"
+                        className="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-2 py-1 font-mono text-[10px] text-text-2 transition hover:border-accent/45 hover:text-accent-text"
                       >
                         档案 <ArrowRight className="size-3" />
                       </button>
@@ -1065,10 +1066,10 @@ export default function ManipulationRadarPage() {
           <FadeIn index={4}>
             <VoltCard spotlight className="p-4">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#eef0f3]">
+                <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text">
                   5 层操纵指纹矩阵 (A–E) · {activeTargetSymbol}
                 </span>
-                <span className="rounded bg-[#e5a93c]/12 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-[#e5a93c]">
+                <span className="rounded bg-accent-soft px-2 py-0.5 font-mono text-[10.5px] font-semibold text-accent-text">
                   {lead ? `${lead.risk_level.toUpperCase()} · ${leadScorePct}/100` : "待扫盘评分"}
                 </span>
               </div>
@@ -1088,25 +1089,25 @@ export default function ManipulationRadarPage() {
                       className={cn(
                         "rounded-lg border px-2 py-2 text-left transition",
                         active
-                          ? "border-[#e5a93c] bg-[#e5a93c]/15"
-                          : "border-white/[0.08] bg-[#121620] hover:border-white/20"
+                          ? "border-accent bg-accent-soft"
+                          : "border-border bg-surface hover:border-border-hover"
                       )}
                     >
-                      <div className="truncate font-mono text-[10px] text-[#949ba6]">{label}</div>
+                      <div className="truncate font-mono text-[10px] text-text-2">{label}</div>
                       <div
                         className={cn(
                           "tnum mt-1 font-mono text-sm font-bold",
-                          scorePct === null ? "text-[#6b7280]" : danger ? "text-[#ef455a]" : "text-[#e5a93c]"
+                          scorePct === null ? "text-text-3" : danger ? "text-bear" : "text-accent-text"
                         )}
                       >
                         {scorePct === null ? "--" : scorePct}
                       </div>
-                      <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-white/[0.06]">
+                      <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-surface-2">
                         <div
                           className="h-full rounded-full transition-all"
                           style={{
                             width: `${scorePct ?? 0}%`,
-                            background: danger ? "#ef455a" : "#e5a93c",
+                            background: danger ? "var(--bear)" : "var(--accent)",
                           }}
                         />
                       </div>
@@ -1115,9 +1116,9 @@ export default function ManipulationRadarPage() {
                 })}
               </div>
 
-              <div className="mt-3 rounded-lg border border-white/[0.07] bg-[#0b0e14] p-3 text-xs">
+              <div className="mt-3 rounded-lg border border-border bg-surface p-3 text-xs">
                 <div className="flex items-center justify-between gap-2 font-mono text-[10.5px]">
-                  <span className="font-semibold text-[#e5a93c]">
+                  <span className="font-semibold text-accent-text">
                     {LAYER_LABELS[selectedLayerKey] ?? selectedLayerKey} 明细解读
                   </span>
                   <span className="text-text-3">
@@ -1146,9 +1147,9 @@ export default function ManipulationRadarPage() {
                     {selectedLayerDetail.features.slice(0, 4).map((f) => (
                       <span
                         key={f.name}
-                        className="rounded border border-white/[0.08] bg-[#141821] px-2 py-0.5 font-mono text-[10px] text-[#cbd5e1]"
+                        className="rounded border border-border bg-card px-2 py-0.5 font-mono text-[10px] text-text-2"
                       >
-                        {f.name}: <span className="text-[#e5a93c]">{Number(f.value).toFixed(2)}</span>
+                        {f.name}: <span className="text-accent-text">{Number(f.value).toFixed(2)}</span>
                       </span>
                     ))}
                   </div>
@@ -1161,7 +1162,7 @@ export default function ManipulationRadarPage() {
           <FadeIn index={5}>
             <VoltCard spotlight className="space-y-3 p-4">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#e5a93c]">
+                <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-accent-text">
                   双向反制与策略联动 · {activeTargetSymbol}
                 </span>
                 <span className="font-mono text-[10px] text-text-3">直连策略工坊与 Paper 模拟盘</span>
@@ -1172,10 +1173,10 @@ export default function ManipulationRadarPage() {
                   width="100%"
                   height="auto"
                   borderRadius="10px"
-                  background="#0b0e14"
-                  borderColor="rgba(239,69,90,0.28)"
-                  glareColor="#ef455a"
-                  glareOpacity={0.14}
+                  background={isDark ? "#0b0e14" : "#ffffff"}
+                  borderColor={isDark ? "rgba(239,69,90,0.28)" : "rgba(217,45,32,0.25)"}
+                  glareColor={isDark ? "#ef455a" : "#d92d20"}
+                  glareOpacity={isDark ? 0.14 : 0.12}
                 >
                   <button
                     type="button"
@@ -1196,10 +1197,10 @@ export default function ManipulationRadarPage() {
                   width="100%"
                   height="auto"
                   borderRadius="10px"
-                  background="#0b0e14"
-                  borderColor="rgba(20,200,120,0.28)"
-                  glareColor="#14c878"
-                  glareOpacity={0.14}
+                  background={isDark ? "#0b0e14" : "#ffffff"}
+                  borderColor={isDark ? "rgba(20,200,120,0.28)" : "rgba(5,150,105,0.25)"}
+                  glareColor={isDark ? "#14c878" : "#059669"}
+                  glareOpacity={isDark ? 0.14 : 0.12}
                 >
                   <button
                     type="button"
@@ -1231,7 +1232,7 @@ export default function ManipulationRadarPage() {
                     }}
                     className="flex w-full flex-col items-start gap-1 p-2.5 text-left"
                   >
-                    <span className="flex items-center gap-1.5 text-[12px] font-semibold text-[#14c878]">
+                    <span className="flex items-center gap-1.5 text-[12px] font-semibold text-bull">
                       {activeStageCase?.id ? <Send className="size-3.5" /> : <ShieldCheck className="size-3.5" />} ② Paper 跟单
                     </span>
                     <span className="text-[10.5px] leading-snug text-text-3">
@@ -1246,10 +1247,10 @@ export default function ManipulationRadarPage() {
                   width="100%"
                   height="auto"
                   borderRadius="10px"
-                  background="#0b0e14"
-                  borderColor="rgba(229,169,60,0.28)"
-                  glareColor="#e5a93c"
-                  glareOpacity={0.14}
+                  background={isDark ? "#0b0e14" : "#ffffff"}
+                  borderColor={isDark ? "rgba(229,169,60,0.28)" : "rgba(194,109,11,0.25)"}
+                  glareColor={isDark ? "#e5a93c" : "#c26d0b"}
+                  glareOpacity={isDark ? 0.14 : 0.12}
                 >
                   <button
                     type="button"
@@ -1257,7 +1258,7 @@ export default function ManipulationRadarPage() {
                     onClick={() => navigate(`/factory?tab=backtest&universe=1&market=${market}&sector=${radarSector}`)}
                     className="flex w-full flex-col items-start gap-1 p-2.5 text-left"
                   >
-                    <span className="flex items-center gap-1.5 text-[12px] font-semibold text-[#e5a93c]">
+                    <span className="flex items-center gap-1.5 text-[12px] font-semibold text-accent-text">
                       <TrendingUp className="size-3.5" /> ③ 注入回测
                     </span>
                     <span className="text-[10.5px] leading-snug text-text-3">
@@ -1307,12 +1308,12 @@ export default function ManipulationRadarPage() {
             <VoltCard spotlight className="overflow-hidden">
               <div className="flex items-center justify-between border-b border-border px-4 py-3">
                 <span className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
-                  <Activity className="size-4 text-[#e5a93c]" />
+                  <Activity className="size-4 text-accent-text" />
                   实时威胁告警流
                 </span>
                 <div className="flex items-center gap-2">
-                  {scopedAlerts.length > 0 && <AlertTriangle className="size-3.5 text-[#ef455a]" />}
-                  <StatusMark status={scopedAlerts.length > 0 ? "running" : "done"} size={14} color="#e5a93c" />
+                  {scopedAlerts.length > 0 && <AlertTriangle className="size-3.5 text-bear" />}
+                  <StatusMark status={scopedAlerts.length > 0 ? "running" : "done"} size={14} color={isDark ? "#e5a93c" : "#c26d0b"} />
                 </div>
               </div>
               {scopedAlerts.length === 0 ? (
@@ -1324,13 +1325,13 @@ export default function ManipulationRadarPage() {
                       key={a.id ?? idx}
                       type="button"
                       onClick={() => setLockedMarketSymbol(a.symbol)}
-                      className="flex w-full items-center justify-between gap-2 px-4 py-2.5 text-left text-xs transition hover:bg-white/[0.03]"
+                      className="flex w-full items-center justify-between gap-2 px-4 py-2.5 text-left text-xs transition hover:bg-surface-hover"
                     >
                       <span className="font-mono font-semibold text-text">{a.symbol}</span>
                       <span className="min-w-0 flex-1 truncate text-text-2">
                         {a.message ?? a.manipulation_type ?? "异常波动"}
                       </span>
-                      <span className="font-mono text-[11px] text-[#e5a93c]">
+                      <span className="font-mono text-[11px] text-accent-text">
                         {a.lifecycle_stage ?? a.severity ?? "ALERT"}
                       </span>
                     </button>

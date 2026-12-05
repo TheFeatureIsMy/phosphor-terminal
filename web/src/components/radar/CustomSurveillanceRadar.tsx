@@ -1,4 +1,5 @@
 import { Suspense, lazy } from "react";
+import { useTheme } from "@/theme/ThemeProvider";
 import { cn } from "@/lib/utils";
 
 const WebGLRadar = lazy(() => import("@/components/Radar"));
@@ -50,13 +51,14 @@ export function CustomSurveillanceRadar({
   onSelectBlip?: (symbol: string) => void;
   scanning?: boolean;
 }) {
+  const { isDark } = useTheme();
   const effectiveAxes = axes.length >= 3 ? axes : DEFAULT_AXES;
   const standby = axes.length === 0;
   const cx = 160;
   const cy = 160;
   const maxR = 110;
   const isDanger = overallScore >= 70;
-  const strokeCol = standby ? "#e5a93c" : isDanger ? "#ef455a" : "#14c878";
+  const strokeCol = standby ? (isDark ? "#e5a93c" : "#c26d0b") : isDanger ? (isDark ? "#ef455a" : "#d92d20") : (isDark ? "#14c878" : "#059669");
   const fillCol = standby
     ? "rgba(229,169,60,0.08)"
     : isDanger
@@ -96,13 +98,13 @@ export function CustomSurveillanceRadar({
   });
 
   return (
-    <div className="relative flex w-full items-center justify-center overflow-hidden rounded-2xl border border-white/[0.06] bg-[#080b10] py-3">
+    <div className="relative flex w-full items-center justify-center overflow-hidden rounded-2xl border border-border bg-surface py-3">
       {/* Ambient WebGL sweeping scope backdrop */}
       <div className="pointer-events-none absolute inset-0 opacity-40">
         <Suspense fallback={null}>
           <WebGLRadar
             color={strokeCol}
-            backgroundColor="#080b10"
+            backgroundColor={isDark ? "#080b10" : "#f0f2f5"}
             mode="sweep"
             speed={scanning ? 1.8 : 0.75}
             trail={0.65}

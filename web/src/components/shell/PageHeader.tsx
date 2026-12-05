@@ -55,18 +55,17 @@ export function PageHeader({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <span
-              className="h-4 w-[2px] rounded-full bg-gradient-to-b from-[#e5a93c] to-[#e5a93c]/30"
-              style={{ boxShadow: "0 0 8px rgba(229, 169, 60, 0.35)" }}
+              className="h-4 w-[2px] rounded-full bg-gradient-to-b from-accent to-accent/30"
             />
             <div className="flex flex-wrap items-baseline gap-2.5">
-              <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-[#e5a93c]/85">
+              <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-accent-text">
                 {eyebrow}
               </span>
-              <h2 className="font-display text-[15px] font-bold tracking-[-0.01em] text-[#eef0f3]">
+              <h2 className="font-display text-[15px] font-bold tracking-[-0.01em] text-text">
                 {title}
               </h2>
               {subtitle && (
-                <span className="hidden text-[12px] text-[#949ba6] md:inline">
+                <span className="hidden text-[12px] text-text-2 md:inline">
                   · {subtitle}
                 </span>
               )}
@@ -74,7 +73,7 @@ export function PageHeader({
           </div>
           {trailing && <div className="flex flex-wrap items-center gap-2">{trailing}</div>}
         </div>
-        <div className="h-px bg-white/[0.06]" />
+        <div className="h-px bg-border" />
       </div>
     );
   }
@@ -84,8 +83,7 @@ export function PageHeader({
       <div className="flex flex-wrap items-baseline gap-4">
         <div className="flex items-center gap-3">
           <span
-            className="h-6 w-[2.5px] rounded-full bg-gradient-to-b from-[#e5a93c] to-[#e5a93c]/20"
-            style={{ boxShadow: "0 0 10px rgba(229, 169, 60, 0.35)" }}
+            className="h-6 w-[2.5px] rounded-full bg-gradient-to-b from-accent to-accent/25"
           />
           <div className="space-y-0.5">
             <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em]">

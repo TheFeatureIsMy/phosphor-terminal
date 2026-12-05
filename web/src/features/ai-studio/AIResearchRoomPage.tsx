@@ -41,12 +41,12 @@ const EFFORT_LEVEL_CONFIG: Record<string, { riskRounds: number; badge: string; d
 function ratingBadgeStyle(rating: string | null): { text: string; cls: string } {
   const k = (rating ?? "").toLowerCase();
   if (k === "buy" || k === "overweight") {
-    return { text: k === "buy" ? "买入" : "增持", cls: "border-[#14c878]/35 bg-[#14c878]/12 text-[#34d399]" };
+    return { text: k === "buy" ? "买入" : "增持", cls: "border-bull/35 bg-bull-soft text-bull" };
   }
   if (k === "sell" || k === "underweight") {
-    return { text: k === "sell" ? "卖出" : "减持", cls: "border-[#ef455a]/35 bg-[#ef455a]/12 text-[#fb7185]" };
+    return { text: k === "sell" ? "卖出" : "减持", cls: "border-bear/35 bg-bear-soft text-bear" };
   }
-  return { text: rating ? "观望" : "待裁决", cls: "border-[#e5a93c]/30 bg-[#e5a93c]/10 text-[#f3c368]" };
+  return { text: rating ? "观望" : "待裁决", cls: "border-accent/30 bg-accent-soft text-accent-text" };
 }
 
 export default function AIResearchRoomPage() {
@@ -252,13 +252,13 @@ export default function AIResearchRoomPage() {
                   "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 font-mono text-[11px] transition",
                   activeLlmProvider
                     ? "border-border bg-surface text-text-2 hover:border-accent/45 hover:text-text"
-                    : "border-[#ef455a]/40 bg-[#ef455a]/10 text-[#fb7185]"
+                    : "border-bear/40 bg-bear-soft text-bear"
                 )}
               >
                 <span
                   className={cn(
                     "h-1.5 w-1.5 rounded-full",
-                    activeLlmProvider ? "bg-[#14c878]" : "bg-[#ef455a]"
+                    activeLlmProvider ? "bg-bull" : "bg-bear"
                   )}
                 />
                 <span>
@@ -279,7 +279,7 @@ export default function AIResearchRoomPage() {
                         : `@${urlSymbol} 综合市场结构与风险评估`
                     )
                   }
-                  className="rounded-lg border border-[#14c878]/40 bg-[#14c878]/10 px-2.5 py-1 font-mono text-[11px] font-semibold text-bull hover:bg-[#14c878]/20"
+                  className="rounded-lg border border-bull/40 bg-bull-soft px-2.5 py-1 font-mono text-[11px] font-semibold text-bull hover:bg-bull/20"
                 >
                   立即研究 {urlSymbol.startsWith("SECTOR:") ? "当前行业" : urlSymbol}
                 </button>
@@ -294,10 +294,10 @@ export default function AIResearchRoomPage() {
                 value={workspaceTab}
                 onChange={(v) => setWorkspaceTab(v as "debate" | "factors" | "rag")}
                 size="sm"
-                trackColor={isDark ? "#121620" : "#eef2f6"}
-                thumbColor="#e5a93c"
+                trackColor={isDark ? "#121620" : "#f0f2f5"}
+                thumbColor={isDark ? "#e5a93c" : "#c26d0b"}
                 textColor={isDark ? "#949ba6" : "#475569"}
-                activeTextColor="#08090c"
+                activeTextColor={isDark ? "#08090c" : "#ffffff"}
               />
             </div>
           }
@@ -479,30 +479,30 @@ export default function AIResearchRoomPage() {
             )}>
               {/* Left Sticky Research Session Rail */}
               {!zenMode && (
-                <aside className="rounded-2xl border border-white/[0.08] bg-[#0b0e15] p-3.5 lg:sticky lg:top-4">
+                <aside className="rounded-2xl border border-border bg-card p-3.5 shadow-card lg:sticky lg:top-4">
                 <div className="flex items-center justify-between px-1 pb-2.5">
-                  <span className="flex items-center gap-1.5 font-display text-[13.5px] font-bold text-[#f1f5f9]">
-                    <Brain className="size-3.5 text-[#e5a93c]" /> 投研档案
+                  <span className="flex items-center gap-1.5 font-display text-[13.5px] font-bold text-text">
+                    <Brain className="size-3.5 text-accent-text" /> 投研档案
                   </span>
-                  <span className="tnum font-mono text-[10.5px] text-[#949ba6]">
+                  <span className="tnum font-mono text-[10.5px] text-text-2">
                     {orderedRuns.length} 条记录
                   </span>
                 </div>
 
                 <div className="relative mb-2.5">
-                  <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-[#64748b]" />
+                  <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-text-3" />
                   <input
                     type="text"
                     value={railFilter}
                     onChange={(e) => setRailFilter(e.target.value)}
                     placeholder="过滤标的或问题…"
-                    className="w-full rounded-lg border border-white/[0.07] bg-[#07090e] py-1.5 pr-2.5 pl-8 text-[12px] text-[#e2e8f0] placeholder:text-[#64748b] focus:border-[#e5a93c]/45 focus:outline-none"
+                    className="w-full rounded-lg border border-border bg-surface py-1.5 pr-2.5 pl-8 text-[12px] text-text placeholder:text-text-3 focus:border-accent/55 focus:outline-none"
                   />
                 </div>
 
                 <div className="max-h-[620px] space-y-1.5 overflow-y-auto pr-0.5">
                   {orderedRuns.length === 0 ? (
-                    <div className="rounded-xl border border-white/[0.05] bg-[#090b10] px-3 py-6 text-center text-xs text-[#949ba6]">
+                    <div className="rounded-xl border border-border bg-surface px-3 py-6 text-center text-xs text-text-2">
                       暂无匹配的投研记录
                     </div>
                   ) : (
@@ -522,16 +522,16 @@ export default function AIResearchRoomPage() {
                           className={cn(
                             "w-full rounded-xl border p-3 text-left transition",
                             active
-                              ? "border-[#e5a93c]/55 bg-[#151a26] shadow-[0_6px_18px_rgba(0,0,0,0.35)]"
-                              : "border-white/[0.05] bg-[#090b10]/80 hover:border-white/[0.15] hover:bg-[#10141e]"
+                              ? "border-accent/55 bg-accent-soft/50 shadow-card"
+                              : "border-border bg-surface/80 hover:border-border-hover hover:bg-surface-hover"
                           )}
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <span className="truncate font-display text-[13.5px] font-bold text-[#f1f5f9]">
+                            <span className="truncate font-display text-[13.5px] font-bold text-text">
                               {r.symbol}
                             </span>
                             {isWorking ? (
-                              <span className="shrink-0 rounded border border-[#e5a93c]/35 bg-[#e5a93c]/12 px-1.5 py-0.5 font-mono text-[10px] text-[#f3c368]">
+                              <span className="shrink-0 rounded border border-accent/35 bg-accent-soft px-1.5 py-0.5 font-mono text-[10px] text-accent-text">
                                 推演中
                               </span>
                             ) : (
@@ -540,10 +540,10 @@ export default function AIResearchRoomPage() {
                               </span>
                             )}
                           </div>
-                          <p className="mt-1.5 line-clamp-2 text-[11.5px] leading-snug text-[#94a3b8]">
+                          <p className="mt-1.5 line-clamp-2 text-[11.5px] leading-snug text-text-2">
                             {question}
                           </p>
-                          <div className="mt-2 flex items-center justify-between font-mono text-[10px] text-[#64748b]">
+                          <div className="mt-2 flex items-center justify-between font-mono text-[10px] text-text-3">
                             <span>#{r.id}</span>
                             <span>
                               {r.confidence != null ? `置信 ${Math.round(r.confidence * 100)}%` : r.status}

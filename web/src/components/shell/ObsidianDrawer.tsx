@@ -4,6 +4,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { X } from "lucide-react";
 import WarmTooltip from "@/components/WarmTooltip";
 import { useDialogFocus } from "@/lib/useDialogFocus";
+import { useTheme } from "@/theme/ThemeProvider";
 import { cn } from "@/lib/utils";
 
 const EASE_OUT_EXPO: [number, number, number, number] = [0.16, 1, 0.3, 1];
@@ -30,6 +31,7 @@ export function ObsidianDrawer({
   const asideRef = useRef<HTMLElement>(null);
   const titleId = useId();
   const reduce = useReducedMotion();
+  const { isDark } = useTheme();
   useDialogFocus(open, asideRef, onClose);
 
   const content = (
@@ -40,7 +42,10 @@ export function ObsidianDrawer({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: reduce ? 0.05 : 0.18, ease: "easeOut" }}
-          className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-sm"
+          className={cn(
+            "fixed inset-0 z-50 flex justify-end backdrop-blur-sm",
+            isDark ? "bg-black/60" : "bg-slate-900/22"
+          )}
           onClick={(e) => {
             if (e.target === e.currentTarget) onClose();
           }}
@@ -56,7 +61,7 @@ export function ObsidianDrawer({
             exit={reduce ? { opacity: 0 } : { x: 32, opacity: 0 }}
             transition={{ duration: reduce ? 0.05 : 0.24, ease: EASE_OUT_EXPO }}
             className={cn(
-              "obsidian-hairline flex h-full w-full flex-col border-l border-border bg-card/98 text-text shadow-2xl outline-none",
+              "obsidian-hairline flex h-full w-full flex-col border-l border-border bg-card text-text shadow-modal outline-none",
               maxWidth
             )}
             onClick={(e) => e.stopPropagation()}

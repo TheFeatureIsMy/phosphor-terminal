@@ -16,10 +16,12 @@ import {
 } from "@/lib/hooks";
 import { useMarketScope } from "@/lib/market";
 import { useToast } from "@/lib/toast";
+import { useTheme } from "@/theme/ThemeProvider";
 import { cn } from "@/lib/utils";
 
 export function FactorLabPanel() {
   const { notify } = useToast();
+  const { isDark } = useTheme();
   const { market, meta } = useMarketScope();
   const { data: factors, isLoading } = useFactorList();
   const runFactor = useRunFactorResearch();
@@ -38,14 +40,14 @@ export function FactorLabPanel() {
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.2fr_1fr]">
       <VoltCard spotlight className="p-5">
         <div className="mb-3 flex items-center justify-between">
-          <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#949ba6]">
-            <FlaskConical className="size-4 text-[#e5a93c]" />
+          <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
+            <FlaskConical className="size-4 text-accent-text" />
             系统因子库 ({list.length})
           </div>
         </div>
         {isLoading ? (
           <div className="flex justify-center py-12">
-            <LatticeLoader pattern="dots" color="#e5a93c" label="LOADING FACTORS" />
+            <LatticeLoader pattern="dots" color={isDark ? "#e5a93c" : "#c26d0b"} label="LOADING FACTORS" />
           </div>
         ) : list.length === 0 ? (
           <EmptyState compact icon={<FlaskConical />} title="暂无可用因子" description="后端 Factor Registry 加载后将在这里展示。" />
@@ -59,9 +61,9 @@ export function FactorLabPanel() {
                   width="100%"
                   height="auto"
                   borderRadius="10px"
-                  background={active ? "rgba(229,169,60,0.1)" : "#121620"}
-                  borderColor={active ? "rgba(229,169,60,0.55)" : "rgba(255,255,255,0.08)"}
-                  glareColor="#e5a93c"
+                  background={active ? (isDark ? "rgba(229,169,60,0.1)" : "rgba(194,109,11,0.08)") : isDark ? "#121620" : "#ffffff"}
+                  borderColor={active ? (isDark ? "rgba(229,169,60,0.55)" : "rgba(194,109,11,0.45)") : isDark ? "rgba(255,255,255,0.08)" : "#e2e6ed"}
+                  glareColor={isDark ? "#e5a93c" : "#c26d0b"}
                   glareOpacity={0.14}
                 >
                   <button
@@ -70,12 +72,12 @@ export function FactorLabPanel() {
                     className="w-full p-3 text-left"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-[12.5px] font-bold text-white">{f.name}</span>
-                      <span className="rounded bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px] text-[#e5a93c]">
+                      <span className="font-mono text-[12.5px] font-bold text-text">{f.name}</span>
+                      <span className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] text-accent-text">
                         {f.category}
                       </span>
                     </div>
-                    <p className="mt-1 line-clamp-2 text-[11.5px] text-[#949ba6]">{f.description || "量化因子检测"}</p>
+                    <p className="mt-1 line-clamp-2 text-[11.5px] text-text-2">{f.description || "量化因子检测"}</p>
                   </button>
                 </GlareHover>
               );
@@ -85,25 +87,25 @@ export function FactorLabPanel() {
       </VoltCard>
 
       <VoltCard spotlight className="space-y-4 p-5">
-        <div className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#949ba6]">
+        <div className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
           单因子回测与 IC 检定
         </div>
         <div>
-          <label className="mb-1.5 block font-mono text-[10px] uppercase tracking-[0.08em] text-[#6b7280]">
+          <label className="mb-1.5 block font-mono text-[10px] uppercase tracking-[0.08em] text-text-3">
             选中因子
           </label>
-          <div className="rounded-lg border border-[#e5a93c]/35 bg-[#121620] px-3 py-2 font-mono text-[13px] font-semibold text-[#e5a93c]">
+          <div className="rounded-lg border border-accent/35 bg-accent-soft px-3 py-2 font-mono text-[13px] font-semibold text-accent-text">
             {activeFactor}
           </div>
         </div>
         <div>
-          <label className="mb-1.5 block font-mono text-[10px] uppercase tracking-[0.08em] text-[#6b7280]">
+          <label className="mb-1.5 block font-mono text-[10px] uppercase tracking-[0.08em] text-text-3">
             资产池 (逗号分隔)
           </label>
           <input
             value={universe}
             onChange={(e) => setUniverse(e.target.value)}
-            className="w-full rounded-lg border border-white/10 bg-[#121620] px-3 py-2 font-mono text-[12.5px] text-white outline-none focus:border-[#e5a93c]/60"
+            className="w-full rounded-lg border border-border bg-surface px-3 py-2 font-mono text-[12.5px] text-text outline-none focus:border-accent/60"
           />
         </div>
         <SpecularButton
@@ -130,7 +132,7 @@ export function FactorLabPanel() {
         </SpecularButton>
 
         {result && (
-          <pre className="max-h-[260px] overflow-auto rounded-lg border border-white/[0.08] bg-[#080a0f] p-3 font-mono text-[11px] text-[#cbd5e1]">
+          <pre className="max-h-[260px] overflow-auto rounded-lg border border-border bg-surface p-3 font-mono text-[11px] text-text-2">
             {JSON.stringify(result, null, 2)}
           </pre>
         )}
@@ -141,6 +143,7 @@ export function FactorLabPanel() {
 
 export function RagWorkspacePanel() {
   const { notify } = useToast();
+  const { isDark } = useTheme();
   const { market } = useMarketScope();
   const { data: docs, isLoading } = useRagKnowledge();
   const uploadDoc = useUploadRagDocument();
@@ -157,8 +160,8 @@ export function RagWorkspacePanel() {
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       <VoltCard spotlight className="space-y-4 p-5">
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#949ba6]">
-            <BookOpen className="size-4 text-[#e5a93c]" />
+          <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
+            <BookOpen className="size-4 text-accent-text" />
             投研知识库文档 ({(docs ?? []).length})
           </div>
           <div>
@@ -194,7 +197,7 @@ export function RagWorkspacePanel() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="检索研究笔记、市场微观结构规则…"
-            className="flex-1 rounded-lg border border-white/10 bg-[#121620] px-3 py-2 text-[12.5px] text-white outline-none focus:border-[#e5a93c]/60"
+            className="flex-1 rounded-lg border border-border bg-surface px-3 py-2 text-[12.5px] text-text outline-none focus:border-accent/60"
           />
           <VoltButton
             size="sm"
@@ -214,13 +217,13 @@ export function RagWorkspacePanel() {
         </div>
 
         {hits.length > 0 && (
-          <div className="space-y-2 rounded-xl border border-[#e5a93c]/25 bg-[#e5a93c]/5 p-3">
-            <div className="font-mono text-[10px] font-semibold text-[#e5a93c]">检索命中 ({hits.length})</div>
+          <div className="space-y-2 rounded-xl border border-accent/25 bg-accent-soft/40 p-3">
+            <div className="font-mono text-[10px] font-semibold text-accent-text">检索命中 ({hits.length})</div>
             {hits.map((h, i) => (
-              <div key={i} className="rounded-lg bg-[#0a0c11] p-2.5 text-xs text-[#cbd5e1]">
-                <div className="flex justify-between font-mono text-[10.5px] text-[#949ba6]">
+              <div key={i} className="rounded-lg border border-border bg-card p-2.5 text-xs text-text-2">
+                <div className="flex justify-between font-mono text-[10.5px] text-text-3">
                   <span>{String(h.filename ?? "doc")}</span>
-                  <span className="text-[#14c878]">rel {String(h.relevance ?? "—")}</span>
+                  <span className="text-bull">rel {String(h.relevance ?? "—")}</span>
                 </div>
                 <p className="mt-1 line-clamp-3">{String(h.content ?? "")}</p>
               </div>
@@ -230,16 +233,16 @@ export function RagWorkspacePanel() {
 
         {isLoading ? (
           <div className="flex justify-center py-8">
-            <LatticeLoader pattern="pulse" color="#e5a93c" label="LOADING KNOWLEDGE" />
+            <LatticeLoader pattern="pulse" color={isDark ? "#e5a93c" : "#c26d0b"} label="LOADING KNOWLEDGE" />
           </div>
         ) : (docs ?? []).length === 0 ? (
           <EmptyState compact icon={<BookOpen />} title="知识库为空" description="通过 /api/rag/upload 上传研报 PDF 或文本后会显示在这里。" />
         ) : (
-          <div className="divide-y divide-white/[0.06] rounded-xl border border-white/[0.08] bg-[#10141d]">
+          <div className="divide-y divide-border rounded-xl border border-border bg-surface">
             {docs!.map((d) => (
               <div key={String(d.id)} className="flex items-center justify-between px-4 py-2.5 text-xs">
-                <span className="font-medium text-white">{d.filename}</span>
-                <span className="font-mono text-[10.5px] text-[#949ba6]">
+                <span className="font-medium text-text">{d.filename}</span>
+                <span className="font-mono text-[10.5px] text-text-2">
                   {d.chunks ?? d.chunks_count ?? d.concepts ?? 0} chunks
                 </span>
               </div>
@@ -249,8 +252,8 @@ export function RagWorkspacePanel() {
       </VoltCard>
 
       <VoltCard spotlight className="space-y-4 p-5">
-        <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#949ba6]">
-          <Sparkles className="size-4 text-[#e5a93c]" />
+        <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
+          <Sparkles className="size-4 text-accent-text" />
           RAG 上下文策略合成与安全审计
         </div>
         <textarea
@@ -258,7 +261,7 @@ export function RagWorkspacePanel() {
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
           placeholder="描述想结合知识库研报生成的交易逻辑，例如：基于 1H OB 突破与 FVG 回踩的顺势防守策略…"
-          className="w-full rounded-xl border border-white/10 bg-[#121620] p-3 text-[13px] text-white outline-none focus:border-[#e5a93c]/60"
+          className="w-full rounded-xl border border-border bg-surface p-3 text-[13px] text-text outline-none focus:border-accent/60"
         />
         <SpecularButton
           size="sm"
@@ -283,9 +286,9 @@ export function RagWorkspacePanel() {
         </SpecularButton>
 
         {generated && (
-          <div className="space-y-2 rounded-xl border border-white/[0.08] bg-[#080a0f] p-3.5 text-xs">
+          <div className="space-y-2 rounded-xl border border-border bg-surface p-3.5 text-xs">
             <div className="flex items-center justify-between">
-              <span className="font-bold text-white">安全扫描状态</span>
+              <span className="font-bold text-text">安全扫描状态</span>
               <span
                 className={cn(
                   "rounded px-2 py-0.5 font-mono text-[11px] font-semibold",
@@ -298,9 +301,9 @@ export function RagWorkspacePanel() {
               </span>
             </div>
             {generated.explanation != null && (
-              <p className="text-[#949ba6]">{String(generated.explanation)}</p>
+              <p className="text-text-2">{String(generated.explanation)}</p>
             )}
-            <pre className="max-h-[200px] overflow-auto rounded-lg bg-black/40 p-2.5 font-mono text-[11px] text-[#cbd5e1]">
+            <pre className="max-h-[200px] overflow-auto rounded-lg border border-border bg-card p-2.5 font-mono text-[11px] text-text">
               {String(generated.code ?? "")}
             </pre>
           </div>

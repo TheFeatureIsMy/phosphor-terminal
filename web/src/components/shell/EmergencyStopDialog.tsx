@@ -3,9 +3,11 @@ import { OctagonAlert } from "lucide-react";
 import HoldButton from "@/components/HoldButton";
 import { ObsidianModal } from "./ObsidianModal";
 import { api } from "@/lib/api";
+import { useTheme } from "@/theme/ThemeProvider";
 
 /** 紧急停止确认弹窗: 遮罩 + BorderGlow 危险外框 + HoldButton 长按提交 /api/v2/emergency/stop */
 export function EmergencyStopDialog({ onClose }: { onClose: () => void }) {
+  const { isDark } = useTheme();
   const [state, setState] = useState<"idle" | "sending" | "done" | "error">("idle");
 
   const confirm = async () => {
@@ -28,7 +30,7 @@ export function EmergencyStopDialog({ onClose }: { onClose: () => void }) {
       eyebrow="SAFETY FIREWALL · L4"
       title={
         <span className="flex items-center gap-2">
-          <OctagonAlert className="size-5 text-[#ef455a]" />
+          <OctagonAlert className="size-5 text-bear" />
           确认紧急停止？
         </span>
       }
@@ -37,16 +39,16 @@ export function EmergencyStopDialog({ onClose }: { onClose: () => void }) {
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg border border-white/10 bg-[#141821] px-4 py-2 text-[13px] font-medium text-[#949ba6] transition hover:text-white"
+            className="rounded-lg border border-border bg-surface px-4 py-2 text-[13px] font-medium text-text-2 transition hover:border-border-hover hover:text-text"
           >
             取消
           </button>
           <HoldButton
             size="md"
             holdTime={900}
-            backgroundColor="#261217"
-            fillColor="#ef455a"
-            textColor="#fda4af"
+            backgroundColor={isDark ? "#261217" : "#fef2f2"}
+            fillColor={isDark ? "#ef455a" : "#d92d20"}
+            textColor={isDark ? "#fda4af" : "#b91c1c"}
             fillTextColor="#ffffff"
             doneLabel="已执行紧急停止"
             disabled={state === "sending" || state === "done"}
@@ -57,7 +59,7 @@ export function EmergencyStopDialog({ onClose }: { onClose: () => void }) {
         </>
       }
     >
-      <p className="text-[13px] leading-relaxed text-[#949ba6]">
+      <p className="text-[13px] leading-relaxed text-text-2">
         将立即停止所有运行中的策略、撤销全部挂单，并锁定账户进入安全状态。此操作需要人工解除锁定后才能恢复交易。
       </p>
 

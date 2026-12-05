@@ -25,6 +25,7 @@ import {
   TrendingDown,
   TrendingUp,
 } from "lucide-react";
+import { useTheme } from "@/theme/ThemeProvider";
 import { cn } from "@/lib/utils";
 
 export type AgentNodeId =
@@ -83,18 +84,18 @@ const ICONS: Record<AgentNodeId, typeof Activity> = {
 };
 
 const STATUS_BADGE: Record<AgentNodeStatus, { label: string; dot: string; text: string }> = {
-  standby: { label: "待命", dot: "bg-[#6b7280]", text: "text-[#949ba6]" },
-  running: { label: "推演中", dot: "bg-[#e5a93c] animate-pulse", text: "text-[#e5a93c]" },
-  done: { label: "已产出", dot: "bg-[#14c878]", text: "text-[#14c878]" },
-  error: { label: "异常", dot: "bg-[#ef455a]", text: "text-[#ef455a]" },
-  muted: { label: "未启用", dot: "bg-[#4b5563]", text: "text-[#6b7280]" },
+  standby: { label: "待命", dot: "bg-text-3", text: "text-text-2" },
+  running: { label: "推演中", dot: "bg-accent animate-pulse", text: "text-accent-text" },
+  done: { label: "已产出", dot: "bg-bull", text: "text-bull" },
+  error: { label: "异常", dot: "bg-bear", text: "text-bear" },
+  muted: { label: "未启用", dot: "bg-text-3/60", text: "text-text-3" },
 };
 
 const STANCE_PILL: Record<NonNullable<AgentNodeSummary["stance"]>, { label: string; cls: string }> = {
-  bullish: { label: "看多", cls: "border-[#14c878]/35 bg-[#14c878]/12 text-[#34d399]" },
-  bearish: { label: "看空", cls: "border-[#ef455a]/35 bg-[#ef455a]/12 text-[#fb7185]" },
-  cautious: { label: "谨慎", cls: "border-[#e5a93c]/35 bg-[#e5a93c]/12 text-[#f3c368]" },
-  neutral: { label: "中性", cls: "border-white/15 bg-white/[0.06] text-[#cbd5e1]" },
+  bullish: { label: "看多", cls: "border-bull/35 bg-bull/12 text-bull" },
+  bearish: { label: "看空", cls: "border-bear/35 bg-bear/12 text-bear" },
+  cautious: { label: "谨慎", cls: "border-accent/35 bg-accent-soft text-accent-text" },
+  neutral: { label: "中性", cls: "border-border bg-surface text-text-2" },
 };
 
 function SignalFlowEdge({
@@ -145,7 +146,7 @@ function SignalFlowEdge({
             style={{
               transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
             }}
-            className="pointer-events-none absolute rounded-full border border-white/15 bg-[#090c12]/95 px-2 py-0.5 font-mono text-[9.5px] font-medium text-[#e2e8f0] shadow-md"
+            className="pointer-events-none absolute rounded-full border border-border bg-card/95 px-2 py-0.5 font-mono text-[9.5px] font-medium text-text shadow-card"
           >
             {data.signalLabel}
           </div>
@@ -156,6 +157,7 @@ function SignalFlowEdge({
 }
 
 function AgentDagNode({ data }: NodeProps<Node<AgentNodeData>>) {
+  const { isDark } = useTheme();
   const Icon = ICONS[data.nodeId];
   const st = STATUS_BADGE[data.status];
   const stanceMeta = data.stance ? STANCE_PILL[data.stance] : null;
@@ -173,12 +175,12 @@ function AgentDagNode({ data }: NodeProps<Node<AgentNodeData>>) {
         "relative w-[240px] cursor-pointer rounded-xl border px-3 py-2.5 backdrop-blur-md transition-all duration-200",
         isMuted ? "opacity-40" : data.dimmed ? "opacity-55" : "opacity-100",
         data.selected
-          ? "border-[#e5a93c] bg-[#151b28] shadow-[0_0_26px_rgba(229,169,60,0.3)]"
+          ? "border-accent bg-card shadow-elevated ring-2 ring-accent/25"
           : isRunning
-          ? "border-[#e5a93c]/75 bg-[#121723] shadow-[0_0_16px_rgba(229,169,60,0.2)]"
+          ? "border-accent/70 bg-card shadow-card"
           : isDone
-          ? "border-[#14c878]/35 bg-[#0f141e] hover:border-[#e5a93c]/65"
-          : "border-white/[0.11] bg-[#0e121b] hover:border-white/25"
+          ? "border-bull/40 bg-card shadow-card hover:border-accent/65"
+          : "border-border bg-card shadow-card hover:border-border-hover"
       )}
     >
       {data.hasIn !== false && (
@@ -188,8 +190,8 @@ function AgentDagNode({ data }: NodeProps<Node<AgentNodeData>>) {
           style={{
             width: 8,
             height: 8,
-            background: isDone ? "#14c878" : isRunning ? "#e5a93c" : "#4b5563",
-            border: "1.5px solid #090b0f",
+            background: isDone ? "var(--bull)" : isRunning ? "var(--accent)" : "var(--text-3)",
+            border: `1.5px solid ${isDark ? "#090b0f" : "#ffffff"}`,
           }}
         />
       )}
@@ -197,16 +199,16 @@ function AgentDagNode({ data }: NodeProps<Node<AgentNodeData>>) {
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
           <div
-            className="flex size-7 shrink-0 items-center justify-center rounded-lg border border-white/10"
+            className="flex size-7 shrink-0 items-center justify-center rounded-lg border border-border"
             style={{ backgroundColor: `${data.accent}1f`, color: data.accent }}
           >
             <Icon className="size-3.5" />
           </div>
           <div className="min-w-0">
-            <div className="truncate font-display text-[12px] font-bold text-[#f1f5f9]">
+            <div className="truncate font-display text-[12px] font-bold text-text">
               {data.title}
             </div>
-            <div className="truncate font-mono text-[9.5px] uppercase tracking-[0.06em] text-[#94a3b8]">
+            <div className="truncate font-mono text-[9.5px] uppercase tracking-[0.06em] text-text-2">
               {data.roleTag}
             </div>
           </div>
@@ -214,7 +216,7 @@ function AgentDagNode({ data }: NodeProps<Node<AgentNodeData>>) {
 
         <span
           className={cn(
-            "inline-flex shrink-0 items-center gap-1 rounded-full bg-black/45 px-2 py-0.5 font-mono text-[9.5px] font-semibold",
+            "inline-flex shrink-0 items-center gap-1 rounded-full border border-border bg-surface px-2 py-0.5 font-mono text-[9.5px] font-semibold",
             st.text
           )}
         >
@@ -223,7 +225,7 @@ function AgentDagNode({ data }: NodeProps<Node<AgentNodeData>>) {
         </span>
       </div>
 
-      <div className="mt-2 min-h-[34px] rounded-md border border-white/[0.07] bg-[#080a10]/90 px-2 py-1.5 font-sans text-[11px] leading-[1.35] text-[#cbd5e1] line-clamp-2">
+      <div className="mt-2 min-h-[34px] rounded-md border border-border bg-surface px-2 py-1.5 font-sans text-[11px] leading-[1.35] text-text-2 line-clamp-2">
         {data.metric}
       </div>
 
@@ -238,13 +240,13 @@ function AgentDagNode({ data }: NodeProps<Node<AgentNodeData>>) {
           )}
           {confPct !== null && (
             <div className="flex min-w-0 flex-1 items-center justify-end gap-1.5">
-              <div className="h-1.5 w-16 overflow-hidden rounded-full bg-white/[0.08]">
+              <div className="h-1.5 w-16 overflow-hidden rounded-full bg-surface">
                 <div
                   className="h-full rounded-full transition-all duration-500"
                   style={{ width: `${Math.max(6, confPct)}%`, backgroundColor: data.accent }}
                 />
               </div>
-              <span className="tnum font-mono text-[10px] font-semibold text-[#e2e8f0]">
+              <span className="tnum font-mono text-[10px] font-semibold text-text">
                 {confPct}%
               </span>
             </div>
@@ -259,8 +261,8 @@ function AgentDagNode({ data }: NodeProps<Node<AgentNodeData>>) {
           style={{
             width: 8,
             height: 8,
-            background: isDone ? "#14c878" : isRunning ? "#e5a93c" : "#4b5563",
-            border: "1.5px solid #090b0f",
+            background: isDone ? "var(--bull)" : isRunning ? "var(--accent)" : "var(--text-3)",
+            border: `1.5px solid ${isDark ? "#090b0f" : "#ffffff"}`,
           }}
         />
       )}
@@ -394,10 +396,10 @@ export function AgentExecutionGraph({
     });
   }, [nodeSummaries, selectedNodeId, stageFilter]);
 
+  const { isDark } = useTheme();
   return (
     <div
-      data-keep-dark="true"
-      className="relative h-[476px] w-full overflow-hidden rounded-xl border border-white/[0.08] bg-[#080a0f]"
+      className="relative h-[476px] w-full overflow-hidden rounded-xl border border-border bg-bg"
     >
       <ReactFlow
         nodes={nodes}
@@ -414,10 +416,15 @@ export function AgentExecutionGraph({
         fitViewOptions={{ padding: 0.12 }}
         proOptions={{ hideAttribution: true }}
       >
-        <Background variant={BackgroundVariant.Dots} gap={18} size={1} color="rgba(229,169,60,0.16)" />
+        <Background
+          variant={BackgroundVariant.Dots}
+          gap={18}
+          size={1}
+          color={isDark ? "rgba(229,169,60,0.16)" : "rgba(15,23,42,0.12)"}
+        />
         <Controls
           showInteractive={false}
-          className="!border-white/10 !bg-[#10141d] [&>button]:!border-white/10 [&>button]:!bg-[#10141d] [&>button]:!fill-[#949ba6] hover:[&>button]:!fill-[#e5a93c]"
+          className="!border-border !bg-card [&>button]:!border-border [&>button]:!bg-card [&>button]:!fill-text-2 hover:[&>button]:!fill-accent-text"
         />
       </ReactFlow>
     </div>

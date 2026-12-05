@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef } from 'react';
+import { useTheme } from '@/theme/ThemeProvider';
 
 export type SpotlightShape = 'circle' | 'beam';
 
@@ -45,12 +46,12 @@ const THEMES: Record<'dark' | 'light', Palette> = {
     edge: 1
   },
   light: {
-    surface: '#ffffff',
-    border: 'rgba(24, 24, 27, 0.1)',
-    shadow: '0 1px 2px rgba(24, 24, 27, 0.04), 0 18px 40px -20px rgba(24, 24, 27, 0.16)',
-    light: '#18181b',
-    fill: 0.28,
-    edge: 0.7
+    surface: 'var(--card)',
+    border: 'rgba(15, 23, 42, 0.085)',
+    shadow: '0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 22px -10px rgba(15, 23, 42, 0.08)',
+    light: '#9a4a06',
+    fill: 0.22,
+    edge: 0.45
   }
 };
 
@@ -95,16 +96,18 @@ const SpotlightCard = ({
   ambient = false,
   flare = true,
   grain = 0,
-  theme = 'dark',
+  theme,
   ...rest
 }: SpotlightCardProps) => {
+  const { theme: currentTheme } = useTheme();
+  const activeTheme = theme ?? currentTheme;
   const rootRef = useRef<HTMLDivElement>(null);
   const lightRef = useRef<HTMLSpanElement>(null);
   const grainRef = useRef<HTMLSpanElement>(null);
   const edgeRef = useRef<HTMLSpanElement>(null);
   const wakeRef = useRef<(() => void) | null>(null);
-  const palette = THEMES[theme] ?? THEMES.dark;
-  const color = spotlightColor ?? palette.light;
+  const palette = THEMES[activeTheme] ?? THEMES.dark;
+  const color = activeTheme === 'light' && spotlightColor === '#ffffff' ? palette.light : spotlightColor ?? palette.light;
   const form = SHAPES.includes(shape) ? shape : 'circle';
   const settings: Settings = {
     shape: form,

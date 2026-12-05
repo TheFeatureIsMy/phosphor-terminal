@@ -123,7 +123,7 @@ export default function FailureClusteringPage() {
                       建议：{c.suggested_fix}
                     </div>
                   )}
-                  <div className="mt-3.5 flex items-center justify-between gap-2 border-t border-white/[0.06] pt-3">
+                  <div className="mt-3.5 flex items-center justify-between gap-2 border-t border-border pt-3">
                     {c.cluster_id ? (
                       <VoltButton
                         size="sm"
@@ -197,9 +197,9 @@ export default function FailureClusteringPage() {
           ) : (
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
               {regimeEntries.map(([regime, val]) => (
-                <div key={regime} className="rounded-lg border border-white/[0.08] bg-[#121620] p-3 font-mono text-xs">
+                <div key={regime} className="rounded-lg border border-border bg-surface p-3 font-mono text-xs">
                   <div className="text-text-3">{regime}</div>
-                  <div className="mt-1 font-bold text-[#e5a93c]">{JSON.stringify(val)}</div>
+                  <div className="mt-1 font-bold text-accent-text">{JSON.stringify(val)}</div>
                 </div>
               ))}
             </div>

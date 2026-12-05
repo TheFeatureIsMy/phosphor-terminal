@@ -459,7 +459,7 @@ function UniverseBacktestDialog({
             <input
               value={topK}
               onChange={(e) => setTopK(e.target.value)}
-              className="tnum w-full rounded-lg border border-white/10 bg-[#141821] px-2.5 py-2 font-mono text-[12.5px] font-semibold text-text outline-none focus:border-[#e5a93c]/60"
+              className="tnum w-full rounded-lg border border-border bg-surface px-2.5 py-2 font-mono text-[12.5px] font-semibold text-text outline-none focus:border-accent/60"
             />
           </div>
           <div>
@@ -468,7 +468,7 @@ function UniverseBacktestDialog({
               value={rebalance}
               onChange={(e) => setRebalance(e.target.value)}
               aria-label="换仓周期"
-              className="h-[39px] w-full rounded-lg border border-white/10 bg-[#141821] px-2.5 font-mono text-[12.5px] font-semibold text-text outline-none focus:border-[#e5a93c]/60"
+              className="h-[39px] w-full rounded-lg border border-border bg-surface px-2.5 font-mono text-[12.5px] font-semibold text-text outline-none focus:border-accent/60"
             >
               <option value="1h">1h</option>
               <option value="4h">4h</option>
@@ -481,7 +481,7 @@ function UniverseBacktestDialog({
             <input
               value={maxOpenTrades}
               onChange={(e) => setMaxOpenTrades(e.target.value)}
-              className="tnum w-full rounded-lg border border-white/10 bg-[#141821] px-2.5 py-2 font-mono text-[12.5px] font-semibold text-text outline-none focus:border-[#e5a93c]/60"
+              className="tnum w-full rounded-lg border border-border bg-surface px-2.5 py-2 font-mono text-[12.5px] font-semibold text-text outline-none focus:border-accent/60"
             />
           </div>
           <div>
@@ -489,12 +489,12 @@ function UniverseBacktestDialog({
             <input
               value={capital}
               onChange={(e) => setCapital(e.target.value)}
-              className="tnum w-full rounded-lg border border-white/10 bg-[#141821] px-2.5 py-2 font-mono text-[12.5px] font-semibold text-text outline-none focus:border-[#e5a93c]/60"
+              className="tnum w-full rounded-lg border border-border bg-surface px-2.5 py-2 font-mono text-[12.5px] font-semibold text-text outline-none focus:border-accent/60"
             />
           </div>
         </div>
 
-        <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-white/[0.06] bg-[#121620] px-3 py-2 text-xs text-text-2">
+        <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-xs text-text-2">
           <input
             type="checkbox"
             checked={allowOffline}

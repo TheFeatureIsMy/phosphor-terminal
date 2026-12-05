@@ -660,7 +660,7 @@ const PromptBar: React.FC<PromptBarProps> = ({
       <style>{STYLE}</style>
       {open ? (
         <div
-          className={`absolute inset-x-0 z-40 rounded-xl border border-white/[0.1] p-1 shadow-[0_14px_36px_-10px_rgba(0,0,0,0.65),0_2px_6px_rgba(0,0,0,0.2)] [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both] [background:var(--pb-menu)] max-w-[calc(100vw-2.5rem)] data-[kind=model]:right-auto data-[kind=model]:w-[220px] data-[kind=effort]:right-auto data-[kind=effort]:w-[310px] data-[kind=effort]:px-3.5 data-[kind=effort]:pt-3 data-[kind=effort]:pb-3.5 motion-reduce:[animation:none] ${
+          className={`absolute inset-x-0 z-40 rounded-xl border border-border p-1 shadow-modal [animation:prompt-bar-pop_180ms_cubic-bezier(0.23,1,0.32,1)_both] [background:var(--pb-menu)] max-w-[calc(100vw-2.5rem)] data-[kind=model]:right-auto data-[kind=model]:w-[220px] data-[kind=effort]:right-auto data-[kind=effort]:w-[310px] data-[kind=effort]:px-3.5 data-[kind=effort]:pt-3 data-[kind=effort]:pb-3.5 motion-reduce:[animation:none] ${
             placement === 'bottom'
               ? 'top-[calc(100%+8px)] origin-top data-[kind=model]:origin-top-left data-[kind=effort]:origin-top-left'
               : 'bottom-[calc(100%+8px)] origin-bottom data-[kind=model]:origin-bottom-left data-[kind=effort]:origin-bottom-left'
@@ -681,7 +681,7 @@ const PromptBar: React.FC<PromptBarProps> = ({
                 >
                   {level}
                 </span>
-                <span className="ml-auto font-mono text-[10px] text-[#949ba6]">
+                <span className="ml-auto font-mono text-[10px] text-text-2">
                   {activeEffortDesc?.badge ?? tierTheme.badge}
                 </span>
                 <span

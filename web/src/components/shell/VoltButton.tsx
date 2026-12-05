@@ -7,9 +7,9 @@ type Size = "sm" | "md" | "lg";
 
 const variantCls: Record<Variant, string> = {
   primary:
-    "bg-accent text-on-accent font-semibold hover:bg-accent-light active:bg-accent shadow-[0_6px_18px_-8px_rgba(229,169,60,0.45)]",
+    "bg-accent text-on-accent font-semibold hover:bg-accent-light active:bg-accent shadow-card",
   secondary:
-    "border border-white/[0.10] bg-surface text-text font-medium hover:border-white/[0.20] hover:bg-surface-hover",
+    "border border-border bg-surface text-text font-medium hover:border-border-hover hover:bg-surface-hover",
   ghost:
     "text-text-2 font-medium hover:bg-surface-hover hover:text-text",
   danger:

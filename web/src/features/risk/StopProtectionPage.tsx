@@ -29,10 +29,10 @@ function StopCell({
       className={cn(
         "rounded-lg border px-3 py-2",
         critical
-          ? "border-[#ef455a]/45 bg-[#ef455a]/10"
+          ? "border-bear/45 bg-bear-soft"
           : highlight
-          ? "border-[#e5a93c]/40 bg-[#e5a93c]/10"
-          : "border-white/[0.06] bg-[#141821]"
+          ? "border-accent/40 bg-accent-soft"
+          : "border-border bg-surface"
       )}
     >
       <div className="font-mono text-[9.5px] uppercase tracking-[0.08em] text-text-3">
@@ -41,7 +41,7 @@ function StopCell({
       <div
         className={cn(
           "tnum mt-0.5 font-mono text-[13px] font-bold",
-          critical ? "text-[#ef455a]" : highlight ? "text-[#e5a93c]" : "text-text"
+          critical ? "text-bear" : highlight ? "text-accent-text" : "text-text"
         )}
       >
         {value != null ? fmt2(value) : "—"}
@@ -134,8 +134,8 @@ export default function StopProtectionPage() {
             ) : (
               <div className="space-y-2 text-xs">
                 {volLocks!.map((l, i) => (
-                  <div key={i} className="flex justify-between rounded-lg bg-[#121620] px-3 py-2 font-mono">
-                    <span className="text-white">{String(l.symbol ?? l.position_id ?? "—")}</span>
+                  <div key={i} className="flex justify-between rounded-lg border border-border bg-surface px-3 py-2 font-mono">
+                    <span className="text-text">{String(l.symbol ?? l.position_id ?? "—")}</span>
                     <span className="text-warn">{String(l.reason ?? l.status ?? "LOCKED")}</span>
                   </div>
                 ))}
@@ -154,8 +154,8 @@ export default function StopProtectionPage() {
             ) : (
               <div className="space-y-2 text-xs">
                 {exStops!.map((s, i) => (
-                  <div key={i} className="flex justify-between rounded-lg bg-[#121620] px-3 py-2 font-mono">
-                    <span className="text-white">{String(s.symbol ?? "—")}</span>
+                  <div key={i} className="flex justify-between rounded-lg border border-border bg-surface px-3 py-2 font-mono">
+                    <span className="text-text">{String(s.symbol ?? "—")}</span>
                     <span className="text-bull">{String(s.stop_price ?? s.status ?? "ARMED")}</span>
                   </div>
                 ))}

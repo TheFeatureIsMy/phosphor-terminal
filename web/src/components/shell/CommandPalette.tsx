@@ -9,17 +9,22 @@ import {
   Flame,
   History,
   Maximize2,
+  Monitor,
+  Moon,
   Plug,
   Radar,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
+  SunMedium,
   TrendingUp,
 } from "lucide-react";
 import BorderGlow from "@/components/BorderGlow";
 import { ALL_ROUTES } from "@/lib/nav";
 import { useDialogFocus } from "@/lib/useDialogFocus";
 import { useZenMode } from "@/lib/zen";
+import { cn } from "@/lib/utils";
+import { useTheme } from "@/theme/ThemeProvider";
 
 const DEEP_LINKS = [
   { id: "sub-combat", label: "单屏联动作战台", path: "/?tab=combat", group: "作战", icon: TrendingUp },
@@ -51,9 +56,13 @@ export function CommandPalette({
 }) {
   const navigate = useNavigate();
   const { zenMode, toggleZen } = useZenMode();
+  const { isDark, preference, setTheme } = useTheme();
   const panelRef = useRef<HTMLDivElement>(null);
   const reduce = useReducedMotion();
   useDialogFocus(open, panelRef, onClose);
+
+  const itemCls =
+    "flex cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] text-text-2 aria-selected:bg-accent aria-selected:font-semibold aria-selected:text-on-accent";
 
   return (
     <AnimatePresence>
@@ -63,7 +72,10 @@ export function CommandPalette({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: reduce ? 0.05 : 0.14, ease: "easeOut" }}
-          className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 px-4 pt-[12vh] backdrop-blur-md"
+          className={cn(
+            "fixed inset-0 z-50 flex items-start justify-center px-4 pt-[12vh] backdrop-blur-md",
+            isDark ? "bg-black/60" : "bg-slate-900/20"
+          )}
           onClick={onClose}
         >
           <motion.div
@@ -79,20 +91,20 @@ export function CommandPalette({
             className="w-full max-w-[600px] outline-none"
             onClick={(e) => e.stopPropagation()}
           >
-            <BorderGlow glowColor="40 76 57" backgroundColor="#0d1017" borderRadius={16}>
-              <div className="obsidian-hairline overflow-hidden rounded-[16px] bg-[#0d1017]/95 shadow-modal">
+            <BorderGlow glowColor="40 76 57" backgroundColor="var(--card)" borderRadius={16}>
+              <div className="obsidian-hairline overflow-hidden rounded-[16px] border border-border bg-card shadow-modal">
                 <Command label="全局命令面板">
-                  <div className="relative flex items-center gap-3 border-b border-white/[0.08] px-4">
-                    <span className="font-mono text-[15px] font-bold text-[#e5a93c]">❯</span>
+                  <div className="relative flex items-center gap-3 border-b border-border px-4">
+                    <span className="font-mono text-[15px] font-bold text-accent-text">❯</span>
                     <Command.Input
                       autoFocus
-                      placeholder="搜索工作台、子功能、或终端动作 (如 雷达 / 风控 / 回测 / 专注)…"
+                      placeholder="搜索工作台、子功能、或终端动作 (如 雷达 / 风控 / 回测 / 切换主题)…"
                       className="h-12 w-full bg-transparent font-mono text-[13.5px] tracking-wide text-text outline-none placeholder:text-text-3"
                     />
-                    <kbd className="rounded-md border border-white/10 bg-[#141821] px-1.5 py-0.5 font-mono text-[10px] text-[#949ba6]">
+                    <kbd className="rounded-md border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] text-text-2">
                       ESC
                     </kbd>
-                    <span className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-[#e5a93c] to-transparent opacity-70" />
+                    <span className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-accent to-transparent opacity-60" />
                   </div>
                   <Command.List className="max-h-[420px] overflow-y-auto p-2">
                     <Command.Empty className="py-8 text-center text-[13px] text-text-3">
@@ -110,7 +122,7 @@ export function CommandPalette({
                           onClose();
                           onOpenIgnition();
                         }}
-                        className="flex cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] text-[#cbd5e1] aria-selected:bg-[#e5a93c] aria-selected:font-semibold aria-selected:text-[#08090c]"
+                        className={itemCls}
                       >
                         <ShieldCheck className="size-4 shrink-0" />
                         <span>打开实盘准入与点火抽屉</span>
@@ -123,17 +135,53 @@ export function CommandPalette({
                         toggleZen();
                         onClose();
                       }}
-                      className="flex cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] text-[#cbd5e1] aria-selected:bg-[#e5a93c] aria-selected:font-semibold aria-selected:text-[#08090c]"
+                      className={itemCls}
                     >
                       <Maximize2 className="size-4 shrink-0" />
                       <span>{zenMode ? "退出专注盯盘模式 (恢复完整视图)" : "开启专注盯盘模式 (折叠次要指标)"}</span>
                       <span className="ml-auto font-mono text-[10px] opacity-65">Z</span>
                     </Command.Item>
+                    <Command.Item
+                      value="切换主题 Obsidian Dark 暗夜模式 theme dark"
+                      onSelect={() => {
+                        setTheme("dark");
+                        onClose();
+                      }}
+                      className={itemCls}
+                    >
+                      <Moon className="size-4 shrink-0" />
+                      <span>切换主题：Obsidian Dark（暗夜）</span>
+                      {preference === "dark" && <span className="ml-auto font-mono text-[10px]">当前</span>}
+                    </Command.Item>
+                    <Command.Item
+                      value="切换主题 Editorial Daylight 日间 亮色模式 theme light"
+                      onSelect={() => {
+                        setTheme("light");
+                        onClose();
+                      }}
+                      className={itemCls}
+                    >
+                      <SunMedium className="size-4 shrink-0" />
+                      <span>切换主题：Editorial Daylight（日间）</span>
+                      {preference === "light" && <span className="ml-auto font-mono text-[10px]">当前</span>}
+                    </Command.Item>
+                    <Command.Item
+                      value="切换主题 跟随系统 theme system auto"
+                      onSelect={() => {
+                        setTheme("system");
+                        onClose();
+                      }}
+                      className={itemCls}
+                    >
+                      <Monitor className="size-4 shrink-0" />
+                      <span>切换主题：跟随系统外观</span>
+                      {preference === "system" && <span className="ml-auto font-mono text-[10px]">当前</span>}
+                    </Command.Item>
                   </Command.Group>
 
                   <Command.Group
                     heading="4+1 核心工作台"
-                    className="px-2 py-1.5 font-mono text-[10px] uppercase tracking-[0.1em] text-[#6b7280]"
+                    className="px-2 py-1.5 font-mono text-[10px] uppercase tracking-[0.1em] text-text-3"
                   >
                     {ALL_ROUTES.map((route) => (
                       <Command.Item
@@ -143,7 +191,7 @@ export function CommandPalette({
                           navigate(route.path);
                           onClose();
                         }}
-                        className="flex cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] text-[#cbd5e1] aria-selected:bg-[#e5a93c] aria-selected:font-semibold aria-selected:text-[#08090c]"
+                        className={itemCls}
                       >
                         <route.icon className="size-4 shrink-0" />
                         <span>{route.label}</span>
@@ -169,11 +217,11 @@ export function CommandPalette({
                           navigate(d.path);
                           onClose();
                         }}
-                        className="flex cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-[12.5px] text-[#cbd5e1] aria-selected:bg-[#e5a93c] aria-selected:font-semibold aria-selected:text-[#08090c]"
+                        className={cn(itemCls, "text-[12.5px]")}
                       >
                         <d.icon className="size-3.5 shrink-0" />
                         <span>{d.label}</span>
-                        <span className="ml-auto rounded bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px] opacity-75">
+                        <span className="ml-auto rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] opacity-75">
                           {d.group}
                         </span>
                       </Command.Item>

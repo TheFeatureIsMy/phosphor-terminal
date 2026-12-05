@@ -245,7 +245,7 @@ export function CommandDock() {
                         ? `${domain.shortLabel} 量化工厂`
                         : domain.ariaLabel,
                     href: domain.defaultPath,
-                    color: active ? "#e5a93c" : tints[idx % tints.length],
+                    color: active ? (isDark ? "#e5a93c" : "#c26d0b") : tints[idx % tints.length],
                     icon: renderDomainIcon(domain, active),
                     onClick: (e) => {
                       e.preventDefault();

@@ -229,7 +229,7 @@ function PriceChart({
         <div className="pointer-events-none absolute z-20" style={{ left: spot.x, top: spot.y }}>
           <div className="absolute left-0 top-0 size-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-accent shadow-[0_0_12px_var(--accent)]" />
           <div className="absolute left-2 top-2 w-px h-8 bg-accent/70" />
-          <div className="absolute left-2 top-10 w-[220px] border border-accent/40 bg-[#07080c]/90 px-3 py-2 backdrop-blur-sm">
+          <div className="absolute left-2 top-10 w-[220px] border border-accent/40 bg-card/92 px-3 py-2 backdrop-blur-sm">
             <div className="font-mono text-[10px] tracking-[0.18em] text-accent-text">{callout.title}</div>
             <div className="mt-1 font-mono text-[12px] leading-5 text-text">{callout.detail}</div>
           </div>
@@ -312,7 +312,7 @@ function LiveDesk({ mode, setMode, tf, setTf }: { mode: "live" | "history"; setM
     return out;
   }, [candles, data, tf]);
 
-  if (book.isLoading || !candles) return <div className="h-[78vh] min-h-[680px] animate-pulse bg-[#07080c]" />;
+  if (book.isLoading || !candles) return <div className="h-[78vh] min-h-[680px] animate-pulse bg-bg" />;
   if (book.error) return <div className="px-6 py-16 font-mono text-[12px] text-text-3">这个周期的行情没有取到。</div>;
 
   const last = candles[candles.length - 1];
@@ -398,7 +398,7 @@ function HistoryDesk({ mode, setMode, setTf }: { mode: "live" | "history"; setMo
     });
   }, [data, now, windowed]);
 
-  if (isLoading) return <div className="h-[78vh] min-h-[680px] animate-pulse bg-[#07080c]" />;
+  if (isLoading) return <div className="h-[78vh] min-h-[680px] animate-pulse bg-bg" />;
   if (error || !data || !now) return <div className="px-6 py-16 font-mono text-[12px] text-text-3">历史行情没有加载。</div>;
 
   const callout = justOpened
@@ -479,7 +479,7 @@ function Stage({
   setTf?: (tf: string) => void;
 }) {
   return (
-    <section className="relative h-[78vh] min-h-[680px] overflow-hidden bg-[#07080c]">
+    <section className="relative h-[78vh] min-h-[680px] overflow-hidden bg-bg">
       <div className="absolute inset-0">
         <PriceChart candles={candles} markers={markers} entryPrice={entryPrice} lastPrice={lastPrice} follow={follow} callout={callout} />
       </div>
@@ -514,7 +514,7 @@ function Stage({
       </div>
       <aside className="absolute bottom-16 right-8 z-10 w-[168px]">
         {rows.map((row) => (
-          <div key={row.k} className="flex items-baseline justify-between border-t border-white/10 py-2">
+          <div key={row.k} className="flex items-baseline justify-between border-t border-border py-2">
             <span className="font-mono text-[10px] tracking-[0.16em] text-text-3">{row.k}</span>
             <span className={`font-mono text-[12px] ${row.on ? "text-text" : "text-text-3"}`}>{row.v}</span>
           </div>

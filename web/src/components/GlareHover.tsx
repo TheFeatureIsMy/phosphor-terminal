@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
+import { useTheme } from '@/theme/ThemeProvider';
 import { resolveThemeColor } from '@/theme/resolveToken';
 
 type Variant = 'streak' | 'twin' | 'sheen';
@@ -90,7 +91,7 @@ const GlareHover = ({
   glareSize = 30,
   softness = 0.6,
   variant = 'streak',
-  blendMode = 'screen',
+  blendMode,
   rimGlint = true,
   mode = 'hover',
   transitionDuration = 650,
@@ -100,6 +101,9 @@ const GlareHover = ({
   className = '',
   style = {}
 }: GlareHoverProps) => {
+  const { isDark } = useTheme();
+  const effectiveBlendMode: CSSProperties['mixBlendMode'] = blendMode ?? (isDark ? 'screen' : 'soft-light');
+  const effectiveGlareOpacity = isDark ? glareOpacity : Math.min(glareOpacity, 0.22);
   const rootRef = useRef<HTMLDivElement>(null);
   const glareRef = useRef<HTMLSpanElement>(null);
   const bandRef = useRef<HTMLSpanElement>(null);
@@ -310,8 +314,8 @@ const GlareHover = ({
     engineRef.current?.measure();
   }, [glareAngle, glareSize, rimGlint]);
 
-  const glare = gradient(glareColor, glareOpacity, variant, softness);
-  const rim = gradient(glareColor, Math.min(1, glareOpacity * 1.8), variant, softness);
+  const glare = gradient(glareColor, effectiveGlareOpacity, variant, softness);
+  const rim = gradient(glareColor, Math.min(1, effectiveGlareOpacity * 1.6), variant, softness);
 
   return (
     <div
@@ -327,7 +331,7 @@ const GlareHover = ({
       }}
     >
       {children}
-      <span ref={glareRef} className={GLARE} style={{ mixBlendMode: blendMode }} aria-hidden="true">
+      <span ref={glareRef} className={GLARE} style={{ mixBlendMode: effectiveBlendMode }} aria-hidden="true">
         <span ref={bandRef} className={BAND} style={{ background: glare }} />
         {rimGlint && (
           <span className={RIM} style={RIM_MASK}>

@@ -186,11 +186,17 @@ const BorderGlow: React.FC<BorderGlowProps> = ({
 
   const resolvedBg = resolveThemeColor(backgroundColor, 'var(--card)');
   const { isDark } = useTheme();
-  const meshGradients = buildMeshGradients(colors);
+  const lightSurface = !isDark || isLightColor(resolvedBg);
+  const effectiveColors =
+    lightSurface && colors.length === 3 && colors[0] === '#c084fc'
+      ? ['#c26d0b', '#9a4a06', '#d97706']
+      : colors;
+  const meshGradients = buildMeshGradients(effectiveColors);
   const borderBg = meshGradients.map(g => `${g} border-box`);
   const fillBg = meshGradients.map(g => `${g} padding-box`);
   const angleDeg = `${cursorAngle.toFixed(3)}deg`;
-  const lightSurface = !isDark || isLightColor(resolvedBg);
+  const effectiveGlowIntensity = lightSurface ? Math.min(glowIntensity, 0.16) : glowIntensity;
+  const effectiveFillOpacity = lightSurface ? Math.min(fillOpacity, 0.14) : fillOpacity;
 
   return (
     <div
@@ -252,7 +258,7 @@ const BorderGlow: React.FC<BorderGlowProps> = ({
           ].join(', '),
           maskComposite: 'subtract, add, add, add, add, add',
           WebkitMaskComposite: 'source-out, source-over, source-over, source-over, source-over, source-over',
-          opacity: borderOpacity * fillOpacity,
+          opacity: borderOpacity * effectiveFillOpacity,
           mixBlendMode: lightSurface ? 'normal' : 'soft-light',
           transition: isVisible ? 'opacity 0.25s ease-out' : 'opacity 0.75s ease-in-out',
         } as React.CSSProperties}
@@ -274,7 +280,7 @@ const BorderGlow: React.FC<BorderGlowProps> = ({
           className="absolute rounded-[inherit]"
           style={{
             inset: `${glowRadius}px`,
-            boxShadow: buildBoxShadow(glowColor, glowIntensity),
+            boxShadow: buildBoxShadow(glowColor, effectiveGlowIntensity),
           }}
         />
       </span>

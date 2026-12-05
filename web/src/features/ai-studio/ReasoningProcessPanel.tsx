@@ -56,13 +56,13 @@ export function MarketSnapshotStrip({ snapshot }: { snapshot: LiveMarketSnapshot
 
   if (snapshot.anchors && snapshot.anchors.length > 0) {
     return (
-      <div className="rounded-xl border border-white/[0.08] bg-[#0a0d14] p-3.5">
+      <div className="rounded-xl border border-border bg-surface p-3.5">
         <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-          <span className="inline-flex items-center gap-1.5 font-mono font-semibold text-[#34d399]">
+          <span className="inline-flex items-center gap-1.5 font-mono font-semibold text-bull">
             <Database className="size-3.5" />
             已锁定跨市场基准事实基线 · {snapshot.source}
           </span>
-          <span className="tnum font-mono text-[#94a3b8]">
+          <span className="tnum font-mono text-text-2">
             {snapshot.anchors.length} 个市场锚点 ({snapshot.bar_time})
           </span>
         </div>
@@ -70,13 +70,13 @@ export function MarketSnapshotStrip({ snapshot }: { snapshot: LiveMarketSnapshot
           {snapshot.anchors.map((a) => {
             const up = (a.change_pct ?? 0) >= 0;
             return (
-              <div key={a.symbol} className="rounded-lg border border-white/[0.05] bg-[#0f131d] px-3 py-2">
-                <div className="truncate text-[10.5px] text-[#94a3b8]">
+              <div key={a.symbol} className="rounded-lg border border-border bg-card px-3 py-2">
+                <div className="truncate text-[10.5px] text-text-2">
                   {a.symbol} · {a.label}
                 </div>
-                <div className="tnum mt-0.5 flex items-baseline justify-between font-mono text-[13px] font-bold text-[#f1f5f9]">
+                <div className="tnum mt-0.5 flex items-baseline justify-between font-mono text-[13px] font-bold text-text">
                   <span>{a.last_close}</span>
-                  <span className={up ? "text-[#34d399]" : "text-[#fb7185]"}>
+                  <span className={up ? "text-bull" : "text-bear"}>
                     {up ? "+" : ""}
                     {a.change_pct}%
                   </span>
@@ -90,31 +90,31 @@ export function MarketSnapshotStrip({ snapshot }: { snapshot: LiveMarketSnapshot
   }
 
   return (
-    <div className="rounded-xl border border-white/[0.08] bg-[#0a0d14] p-3.5">
+    <div className="rounded-xl border border-border bg-surface p-3.5">
       <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-        <span className="inline-flex items-center gap-1.5 font-mono font-semibold text-[#34d399]">
+        <span className="inline-flex items-center gap-1.5 font-mono font-semibold text-bull">
           <Database className="size-3.5" />
           已锁定实盘行情事实基线 · {snapshot.source}
         </span>
-        <span className="tnum font-mono text-[#94a3b8]">
+        <span className="tnum font-mono text-text-2">
           {snapshot.symbol} · {snapshot.bars}根 ({snapshot.bar_time})
         </span>
       </div>
 
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
-        <div className="rounded-lg border border-white/[0.05] bg-[#0f131d] px-3 py-2">
-          <div className="text-[10.5px] text-[#94a3b8]">最新收盘价</div>
-          <div className="tnum mt-0.5 font-mono text-[15px] font-bold text-[#f1f5f9]">
+        <div className="rounded-lg border border-border bg-card px-3 py-2">
+          <div className="text-[10.5px] text-text-2">最新收盘价</div>
+          <div className="tnum mt-0.5 font-mono text-[15px] font-bold text-text">
             {snapshot.last_close}
           </div>
         </div>
 
-        <div className="rounded-lg border border-white/[0.05] bg-[#0f131d] px-3 py-2">
-          <div className="text-[10.5px] text-[#94a3b8]">窗口涨跌幅</div>
+        <div className="rounded-lg border border-border bg-card px-3 py-2">
+          <div className="text-[10.5px] text-text-2">窗口涨跌幅</div>
           <div
             className={cn(
               "tnum mt-0.5 font-mono text-[15px] font-bold",
-              isUp ? "text-[#34d399]" : "text-[#fb7185]"
+              isUp ? "text-bull" : "text-bear"
             )}
           >
             {isUp ? "+" : ""}
@@ -122,27 +122,27 @@ export function MarketSnapshotStrip({ snapshot }: { snapshot: LiveMarketSnapshot
           </div>
         </div>
 
-        <div className="rounded-lg border border-white/[0.05] bg-[#0f131d] px-3 py-2">
-          <div className="text-[10.5px] text-[#94a3b8]">EMA(7 / 25)</div>
-          <div className="tnum mt-0.5 font-mono text-[12.5px] font-semibold text-[#e2e8f0]">
+        <div className="rounded-lg border border-border bg-card px-3 py-2">
+          <div className="text-[10.5px] text-text-2">EMA(7 / 25)</div>
+          <div className="tnum mt-0.5 font-mono text-[12.5px] font-semibold text-text">
             {(snapshot.ema7 ?? 0).toFixed(2)}{" "}
-            <span className={emaBull ? "text-[#34d399]" : "text-[#fb7185]"}>
+            <span className={emaBull ? "text-bull" : "text-bear"}>
               {emaBull ? ">" : "<"}
             </span>{" "}
             {(snapshot.ema25 ?? 0).toFixed(2)}
           </div>
         </div>
 
-        <div className="rounded-lg border border-white/[0.05] bg-[#0f131d] px-3 py-2">
-          <div className="text-[10.5px] text-[#94a3b8]">RSI(14) 动量</div>
-          <div className="tnum mt-0.5 font-mono text-[13px] font-semibold text-[#f3c368]">
-            {snapshot.rsi14} · <span className="text-[11px] font-normal text-[#cbd5e1]">{rsiZone}</span>
+        <div className="rounded-lg border border-border bg-card px-3 py-2">
+          <div className="text-[10.5px] text-text-2">RSI(14) 动量</div>
+          <div className="tnum mt-0.5 font-mono text-[13px] font-semibold text-accent-text">
+            {snapshot.rsi14} · <span className="text-[11px] font-normal text-text-2">{rsiZone}</span>
           </div>
         </div>
 
-        <div className="rounded-lg border border-white/[0.05] bg-[#0f131d] px-3 py-2">
-          <div className="text-[10.5px] text-[#94a3b8]">量比 / 区间高低</div>
-          <div className="tnum mt-0.5 font-mono text-[12.5px] font-semibold text-[#cbd5e1]">
+        <div className="rounded-lg border border-border bg-card px-3 py-2">
+          <div className="text-[10.5px] text-text-2">量比 / 区间高低</div>
+          <div className="tnum mt-0.5 font-mono text-[12.5px] font-semibold text-text-2">
             {snapshot.vol_ratio}x · {snapshot.win_low}–{snapshot.win_high}
           </div>
         </div>
@@ -231,22 +231,22 @@ export function LiveReasoningPipeline({
     : "正在计算 RSI 动量拥挤度与近期关键支撑压力位";
 
   return (
-    <div className="space-y-4 rounded-2xl border border-[#e5a93c]/25 bg-[#0b0e16] p-5 shadow-[0_14px_40px_rgba(0,0,0,0.35)]">
+    <div className="space-y-4 rounded-2xl border border-accent/25 bg-card p-5 shadow-card">
       {/* Master Header Row: Single Elapsed Clock + Status */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
           <span className="relative flex h-2.5 w-2.5">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#e5a93c] opacity-70" />
-            <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-[#e5a93c]" />
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-accent opacity-70" />
+            <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-accent" />
           </span>
-          <span className="font-display text-[15px] font-bold text-[#f1f5f9]">
+          <span className="font-display text-[15px] font-bold text-text">
             多 Agent 实时推演进行中
           </span>
-          <span className="rounded-md border border-white/10 bg-[#141824] px-2 py-0.5 font-mono text-[11px] text-[#cbd5e1]">
+          <span className="rounded-md border border-border bg-surface px-2 py-0.5 font-mono text-[11px] text-text-2">
             {modelName} · {symbol}
           </span>
         </div>
-        <div className="tnum font-mono text-[12px] font-semibold text-[#f3c368]">
+        <div className="tnum font-mono text-[12px] font-semibold text-accent-text">
           已耗时 {elapsedSec.toFixed(1)}s
         </div>
       </div>
@@ -262,32 +262,32 @@ export function LiveReasoningPipeline({
               className={cn(
                 "relative overflow-hidden rounded-xl border px-3.5 py-3 transition-colors duration-300",
                 isDone
-                  ? "border-[#14c878]/35 bg-[#14c878]/[0.06]"
+                  ? "border-bull/35 bg-bull-soft/45"
                   : isCurrent
-                  ? "border-[#e5a93c]/55 bg-[#e5a93c]/[0.09]"
-                  : "border-white/[0.06] bg-[#0f131c]/70 opacity-75"
+                  ? "border-accent/55 bg-accent-soft/60"
+                  : "border-border bg-surface/75 opacity-80"
               )}
             >
               <div className="flex items-center justify-between font-mono text-[11px]">
                 <span
                   className={cn(
                     "font-semibold",
-                    isDone ? "text-[#34d399]" : isCurrent ? "text-[#f3c368]" : "text-[#94a3b8]"
+                    isDone ? "text-bull" : isCurrent ? "text-accent-text" : "text-text-2"
                   )}
                 >
                   {isDone ? "✓" : isCurrent ? "●" : "○"} 阶段 {st.num}
                 </span>
-                <span className="text-[10px] text-[#94a3b8]">
+                <span className="text-[10px] text-text-2">
                   {isDone ? "已完成" : isCurrent ? "进行中" : "等待接力"}
                 </span>
               </div>
-              <div className="mt-1 font-display text-[13.5px] font-bold text-[#f1f5f9]">
+              <div className="mt-1 font-display text-[13.5px] font-bold text-text">
                 {st.title}
               </div>
-              <div className="mt-0.5 text-[11.5px] text-[#cbd5e1]">{st.subtitle}</div>
+              <div className="mt-0.5 text-[11.5px] text-text-2">{st.subtitle}</div>
               {isCurrent && (
                 <motion.div
-                  className="absolute inset-x-0 bottom-0 h-[2px] bg-[#e5a93c]"
+                  className="absolute inset-x-0 bottom-0 h-[2px] bg-accent"
                   initial={{ scaleX: 0.15, originX: 0 }}
                   animate={{ scaleX: [0.2, 0.88, 0.45, 0.95] }}
                   transition={{ duration: 4.5, repeat: Infinity, ease: "easeInOut" }}
@@ -302,60 +302,60 @@ export function LiveReasoningPipeline({
       {snapshot ? (
         <MarketSnapshotStrip snapshot={snapshot} />
       ) : (
-        <div className="flex items-center gap-2.5 rounded-xl border border-white/[0.07] bg-[#0a0d14] px-4 py-3 text-xs text-[#cbd5e1]">
-          <Activity className="size-4 animate-pulse text-[#e5a93c]" />
+        <div className="flex items-center gap-2.5 rounded-xl border border-border bg-surface px-4 py-3 text-xs text-text-2">
+          <Activity className="size-4 animate-pulse text-accent-text" />
           <span>正在连接公开行情源获取 {symbol} 最新价格结构与技术指标基线…</span>
         </div>
       )}
 
       {/* Live Multi-Agent Dialogue / Focus Preview */}
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-        <div className="space-y-2.5 rounded-xl border border-white/[0.07] bg-[#090c12] p-4">
-          <div className="flex items-center justify-between font-mono text-[11px] text-[#94a3b8]">
-            <span className="flex items-center gap-1.5 font-semibold text-[#e2e8f0]">
-              <Sparkles className="size-3.5 text-[#e5a93c]" /> 专职席位核验焦点
+        <div className="space-y-2.5 rounded-xl border border-border bg-surface p-4">
+          <div className="flex items-center justify-between font-mono text-[11px] text-text-2">
+            <span className="flex items-center gap-1.5 font-semibold text-text">
+              <Sparkles className="size-3.5 text-accent-text" /> 专职席位核验焦点
             </span>
             <span>{marketMeta.label} · {marketMeta.settlement}</span>
           </div>
-          <ul className="space-y-2 text-[12.5px] leading-relaxed text-[#cbd5e1]">
+          <ul className="space-y-2 text-[12.5px] leading-relaxed text-text-2">
             <li>
-              <strong className="text-[#38bdf8]">技术结构席：</strong>
+              <strong className="text-info">技术结构席：</strong>
               {emaHint}；{rsiHint}。
             </li>
             <li>
-              <strong className="text-[#a78bfa]">催化与情绪席：</strong>
+              <strong className="text-violet">催化与情绪席：</strong>
               结合「{promptText || symbol}」校验公开信息边界，无事件数据时自动降权并避免臆测。
             </li>
             <li>
-              <strong className="text-[#e5a93c]">基本面风控席：</strong>
+              <strong className="text-accent-text">基本面风控席：</strong>
               严格套用 {marketMeta.label}（{marketMeta.settlement}）交易约束审计回撤风险。
             </li>
           </ul>
         </div>
 
-        <div className="space-y-2.5 rounded-xl border border-white/[0.07] bg-[#090c12] p-4">
-          <div className="flex items-center justify-between font-mono text-[11px] text-[#94a3b8]">
-            <span className="flex items-center gap-1.5 font-semibold text-[#e2e8f0]">
-              <Scale className="size-3.5 text-[#e5a93c]" /> 多空 {debateRounds} 轮对抗辩题预览
+        <div className="space-y-2.5 rounded-xl border border-border bg-surface p-4">
+          <div className="flex items-center justify-between font-mono text-[11px] text-text-2">
+            <span className="flex items-center gap-1.5 font-semibold text-text">
+              <Scale className="size-3.5 text-accent-text" /> 多空 {debateRounds} 轮对抗辩题预览
             </span>
             <span>{activeStage >= 3 ? "交锋仲裁中" : "预热待开辩"}</span>
           </div>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 text-[12.5px]">
-            <div className="rounded-lg border border-[#14c878]/20 bg-[#14c878]/[0.05] p-3">
-              <div className="flex items-center gap-1 font-semibold text-[#34d399]">
+            <div className="rounded-lg border border-bull/25 bg-bull-soft/45 p-3">
+              <div className="flex items-center gap-1 font-semibold text-bull">
                 <TrendingUp className="size-3.5" /> 多头论证方向
               </div>
-              <p className="mt-1 leading-relaxed text-[#cbd5e1]">
+              <p className="mt-1 leading-relaxed text-text-2">
                 {snapshot
                   ? `检验 ${snapshot.win_low} 低位支撑有效性与超卖反弹（RSI ${snapshot.rsi14}）盈亏比条件。`
                   : "论证趋势延续信号、放量确认位与上行盈亏比空间。"}
               </p>
             </div>
-            <div className="rounded-lg border border-[#ef455a]/20 bg-[#ef455a]/[0.05] p-3">
-              <div className="flex items-center gap-1 font-semibold text-[#fb7185]">
+            <div className="rounded-lg border border-bear/25 bg-bear-soft/45 p-3">
+              <div className="flex items-center gap-1 font-semibold text-bear">
                 <TrendingDown className="size-3.5" /> 空头反证方向
               </div>
-              <p className="mt-1 leading-relaxed text-[#cbd5e1]">
+              <p className="mt-1 leading-relaxed text-text-2">
                 {snapshot
                   ? `质询量能比 ${snapshot.vol_ratio}x 与 EMA7(${snapshot.ema7}) 压制下的破位下杀风险。`
                   : "反证假突破诱多陷阱、流动性折价与极端止损失效点。"}
@@ -416,24 +416,24 @@ export function ReasoningReplayTimeline({
   ];
 
   return (
-    <section className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0b0e15]">
+    <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-card">
       <button
         type="button"
         onClick={() => setExpanded((v) => !v)}
-        className="flex w-full items-center justify-between gap-3 px-5 py-3.5 text-left transition hover:bg-white/[0.02]"
+        className="flex w-full items-center justify-between gap-3 px-5 py-3.5 text-left transition hover:bg-surface-hover"
       >
         <div className="flex items-center gap-2">
-          <CheckCircle2 className="size-4 text-[#34d399]" />
-          <span className="font-display text-[14.5px] font-bold text-[#f1f5f9]">
+          <CheckCircle2 className="size-4 text-bull" />
+          <span className="font-display text-[14.5px] font-bold text-text">
             推演过程与证据链路溯源
           </span>
-          <span className="rounded border border-white/10 bg-white/[0.04] px-2 py-0.5 font-mono text-[10.5px] text-[#94a3b8]">
+          <span className="rounded border border-border bg-surface px-2 py-0.5 font-mono text-[10.5px] text-text-2">
             4 步推演闭环 · {snapshot ? "含实盘行情锚点" : `${report.facts?.length ?? 0} 条事实`}
           </span>
         </div>
         <ChevronDown
           className={cn(
-            "size-4 text-[#949ba6] transition-transform duration-200",
+            "size-4 text-text-2 transition-transform duration-200",
             expanded && "rotate-180"
           )}
         />
@@ -446,7 +446,7 @@ export function ReasoningReplayTimeline({
             animate={{ opacity: 1, height: "auto" }}
             exit={{ opacity: 0, height: 0 }}
             transition={{ duration: 0.2 }}
-            className="overflow-hidden border-t border-white/[0.06]"
+            className="overflow-hidden border-t border-border"
           >
             <div className="space-y-4 p-5">
               {snapshot && <MarketSnapshotStrip snapshot={snapshot} />}
@@ -455,28 +455,28 @@ export function ReasoningReplayTimeline({
                 {traceNodes.map((n) => (
                   <div
                     key={n.step}
-                    className="rounded-xl border border-white/[0.07] bg-[#090c12] p-3.5"
+                    className="rounded-xl border border-border bg-surface p-3.5"
                   >
                     <div className="flex items-center justify-between gap-2 font-mono text-[11px]">
                       <span
                         className={cn(
                           "font-semibold",
                           n.tone === "emerald"
-                            ? "text-[#34d399]"
+                            ? "text-bull"
                             : n.tone === "blue"
-                            ? "text-[#38bdf8]"
+                            ? "text-info"
                             : n.tone === "amber"
-                            ? "text-[#f3c368]"
-                            : "text-[#fb7185]"
+                            ? "text-accent-text"
+                            : "text-bear"
                         )}
                       >
                         {n.step}
                       </span>
                     </div>
-                    <div className="mt-1 font-mono text-[11px] font-semibold text-[#e2e8f0]">
+                    <div className="mt-1 font-mono text-[11px] font-semibold text-text">
                       {n.status}
                     </div>
-                    <p className="mt-1.5 text-[12px] leading-relaxed text-[#94a3b8]">
+                    <p className="mt-1.5 text-[12px] leading-relaxed text-text-2">
                       {n.detail}
                     </p>
                   </div>

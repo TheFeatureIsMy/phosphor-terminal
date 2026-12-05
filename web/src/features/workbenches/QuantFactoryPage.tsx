@@ -133,14 +133,14 @@ export default function QuantFactoryPage() {
                     onClick={() => setTab(s.id)}
                     className={cn(
                       "relative flex w-full items-center gap-2.5 px-3 py-2 text-left transition-colors",
-                      active ? "text-[#e5a93c]" : "text-text-2 hover:text-text"
+                      active ? "text-accent-text" : "text-text-2 hover:text-text"
                     )}
                   >
                     {active && (
                       <motion.span
                         layoutId="factory-step-bar"
                         transition={{ type: "spring", stiffness: 460, damping: 36 }}
-                        className="absolute inset-x-4 bottom-0.5 h-[2px] rounded-full bg-[#e5a93c]"
+                        className="absolute inset-x-4 bottom-0.5 h-[2px] rounded-full bg-accent"
                       />
                     )}
                     <Icon className="size-4 shrink-0" />
@@ -167,18 +167,18 @@ export default function QuantFactoryPage() {
             glowColor="40 85 58"
             colors={["#e5a93c", "#f5c96e", "#14c878"]}
             glowIntensity={0.35}
-            backgroundColor="#0f1218"
+            backgroundColor="var(--card)"
           >
             <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 font-mono text-xs">
-              <div className="flex items-center gap-2 text-[#eef0f3]">
-                <Flame className="size-4 text-[#e5a93c]" />
+              <div className="flex items-center gap-2 text-text">
+                <Flame className="size-4 text-accent-text" />
                 <span>已携带突发热点标的线索：</span>
-                <span className="rounded bg-[#e5a93c]/15 px-2 py-0.5 font-bold text-[#e5a93c]">
+                <span className="rounded bg-accent-soft px-2 py-0.5 font-bold text-accent-text">
                   ${hotspotKeyword}
                 </span>
-                <span className="text-[#949ba6]">新建策略或打开画布后可直接 1 键注入“突发热点/趋势”筛选节点。</span>
+                <span className="text-text-2">新建策略或打开画布后可直接 1 键注入“突发热点/趋势”筛选节点。</span>
               </div>
-              <button type="button" onClick={clearKeyword} className="text-[#949ba6] hover:text-white">
+              <button type="button" onClick={clearKeyword} className="text-text-2 hover:text-text">
                 清除线索
               </button>
             </div>
@@ -193,8 +193,8 @@ export default function QuantFactoryPage() {
           {tab === "readiness" && <LiveReadinessPage />}
           {tab === "evolve" && (
             <div className="w-full space-y-3 px-5 py-3 xl:px-7 2xl:px-8">
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-[#0f1218] px-4 py-2.5">
-                <div className="font-mono text-[11px] font-semibold uppercase tracking-[0.1em] text-[#949ba6]">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-2.5 shadow-card">
+                <div className="font-mono text-[11px] font-semibold uppercase tracking-[0.1em] text-text-2">
                   EVOLUTION PIPELINE · 策略自适应进化流
                 </div>
                 <RubberSegment

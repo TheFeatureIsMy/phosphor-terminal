@@ -102,12 +102,12 @@ export default function ResearchStatsPage() {
                       glowColor="40 85 58"
                       colors={["#e5a93c", "#14c878", "#f5c96e"]}
                       glowIntensity={0.38}
-                      backgroundColor="#0f1218"
+                      backgroundColor="var(--card)"
                     >
                       <div className="p-4">
                         <div className="mb-2.5 flex items-center justify-between">
                           <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-text-2">
-                            <Award className="size-3.5 text-[#e5a93c]" />
+                            <Award className="size-3.5 text-accent-text" />
                             信号源 Paper 真实胜率榜
                           </div>
                           <span className="font-mono text-[11px] text-text-3">
@@ -119,7 +119,7 @@ export default function ResearchStatsPage() {
                             暂无模拟观察记录，点击下方信号列表「Paper 观察」即可累计真实胜率与盈亏归因。
                           </p>
                         ) : (
-                          <div className="divide-y divide-white/[0.06] font-mono text-[12px]">
+                          <div className="divide-y divide-border font-mono text-[12px]">
                             {stats!.sources.map((s) => (
                               <div key={s.source_type} className="flex items-center justify-between py-2">
                                 <div>
@@ -129,7 +129,7 @@ export default function ResearchStatsPage() {
                                   </div>
                                 </div>
                                 <div className="text-right">
-                                  <div className="font-semibold text-[#e5a93c]">胜率 {s.win_rate_pct.toFixed(1)}%</div>
+                                  <div className="font-semibold text-accent-text">胜率 {s.win_rate_pct.toFixed(1)}%</div>
                                   <div className={s.total_pnl_usdt >= 0 ? "text-bull" : "text-bear"}>
                                     {s.total_pnl_usdt >= 0 ? "+" : ""}${s.total_pnl_usdt.toFixed(2)}
                                   </div>
@@ -149,7 +149,7 @@ export default function ResearchStatsPage() {
                         <StatusMark
                           status={(paperResp?.positions ?? []).some((p) => p.status === "open") ? "running" : "done"}
                           size={12}
-                          color="#e5a93c"
+                          color="var(--accent)"
                         />
                       </div>
                       {(paperResp?.positions ?? []).length === 0 ? (
@@ -157,7 +157,7 @@ export default function ResearchStatsPage() {
                           尚无模拟建仓，可在作战终端右侧行动轨或下方信号列表中开启跟踪。
                         </p>
                       ) : (
-                        <div className="max-h-[210px] divide-y divide-white/[0.06] overflow-y-auto font-mono text-[11.5px]">
+                        <div className="max-h-[210px] divide-y divide-border overflow-y-auto font-mono text-[11.5px]">
                           {paperResp!.positions.slice(0, 12).map((p) => (
                             <div key={p.id} className="flex items-center justify-between gap-2 py-2">
                               <div>
@@ -177,8 +177,9 @@ export default function ResearchStatsPage() {
                                     label="平仓"
                                     undoLabel="撤回"
                                     doneLabel="已平"
-                                    color="#e5a93c"
-                                    fuseColor="#e5a93c"
+                                    color="var(--accent-text)"
+                                    background="var(--card)"
+                                    fuseColor="var(--accent)"
                                     undoWindow={1800}
                                     commitOn="fuseEnd"
                                     disabled={closePaper.isPending}
@@ -193,7 +194,7 @@ export default function ResearchStatsPage() {
                                     }
                                   />
                                 ) : (
-                                  <span className="rounded bg-[#141821] px-1.5 py-0.5 text-[10px] text-text-3">
+                                  <span className="rounded border border-border bg-surface px-1.5 py-0.5 text-[10px] text-text-3">
                                     {p.exit_reason ?? "已平仓"}
                                   </span>
                                 )}
@@ -224,19 +225,19 @@ export default function ResearchStatsPage() {
                   width="100%"
                   height="auto"
                   borderRadius="14px"
-                  background="#0f1218"
-                  borderColor="rgba(229,169,60,0.28)"
-                  glareColor="#e5a93c"
+                  background="var(--card)"
+                  borderColor="var(--border)"
+                  glareColor="var(--accent)"
                   glareOpacity={0.14}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-4 p-5">
                     <div className="min-w-0 flex-1 space-y-2">
                       <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-text-2">
-                        <Cpu className="size-3.5 text-[#e5a93c]" />
+                        <Cpu className="size-3.5 text-accent-text" />
                         操纵阶段预测 ML 模型 (LightGBM / GBDT)
                       </div>
                       <div className="font-mono text-[12px] text-text-3">
-                        当前持久化样本: <span className="font-semibold text-[#e5a93c]">{sampleCount}</span> / {minSamples} ·
+                        当前持久化样本: <span className="font-semibold text-accent-text">{sampleCount}</span> / {minSamples} ·
                         状态:{" "}
                         <span className={mlStats?.ml_model_status?.is_trained ? "text-bull" : "text-text-2"}>
                           {mlStats?.ml_model_status?.is_trained
@@ -244,9 +245,9 @@ export default function ResearchStatsPage() {
                             : "规则推理兜底"}
                         </span>
                       </div>
-                      <div className="h-1.5 w-full max-w-md overflow-hidden rounded-full bg-[#141821]">
+                      <div className="h-1.5 w-full max-w-md overflow-hidden rounded-full bg-surface-2">
                         <div
-                          className="h-full rounded-full bg-[#e5a93c] transition-[width] duration-500"
+                          className="h-full rounded-full bg-accent transition-[width] duration-500"
                           style={{ width: `${mlProgressPct}%` }}
                         />
                       </div>

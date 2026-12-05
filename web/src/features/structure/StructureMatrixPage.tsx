@@ -119,14 +119,14 @@ export default function StructureMatrixPage() {
                 const elapsed = Number(w.bars_elapsed ?? 0);
                 const req = Number(w.bars_required ?? 12);
                 return (
-                  <div key={idx} className="rounded-xl border border-white/[0.08] bg-[#121620] p-3">
+                  <div key={idx} className="rounded-xl border border-border bg-surface p-3">
                     <div className="mb-2 flex items-center justify-between font-mono text-xs">
-                      <span className="font-bold text-white">{String(w.timeframe ?? "4H")} · {String(w.state ?? w.status ?? "WATCH")}</span>
-                      <span className="text-[#e5a93c]">{elapsed} / {req} Bars</span>
+                      <span className="font-bold text-text">{String(w.timeframe ?? "4H")} · {String(w.state ?? w.status ?? "WATCH")}</span>
+                      <span className="text-accent-text">{elapsed} / {req} Bars</span>
                     </div>
                     <div className="grid grid-cols-12 gap-1">
                       {Array.from({ length: 12 }).map((_, i) => (
-                        <div key={i} className={cn("h-2 rounded-sm", i < elapsed ? "bg-[#14c878]" : "bg-[#1d222e]")} />
+                        <div key={i} className={cn("h-2 rounded-sm", i < elapsed ? "bg-bull" : "bg-surface-2")} />
                       ))}
                     </div>
                   </div>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { motion } from "motion/react";
-import { Bell, Building2, Check, Database, MonitorSmartphone, Moon, Palette, Play, Plus, ScrollText, Server, Settings2, SlidersHorizontal, SunMedium, Trash2, Users, X } from "lucide-react";
+import { Bell, Building2, Check, Database, Monitor, MonitorSmartphone, Moon, Palette, Play, Plus, ScrollText, Server, Settings2, SlidersHorizontal, SunMedium, Trash2, Users, X } from "lucide-react";
 import BorderGlow from "@/components/BorderGlow";
 import GlareHover from "@/components/GlareHover";
 import RubberSegment from "@/components/RubberSegment";
@@ -46,19 +46,55 @@ type GroupId = (typeof GROUPS)[number]["id"];
 /* ---------------- 外观 ---------------- */
 
 function AppearanceSection() {
-  const { theme, isDark, setTheme } = useTheme();
+  const { preference, theme, isDark, setTheme } = useTheme();
   const options = [
-    { id: "dark" as const, label: "Obsidian Dark", desc: "黑曜石底盘 · 钨金琥珀 · 克制暗房(默认)", icon: Moon },
-    { id: "light" as const, label: "Warm Daylight", desc: "晨曦纸墨 · 高对比柔和浅色模式(日间看盘)", icon: SunMedium },
+    {
+      id: "dark" as const,
+      label: "Obsidian Dark",
+      desc: "深邃黑曜石底盘 · 钨金高光 · 专注夜间/长期看盘",
+      icon: Moon,
+      previewBg: "#07090d",
+      previewCard: "#0f1218",
+      previewAccent: "#e5a93c",
+      previewBull: "#14c878",
+      previewBorder: "rgba(255,255,255,0.1)",
+    },
+    {
+      id: "light" as const,
+      label: "Editorial Daylight",
+      desc: "暖白纸墨阶梯 · 深古铜对比 · 精细发丝框线与日间天光",
+      icon: SunMedium,
+      previewBg: "#f6f7f9",
+      previewCard: "#ffffff",
+      previewAccent: "#c26d0b",
+      previewBull: "#059669",
+      previewBorder: "rgba(15,23,42,0.1)",
+    },
+    {
+      id: "system" as const,
+      label: "跟随操作系统",
+      desc: `自动匹配 OS 外观偏好（当前解析为 ${theme === "dark" ? "Obsidian Dark" : "Editorial Daylight"}）`,
+      icon: Monitor,
+      previewBg: "linear-gradient(135deg, #07090d 50%, #f6f7f9 50%)",
+      previewCard: isDark ? "#0f1218" : "#ffffff",
+      previewAccent: isDark ? "#e5a93c" : "#c26d0b",
+      previewBull: isDark ? "#14c878" : "#059669",
+      previewBorder: isDark ? "rgba(255,255,255,0.12)" : "rgba(15,23,42,0.12)",
+    },
   ];
   return (
     <VoltCard className="p-[22px]">
-      <div className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
-        主题
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
+          外观主题与材质
+        </div>
+        <span className="font-mono text-[10.5px] text-text-3">
+          顶栏按钮或 ⌘K 可随时秒切主题
+        </span>
       </div>
-      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-3">
         {options.map((o) => {
-          const active = theme === o.id;
+          const active = preference === o.id;
           return (
             <GlareHover
               key={o.id}
@@ -66,28 +102,55 @@ function AppearanceSection() {
               height="auto"
               borderRadius="12px"
               background={active ? "var(--accent-soft)" : "var(--surface)"}
-              borderColor={active ? "var(--accent)" : isDark ? "rgba(255,255,255,0.08)" : "rgba(15,23,42,0.12)"}
-              glareColor="#e5a93c"
-              glareOpacity={0.14}
+              borderColor={active ? "var(--accent)" : "var(--border)"}
+              glareColor={isDark ? "#e5a93c" : "#c26d0b"}
+              glareOpacity={0.12}
               rimGlint={active}
             >
               <button
-                onClick={() => setTheme(o.id)}
-                className="flex w-full items-start gap-3 p-4 text-left"
+                type="button"
+                onClick={(e) => setTheme(o.id, { clientX: e.clientX, clientY: e.clientY })}
+                className="flex w-full flex-col gap-3 p-3.5 text-left"
               >
-                <span className={cn(
-                  "flex size-9 shrink-0 items-center justify-center rounded-[9px]",
-                  active ? "bg-accent text-on-accent" : "bg-surface-hover text-text-2"
-                )}>
-                  <o.icon className="size-4" />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-center gap-2 text-[14px] font-semibold text-text">
-                    {o.label}
-                    {active && <Check className="size-3.5 text-accent-text" />}
+                {/* Mini Theme Thumbnail */}
+                <div
+                  className="relative h-16 w-full overflow-hidden rounded-lg p-2"
+                  style={{ background: o.previewBg, border: `1px solid ${o.previewBorder}` }}
+                >
+                  <div
+                    className="flex h-full flex-col justify-between rounded-md p-1.5"
+                    style={{ background: o.previewCard, border: `1px solid ${o.previewBorder}` }}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="h-1.5 w-8 rounded-full" style={{ background: o.previewAccent }} />
+                      <span className="h-1.5 w-5 rounded-full" style={{ background: o.previewBull }} />
+                    </div>
+                    <div className="flex items-end gap-1">
+                      <span className="h-2.5 w-1.5 rounded-sm opacity-35" style={{ background: o.previewBull }} />
+                      <span className="h-4 w-1.5 rounded-sm opacity-65" style={{ background: o.previewBull }} />
+                      <span className="h-3 w-1.5 rounded-sm opacity-80" style={{ background: o.previewAccent }} />
+                      <span className="h-5 w-1.5 rounded-sm" style={{ background: o.previewBull }} />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-start gap-2.5">
+                  <span
+                    className={cn(
+                      "flex size-8 shrink-0 items-center justify-center rounded-lg",
+                      active ? "bg-accent text-on-accent" : "bg-card text-text-2 border border-border"
+                    )}
+                  >
+                    <o.icon className="size-4" />
                   </span>
-                  <span className="mt-1 block text-[11.5px] leading-relaxed text-text-3">{o.desc}</span>
-                </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 text-[13.5px] font-semibold text-text">
+                      <span>{o.label}</span>
+                      {active && <Check className="size-3.5 text-accent-text" />}
+                    </div>
+                    <p className="mt-0.5 text-[11px] leading-relaxed text-text-2">{o.desc}</p>
+                  </div>
+                </div>
               </button>
             </GlareHover>
           );
@@ -343,7 +406,7 @@ function ExecutionRuntimeSection() {
             value={url}
             onChange={(e) => setUrl(e.target.value)}
             placeholder="http://alphaloop-ft-42:8080"
-            className="mt-1 w-full rounded-[8px] border border-white/10 bg-[#141821] px-3 py-2 font-mono text-[12px] text-text outline-none focus:border-[#e5a93c]/60"
+            className="mt-1 w-full rounded-[8px] border border-border bg-surface px-3 py-2 font-mono text-[12px] text-text outline-none focus:border-accent/60"
           />
         </label>
         <label className="text-[12px] text-text-2">
@@ -351,7 +414,7 @@ function ExecutionRuntimeSection() {
           <input
             value={username}
             onChange={(e) => setUsername(e.target.value)}
-            className="mt-1 w-full rounded-[8px] border border-white/10 bg-[#141821] px-3 py-2 text-[13px] text-text outline-none focus:border-[#e5a93c]/60"
+            className="mt-1 w-full rounded-[8px] border border-border bg-surface px-3 py-2 text-[13px] text-text outline-none focus:border-accent/60"
           />
         </label>
         <label className="text-[12px] text-text-2">
@@ -360,13 +423,13 @@ function ExecutionRuntimeSection() {
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="mt-1 w-full rounded-[8px] border border-white/10 bg-[#141821] px-3 py-2 text-[13px] text-text outline-none focus:border-[#e5a93c]/60"
+            className="mt-1 w-full rounded-[8px] border border-border bg-surface px-3 py-2 text-[13px] text-text outline-none focus:border-accent/60"
           />
         </label>
         <div>
           <div className="mb-1.5 flex items-center justify-between text-[12px] text-text-2">
             <span>最大同时持仓</span>
-            <span className="font-mono text-[#e5a93c]">{maxTrades}</span>
+            <span className="font-mono text-accent-text">{maxTrades}</span>
           </div>
           <WakeSlider
             value={maxTrades}
@@ -379,7 +442,7 @@ function ExecutionRuntimeSection() {
             onChange={setMaxTrades}
           />
         </div>
-        <div className="flex items-center justify-between self-end rounded-lg border border-white/[0.06] bg-[#121620] px-3 py-2 text-[12px] text-text-2">
+        <div className="flex items-center justify-between self-end rounded-lg border border-border bg-surface px-3 py-2 text-[12px] text-text-2">
           <span>启用独立执行运行时</span>
           <SquishSwitch
             checked={enabled}
@@ -506,7 +569,7 @@ function MembersSection() {
       </div>
       <div className="mt-4 space-y-2">
         {members.map((m) => (
-          <div key={m.user_id} className="flex items-center gap-3 rounded-[10px] border border-white/[0.08] bg-[#121620] px-3 py-2.5">
+          <div key={m.user_id} className="flex items-center gap-3 rounded-[10px] border border-border bg-surface px-3 py-2.5">
             <StatusMark status={m.is_active ? "done" : "cancelled"} size={14} color={m.is_active ? "#14c878" : "#6b7280"} />
             <div className="min-w-0 flex-1">
               <div className="text-[13px] font-medium text-text">{m.username}</div>
@@ -533,11 +596,11 @@ function MembersSection() {
 
       <div className="mt-4 grid grid-cols-2 gap-2.5">
         <input placeholder="用户名" value={username} onChange={(e) => setUsername(e.target.value)}
-          className="rounded-[8px] border border-white/10 bg-[#141821] px-3 py-2 text-[13px] text-text outline-none focus:border-[#e5a93c]/60" />
+          className="rounded-[8px] border border-border bg-surface px-3 py-2 text-[13px] text-text outline-none focus:border-accent/60" />
         <input placeholder="邮箱" value={email} onChange={(e) => setEmail(e.target.value)}
-          className="rounded-[8px] border border-white/10 bg-[#141821] px-3 py-2 text-[13px] text-text outline-none focus:border-[#e5a93c]/60" />
+          className="rounded-[8px] border border-border bg-surface px-3 py-2 text-[13px] text-text outline-none focus:border-accent/60" />
         <input placeholder="初始密码" type="password" value={password} onChange={(e) => setPassword(e.target.value)}
-          className="rounded-[8px] border border-white/10 bg-[#141821] px-3 py-2 text-[13px] text-text outline-none focus:border-[#e5a93c]/60" />
+          className="rounded-[8px] border border-border bg-surface px-3 py-2 text-[13px] text-text outline-none focus:border-accent/60" />
         <VoltSelect
           label="新成员角色"
           value={role}
@@ -554,7 +617,7 @@ function MembersSection() {
         <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-text-3">邀请链接</div>
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <input placeholder="对方邮箱" value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)}
-            className="min-w-0 flex-1 rounded-[8px] border border-white/10 bg-[#141821] px-3 py-2 text-[13px] text-text outline-none focus:border-[#e5a93c]/60" />
+            className="min-w-0 flex-1 rounded-[8px] border border-border bg-surface px-3 py-2 text-[13px] text-text outline-none focus:border-accent/60" />
           <div className="w-32">
             <VoltSelect
               label="邀请角色"
@@ -1037,14 +1100,14 @@ export default function SystemSettingsPage() {
                   className={cn(
                     "relative flex items-center rounded-lg font-medium transition-colors",
                     zenMode ? "gap-1.5 px-2.5 py-1.5 text-[12px]" : "w-full gap-2.5 px-3 py-2.5 text-[13.5px]",
-                    active ? "text-[#08090c]" : "text-text-2 hover:bg-surface-hover hover:text-text"
+                    active ? "text-on-accent" : "text-text-2 hover:bg-surface-hover hover:text-text"
                   )}
                 >
                   {active && (
                     <motion.span
                       layoutId="settings-group-pill"
                       transition={{ type: "spring", stiffness: 460, damping: 36 }}
-                      className="absolute inset-0 rounded-lg bg-[#e5a93c] shadow-[0_4px_14px_rgba(229,169,60,0.28)]"
+                      className="absolute inset-0 rounded-lg bg-accent shadow-card"
                     />
                   )}
                   <g.icon className={cn("relative z-10", zenMode ? "size-3.5" : "size-4")} />
@@ -1205,7 +1268,7 @@ function AlertRulesSection() {
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="如: BTC 突破 70000"
-                className="w-full rounded-lg border border-white/10 bg-[#141821] px-3 py-2.5 text-[13px] text-text outline-none focus:border-[#e5a93c]/60"
+                className="w-full rounded-lg border border-border bg-surface px-3 py-2.5 text-[13px] text-text outline-none focus:border-accent/60"
               />
             </div>
             <div>
@@ -1231,7 +1294,7 @@ function AlertRulesSection() {
               <input
                 value={symbol}
                 onChange={(e) => setSymbol(e.target.value)}
-                className="w-full rounded-lg border border-white/10 bg-[#141821] px-3 py-2.5 font-mono text-[13px] text-text outline-none focus:border-[#e5a93c]/60"
+                className="w-full rounded-lg border border-border bg-surface px-3 py-2.5 font-mono text-[13px] text-text outline-none focus:border-accent/60"
               />
             </div>
             {(condType === "price_above" || condType === "price_below" || condType === "drawdown_exceeds") && (

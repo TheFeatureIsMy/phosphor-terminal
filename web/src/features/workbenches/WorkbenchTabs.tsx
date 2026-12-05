@@ -89,14 +89,14 @@ export function WorkbenchTabBar<T extends string>({
                   onClick={() => onChange(t.id)}
                   className={cn(
                     "relative flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] font-medium transition-colors",
-                    isActive ? "text-[#08090c]" : "text-text-2 hover:bg-surface-hover hover:text-text"
+                    isActive ? "text-on-accent" : "text-text-2 hover:bg-surface-hover hover:text-text"
                   )}
                 >
                   {isActive && (
                     <motion.span
                       layoutId={`workbench-pill-${pillId}`}
                       transition={{ type: "spring", stiffness: 460, damping: 36 }}
-                      className="absolute inset-0 rounded-lg bg-[#e5a93c] shadow-[0_2px_12px_rgba(229,169,60,0.28)]"
+                      className="absolute inset-0 rounded-lg bg-accent shadow-card"
                     />
                   )}
                   {Icon && <Icon className="relative z-10 size-3.5 shrink-0" />}
@@ -105,7 +105,7 @@ export function WorkbenchTabBar<T extends string>({
                     <span
                       className={cn(
                         "relative z-10 rounded px-1.5 py-0.2 font-mono text-[10px] font-semibold",
-                        isActive ? "bg-black/20 text-[#08090c]" : "bg-surface text-accent-text"
+                        isActive ? "bg-black/15 text-on-accent" : "bg-surface text-accent-text"
                       )}
                     >
                       {t.badge}

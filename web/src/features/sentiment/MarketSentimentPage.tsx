@@ -108,7 +108,7 @@ export default function MarketSentimentPage() {
       <FadeIn index={2}>
         <VoltCard spotlight className="p-[22px]">
           <div className="grid grid-cols-1 items-center gap-6 md:grid-cols-[180px_1fr]">
-            <div className="flex justify-center border-b border-white/[0.06] pb-4 md:border-b-0 md:border-r md:pb-0 md:pr-6">
+            <div className="flex justify-center border-b border-border pb-4 md:border-b-0 md:border-r md:pb-0 md:pr-6">
               <CometDial
                 value={clampedScore}
                 min={0}
@@ -116,7 +116,8 @@ export default function MarketSentimentPage() {
                 unit="分"
                 label="市场温度"
                 accent={clampedScore >= 75 ? "#ef455a" : clampedScore >= 45 ? "#14c878" : "#e5a93c"}
-                ink="#eef0f3"
+                ink="var(--text)"
+                trackColor="var(--surface-2)"
                 size={130}
                 disabled
               />
@@ -155,19 +156,19 @@ export default function MarketSentimentPage() {
         <FadeIn index={3} className="h-full">
           <VoltCard spotlight className="h-full p-5">
             <div className="mb-3 flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
-              <Newspaper className="size-4 text-[#e5a93c]" />
+              <Newspaper className="size-4 text-accent-text" />
               新闻情报流 ({(news ?? []).length})
             </div>
             {(news ?? []).length === 0 ? (
               <div className="py-6 text-center text-xs text-text-3">暂无最新新闻情绪条目。</div>
             ) : (
-              <div className="divide-y divide-white/[0.06]">
+              <div className="divide-y divide-border">
                 {news!.slice(0, 8).map((n, idx) => (
                   <div key={idx} className="py-2.5 text-xs">
-                    <div className="font-medium text-white">{String(n.title ?? n.headline ?? n.content ?? "市场新闻")}</div>
+                    <div className="font-medium text-text">{String(n.title ?? n.headline ?? n.content ?? "市场新闻")}</div>
                     <div className="mt-1 flex justify-between font-mono text-[10.5px] text-text-3">
                       <span>{String(n.source ?? "news")}</span>
-                      <span className="text-[#e5a93c]">{String(n.sentiment ?? n.score ?? "—")}</span>
+                      <span className="text-accent-text">{String(n.sentiment ?? n.score ?? "—")}</span>
                     </div>
                   </div>
                 ))}
@@ -179,19 +180,19 @@ export default function MarketSentimentPage() {
         <FadeIn index={4} className="h-full">
           <VoltCard spotlight className="h-full p-5">
             <div className="mb-3 flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
-              <MessageSquare className="size-4 text-[#e5a93c]" />
+              <MessageSquare className="size-4 text-accent-text" />
               社交情绪流 ({(social ?? []).length})
             </div>
             {(social ?? []).length === 0 ? (
               <div className="py-6 text-center text-xs text-text-3">暂无最新社交讨论情绪条目。</div>
             ) : (
-              <div className="divide-y divide-white/[0.06]">
+              <div className="divide-y divide-border">
                 {social!.slice(0, 8).map((s, idx) => (
                   <div key={idx} className="py-2.5 text-xs">
-                    <div className="font-medium text-white">{String(s.text ?? s.summary ?? s.topic ?? "社交信号")}</div>
+                    <div className="font-medium text-text">{String(s.text ?? s.summary ?? s.topic ?? "社交信号")}</div>
                     <div className="mt-1 flex justify-between font-mono text-[10.5px] text-text-3">
                       <span>{String(s.platform ?? s.source ?? "social")}</span>
-                      <span className="text-[#14c878]">{String(s.sentiment ?? s.score ?? "—")}</span>
+                      <span className="text-bull">{String(s.sentiment ?? s.score ?? "—")}</span>
                     </div>
                   </div>
                 ))}

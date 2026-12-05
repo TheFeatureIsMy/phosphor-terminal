@@ -437,7 +437,7 @@ export default function LiveReadinessPage() {
             </div>
           }
         >
-          <div className="rounded-xl border border-white/[0.08] bg-[#121620] p-4 text-[12.5px] leading-relaxed text-text-2">
+          <div className="rounded-xl border border-border bg-surface p-4 text-[12.5px] leading-relaxed text-text-2">
             策略版本：<span className="font-mono font-semibold text-text">{selectedStrategyVersionId.slice(0, 8)}…</span>
             <br />
             资金池：<span className="font-mono font-semibold text-text">{selectedPoolId.slice(0, 8)}…</span>
@@ -486,7 +486,7 @@ export default function LiveReadinessPage() {
             </>
           }
         >
-          <p className="text-[13px] text-[#949ba6]">
+          <p className="text-[13px] text-text-2">
             该操作将暂停自动策略执行并激活开仓防火墙，之后可于风控中心人工恢复。
           </p>
         </ObsidianModal>

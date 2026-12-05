@@ -15,6 +15,7 @@ import {
   useStartPaper,
 } from "@/lib/hooks";
 import { defaultExchangeForMarket, useMarketScope } from "@/lib/market";
+import { useTheme } from "@/theme/ThemeProvider";
 import { useToast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
@@ -36,6 +37,7 @@ export function LiveIgnitionDrawer({
   onClose: () => void;
 }) {
   const { notify } = useToast();
+  const { isDark } = useTheme();
   const { market, meta } = useMarketScope();
   const watchSymbols = meta.watchSymbols;
   const { data: readiness } = useLiveReadiness();
@@ -64,35 +66,40 @@ export function LiveIgnitionDrawer({
     >
       <div className="space-y-4">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-[140px_1fr]">
-          <div className="flex flex-col items-center justify-center rounded-xl border border-white/[0.08] bg-[#121620] p-3">
+          <div className="flex flex-col items-center justify-center rounded-xl border border-border bg-surface p-3">
             <CometDial
               value={scorePct}
               min={0}
               max={100}
               unit="%"
               label="准入评分"
-              accent={canLive ? "#14c878" : "#e5a93c"}
-              ink="#eef0f3"
+              accent={canLive ? (isDark ? "#14c878" : "#059669") : (isDark ? "#e5a93c" : "#c26d0b")}
+              ink={isDark ? "#eef0f3" : "#0f172a"}
+              trackColor={isDark ? "#1e2433" : "#e2e8f0"}
               size={104}
               disabled
             />
           </div>
-          <div className="flex flex-col justify-between gap-2.5 rounded-xl border border-white/[0.08] bg-[#121620] p-4">
+          <div className="flex flex-col justify-between gap-2.5 rounded-xl border border-border bg-surface p-4">
             <div className="flex items-center justify-between">
-              <span className="font-mono text-[11px] uppercase tracking-[0.08em] text-[#949ba6]">
+              <span className="font-mono text-[11px] uppercase tracking-[0.08em] text-text-2">
                 当前执行态
               </span>
               <span
                 className={cn(
                   "inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 font-mono text-[11px] font-semibold",
-                  canLive ? "bg-[#14c878]/15 text-[#14c878]" : "bg-[#e5a93c]/15 text-[#e5a93c]"
+                  canLive ? "bg-bull/15 text-bull" : "bg-accent-soft text-accent-text"
                 )}
               >
-                <StatusMark status={running > 0 ? "running" : "done"} size={11} color={canLive ? "#14c878" : "#e5a93c"} />
+                <StatusMark
+                  status={running > 0 ? "running" : "done"}
+                  size={11}
+                  color={canLive ? (isDark ? "#14c878" : "#059669") : (isDark ? "#e5a93c" : "#c26d0b")}
+                />
                 {canLive ? "LIVE READY" : "PAPER ONLY"} · {running} 策略在跑
               </span>
             </div>
-            <p className="text-xs leading-relaxed text-[#949ba6]">
+            <p className="text-xs leading-relaxed text-text-2">
               {canLive
                 ? `全部硬门禁已通过，当前市场域：${meta.label}（${watchSymbols.slice(0, 3).join(", ")} 等）。`
                 : `模拟沙盒作用域：${meta.label}（${watchSymbols.slice(0, 4).join(", ")}${watchSymbols.length > 4 ? ` 等 ${watchSymbols.length} 只` : ""}），严格隔离实盘资金。`}
@@ -133,7 +140,7 @@ export function LiveIgnitionDrawer({
                   holdTime={800}
                   backgroundColor="#241318"
                   textColor="#fda4af"
-                  fillColor="#ef455a"
+                  fillColor={isDark ? "#ef455a" : "#d92d20"}
                   fillTextColor="#ffffff"
                   doneLabel="已停机"
                   disabled={disableAuto.isPending}
@@ -153,13 +160,13 @@ export function LiveIgnitionDrawer({
           </div>
         </div>
 
-        <div className="rounded-xl border border-white/[0.08] bg-[#121620] p-4">
+        <div className="rounded-xl border border-border bg-surface p-4">
           <div className="mb-2 flex items-center justify-between">
-            <span className="flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#eef0f3]">
-              <ShieldCheck className="size-4 text-[#e5a93c]" />
+            <span className="flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text">
+              <ShieldCheck className="size-4 text-accent-text" />
               Live Small 小资金实盘点火
             </span>
-            <span className="font-mono text-[10.5px] text-[#949ba6]">
+            <span className="font-mono text-[10.5px] text-text-2">
               {canLive ? "门禁通过" : "门禁锁定"}
             </span>
           </div>
@@ -168,9 +175,9 @@ export function LiveIgnitionDrawer({
               label="右滑激活小资金实盘 (LIVE SMALL)"
               doneLabel="实盘试跑已激活"
               disabled={startLiveSmall.isPending}
-              successColor="#14c878"
-              trackColor="#181c26"
-              handleColor="#e5a93c"
+              successColor={isDark ? "#14c878" : "#059669"}
+              trackColor={isDark ? "#181c26" : "#e8ecf1"}
+              handleColor={isDark ? "#e5a93c" : "#c26d0b"}
               width={320}
               onConfirm={async () => {
                 await startLiveSmall.mutateAsync({
@@ -184,14 +191,14 @@ export function LiveIgnitionDrawer({
               }}
             />
           ) : (
-            <div className="rounded-lg border border-white/[0.06] bg-[#0a0c11] px-3 py-2.5 font-mono text-[11px] text-[#949ba6]">
+            <div className="rounded-lg border border-border bg-card px-3 py-2.5 font-mono text-[11px] text-text-2">
               需先选定策略并完成下方失败 / 待办检查项后才可右滑点火。
             </div>
           )}
         </div>
 
         <div className="space-y-2">
-          <div className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#949ba6]">
+          <div className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
             准入检查明细 ({checks.length})
           </div>
           {checks.map((c) => {
@@ -203,26 +210,26 @@ export function LiveIgnitionDrawer({
                 className={cn(
                   "flex items-center justify-between gap-2 rounded-lg border px-3.5 py-2.5 text-xs",
                   ok
-                    ? "border-white/[0.06] bg-[#0f131b]"
-                    : "border-[#ef455a]/30 bg-[#ef455a]/[0.06]"
+                    ? "border-border bg-surface"
+                    : "border-bear/30 bg-bear/[0.06]"
                 )}
               >
                 <div className="flex min-w-0 items-center gap-2.5">
                   {ok ? (
-                    <CheckCircle2 className="size-4 shrink-0 text-[#14c878]" />
+                    <CheckCircle2 className="size-4 shrink-0 text-bull" />
                   ) : (
-                    <ShieldAlert className="size-4 shrink-0 text-[#ef455a]" />
+                    <ShieldAlert className="size-4 shrink-0 text-bear" />
                   )}
                   <div className="min-w-0">
-                    <div className="truncate font-semibold text-[#eef0f3]">{c.label || c.key}</div>
-                    {c.detail && <div className="truncate text-[11px] text-[#949ba6]">{c.detail}</div>}
+                    <div className="truncate font-semibold text-text">{c.label || c.key}</div>
+                    {c.detail && <div className="truncate text-[11px] text-text-2">{c.detail}</div>}
                   </div>
                 </div>
                 {!ok && (
                   <Link
                     to={linkTo}
                     onClick={onClose}
-                    className="inline-flex shrink-0 items-center gap-1 font-mono text-[11px] font-semibold text-[#e5a93c] hover:underline"
+                    className="inline-flex shrink-0 items-center gap-1 font-mono text-[11px] font-semibold text-accent-text hover:underline"
                   >
                     修复 <ArrowRight className="size-3" />
                   </Link>

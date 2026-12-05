@@ -10,6 +10,7 @@
   --bg: #07090d;
   --card: #0f1218;
   --surface: #141821;
+  --surface-2: #1c222e;
   --surface-elevated: #181d28;
   --surface-hover: #1d2330;
   --surface-active: rgba(229, 169, 60, 0.14);
@@ -31,8 +32,11 @@
 
   /* Semantic Data Colors */
   --bull: #14c878;
+  --bull-soft: rgba(20, 200, 120, 0.12);
   --bear: #ef455a;
+  --bear-soft: rgba(239, 69, 90, 0.12);
   --warn: #f59e0b;
+  --info: #38bdf8;
   --violet: #60a5fa;
   --on-bull: #07090d;
   --on-bear: #ffffff;
@@ -51,94 +55,51 @@
 
 [data-theme="light"] {
   color-scheme: light;
-  --bg: #f3f5f8;
+  /* Editorial Daylight: Warm Alabaster Canvas + Pure White Raised Sheet + Stone Well */
+  --bg: #f6f7f9;
   --card: #ffffff;
-  --surface: #ebeff5;
-  --surface-elevated: #e2e8f0;
-  --surface-hover: #dfe5ee;
-  --surface-active: rgba(196, 132, 24, 0.14);
+  --surface: #f0f2f5;
+  --surface-2: #e2e6ed;
+  --surface-elevated: #ffffff;
+  --surface-hover: #e9edf3;
+  --surface-active: rgba(194, 109, 11, 0.10);
 
   --text: #0f172a;
   --text-2: #475569;
   --text-3: #64748b;
 
-  --border: rgba(15, 23, 42, 0.11);
-  --border-hover: rgba(15, 23, 42, 0.24);
+  --border: rgba(15, 23, 42, 0.085);
+  --border-hover: rgba(15, 23, 42, 0.18);
 
-  /* Brand Accent: Deep Amber for high daylight contrast */
-  --accent: #d97706;
-  --accent-light: #b45309;
-  --accent-text: #b45309;
+  /* Brand Accent: Radix-aligned Deep Burnt Bronze (WCAG AA on paper) */
+  --accent: #c26d0b;
+  --accent-light: #a65a06;
+  --accent-text: #9a4a06;
   --accent-shine: #ffffff;
-  --accent-soft: rgba(217, 119, 6, 0.12);
+  --accent-soft: rgba(194, 109, 11, 0.09);
   --on-accent: #ffffff;
 
-  /* Semantic Data Colors */
+  /* Semantic Data Colors (Institutional TradingView / Koyfin Light Pro) */
   --bull: #059669;
-  --bear: #dc2626;
-  --warn: #d97706;
+  --bull-soft: rgba(5, 150, 105, 0.10);
+  --bear: #d92d20;
+  --bear-soft: rgba(217, 45, 32, 0.09);
+  --warn: #b45309;
+  --info: #0284c7;
   --violet: #2563eb;
   --on-bull: #ffffff;
   --on-bear: #ffffff;
 
   /* Navigation Selection */
   --nav-sel: #0f172a;
-  --on-nav-sel: #f8fafc;
-  --nav-sel-ind: #d97706;
+  --on-nav-sel: #ffffff;
+  --nav-sel-ind: #c26d0b;
 
-  /* Depth & Specular Shadows */
-  --shadow-card: 0 2px 10px rgb(15 23 42 / 0.06), 0 0 0 1px rgb(15 23 42 / 0.04);
-  --shadow-elevated: 0 10px 26px rgb(15 23 42 / 0.10);
-  --shadow-modal: 0 20px 48px rgb(15 23 42 / 0.18);
-  --glow-accent: 0 0 18px rgb(217 119 6 / 0.18);
-}
-
-/* Complete Daylight adaptation for arbitrary dark utility classes (unless data-keep-dark is set) */
-[data-theme="light"] :is([class*="bg-[#07"], [class*="bg-[#08"], [class*="bg-[#09"]):not([data-keep-dark], [data-keep-dark] *) {
-  background-color: var(--bg) !important;
-  background-image: none !important;
-}
-
-[data-theme="light"] :is([class*="bg-[#0a"], [class*="bg-[#0b"], [class*="bg-[#0c"], [class*="bg-[#0d"], [class*="bg-[#0e"], [class*="bg-[#0f"]):not([data-keep-dark], [data-keep-dark] *) {
-  background-color: var(--card) !important;
-  background-image: none !important;
-}
-
-[data-theme="light"] :is([class*="bg-[#10"], [class*="bg-[#11"], [class*="bg-[#12"], [class*="bg-[#13"], [class*="bg-[#14"], [class*="bg-[#15"], [class*="bg-[#16"], [class*="bg-[#17"], [class*="bg-[#18"], [class*="bg-[#1a"], [class*="bg-[#1c"], [class*="bg-[#1d"], [class*="bg-[#27272a"]):not([data-keep-dark], [data-keep-dark] *) {
-  background-color: var(--surface) !important;
-  background-image: none !important;
-}
-
-[data-theme="light"] :is([class*="bg-[#12211a"]):not([data-keep-dark], [data-keep-dark] *) {
-  background-color: color-mix(in srgb, var(--bull) 12%, var(--card)) !important;
-}
-
-[data-theme="light"] :is([class*="bg-[#1f1216"], [class*="bg-[#241318"], [class*="bg-[#261217"]):not([data-keep-dark], [data-keep-dark] *) {
-  background-color: color-mix(in srgb, var(--bear) 12%, var(--card)) !important;
-}
-
-[data-theme="light"] :is([class*="text-[#eef0f3]"], [class*="text-[#f1f5f9]"], [class*="text-[#e2e8f0]"]):not([data-keep-dark], [data-keep-dark] *) {
-  color: var(--text) !important;
-}
-
-[data-theme="light"] :is([class*="text-[#cbd5e1]"], [class*="text-[#94a3b8]"], [class*="text-[#949ba6]"], [class*="text-[#6b7280]"], [class*="text-[#64748b]"], [class*="text-[#b8c4be]"], [class*="text-[#cbb6ba]"]):not([data-keep-dark], [data-keep-dark] *) {
-  color: var(--text-2) !important;
-}
-
-[data-theme="light"] .text-white:not([class*="bg-bull"], [class*="bg-bear"], [class*="bg-accent"], [class*="bg-[#ef"], [class*="bg-[#14c"], [class*="bg-emerald"], [class*="bg-red"], [class*="bg-rose"], [class*="from-"], [data-keep-dark], [data-keep-dark] *) {
-  color: var(--text) !important;
-}
-
-[data-theme="light"] :is([class*="border-white/"]):not([data-keep-dark], [data-keep-dark] *) {
-  border-color: var(--border) !important;
-}
-
-[data-theme="light"] .bg-white\/\[0\.03\],
-[data-theme="light"] .bg-white\/\[0\.05\],
-[data-theme="light"] .bg-white\/\[0\.06\],
-[data-theme="light"] .bg-white\/\[0\.07\],
-[data-theme="light"] .bg-white\/\[0\.08\] {
-  background-color: rgba(15, 23, 42, 0.055) !important;
+  /* Editorial Ambient Elevation */
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px -4px rgba(15, 23, 42, 0.04);
+  --shadow-elevated: 0 8px 24px -6px rgba(15, 23, 42, 0.09), 0 2px 6px rgba(15, 23, 42, 0.04);
+  --shadow-modal: 0 20px 48px -8px rgba(15, 23, 42, 0.16), 0 4px 12px rgba(15, 23, 42, 0.06);
+  --glow-accent: 0 0 14px rgba(194, 109, 11, 0.14);
 }
 
 /* Tailwind v4:把 token 映射为工具类色名 */
@@ -146,6 +107,7 @@
   --color-bg: var(--bg);
   --color-card: var(--card);
   --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
   --color-surface-elevated: var(--surface-elevated);
   --color-surface-hover: var(--surface-hover);
   --color-surface-active: var(--surface-active);
@@ -160,8 +122,11 @@
   --color-accent-soft: var(--accent-soft);
   --color-on-accent: var(--on-accent);
   --color-bull: var(--bull);
+  --color-bull-soft: var(--bull-soft);
   --color-bear: var(--bear);
+  --color-bear-soft: var(--bear-soft);
   --color-warn: var(--warn);
+  --color-info: var(--info);
   --color-violet: var(--violet);
   --color-on-bull: var(--on-bull);
   --color-on-bear: var(--on-bear);
@@ -259,13 +224,26 @@ a:focus-visible {
   background: transparent;
 }
 
-/* 主题切换时的全局颜色过渡 */
-[data-theme-transition] * {
-  transition:
-    background-color 0.25s ease,
-    border-color 0.25s ease,
-    color 0.25s ease,
-    box-shadow 0.25s ease !important;
+/* View Transitions API 主题切换径向涟漪 (Zero jank) */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-old(root) {
+  z-index: 1;
+}
+::view-transition-new(root) {
+  z-index: 9999;
+  animation: theme-reveal 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+@keyframes theme-reveal {
+  from {
+    clip-path: circle(0px at var(--vt-x, 92%) var(--vt-y, 24px));
+  }
+  to {
+    clip-path: circle(150vmax at var(--vt-x, 92%) var(--vt-y, 24px));
+  }
 }
 
 /* ReactBits StarBorder 动画注册 */
@@ -284,31 +262,42 @@ a:focus-visible {
   100% { transform: translate(100%, 0%); opacity: 0; }
 }
 
-/* Obsidian 顶部微高光与细滚动条 */
+/* Obsidian 顶部微高光（仅暗色黑曜石玻璃表面启用，日间纸面保持纯洁利落） */
 .obsidian-hairline {
   position: relative;
 }
-.obsidian-hairline::before {
+[data-theme="dark"] .obsidian-hairline::before {
   content: "";
   position: absolute;
   inset: 0 12px auto 12px;
   height: 1px;
-  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--text) 12%, transparent), transparent);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.12), transparent);
   pointer-events: none;
 }
 
-* {
+[data-theme="dark"] * {
   scrollbar-width: thin;
   scrollbar-color: rgba(229, 169, 60, 0.28) transparent;
+}
+[data-theme="light"] * {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(15, 23, 42, 0.16) transparent;
 }
 *::-webkit-scrollbar {
   width: 5px;
   height: 5px;
 }
-*::-webkit-scrollbar-thumb {
+[data-theme="dark"] *::-webkit-scrollbar-thumb {
   background: rgba(229, 169, 60, 0.25);
   border-radius: 999px;
 }
-*::-webkit-scrollbar-thumb:hover {
+[data-theme="dark"] *::-webkit-scrollbar-thumb:hover {
   background: rgba(229, 169, 60, 0.45);
+}
+[data-theme="light"] *::-webkit-scrollbar-thumb {
+  background: rgba(15, 23, 42, 0.16);
+  border-radius: 999px;
+}
+[data-theme="light"] *::-webkit-scrollbar-thumb:hover {
+  background: rgba(15, 23, 42, 0.30);
 }

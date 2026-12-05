@@ -23,6 +23,7 @@ import { VoltCard } from "@/components/shell/VoltCard";
 import { useResearchReport, useScannerHits } from "@/lib/hooks";
 import { inferMarketFromSymbol, MARKET_METAS, symbolMatchesMarket, useMarketScope, type MarketScopeId } from "@/lib/market";
 import type { AIResearchRun } from "@/lib/types";
+import { useTheme } from "@/theme/ThemeProvider";
 import { cn } from "@/lib/utils";
 import {
   AgentExecutionGraph,
@@ -476,34 +477,35 @@ export function AIReasoningTheater({
   };
 
   const selectedMeta = NODE_META[selectedNodeId];
+  const { isDark } = useTheme();
 
   return (
-    <VoltCard className="overflow-hidden border-[#e5a93c]/25 bg-[#0d1017] p-5">
+    <VoltCard className="overflow-hidden border-accent/25 bg-card p-5">
       {!embedded && (
         <>
           {/* Top Status Strip — Unified Mission Header */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] pb-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3.5">
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2.5">
               <span
                 className={cn(
                   "inline-flex h-2 w-2 shrink-0 rounded-full",
                   isRunWorking
-                    ? "bg-[#e5a93c]"
+                    ? "bg-accent"
                     : focusedRun?.status === "completed"
-                    ? "bg-[#14c878]"
+                    ? "bg-bull"
                     : focusedRun?.status === "failed" || focusedRun?.status === "degraded"
-                    ? "bg-[#ef455a]"
-                    : "bg-[#60a5fa]"
+                    ? "bg-bear"
+                    : "bg-info"
                 )}
               />
-              <span className="font-mono text-[11px] font-bold uppercase tracking-[0.1em] text-white">
+              <span className="font-mono text-[11px] font-bold uppercase tracking-[0.1em] text-text">
                 Multi-Agent 拓扑推理工作区
               </span>
-              <span className="rounded-md border border-[#e5a93c]/30 bg-[#e5a93c]/10 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-[#f3c368]">
+              <span className="rounded-md border border-accent/30 bg-accent-soft px-2 py-0.5 font-mono text-[10.5px] font-semibold text-accent-text">
                 {focusedRun ? `#${focusedRun.id} · ` : ""}
                 {activeSymbol} · {resolvedModel}
               </span>
-              <span className="rounded-md border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 font-mono text-[10.5px] text-[#949ba6]">
+              <span className="rounded-md border border-border bg-surface px-2 py-0.5 font-mono text-[10.5px] text-text-2">
                 {effort} · 对抗{debateRounds}轮 · 风控{riskRounds}轮
               </span>
             </div>
@@ -513,7 +515,7 @@ export function AIReasoningTheater({
                 <button
                   type="button"
                   onClick={() => onRefillPrompt(resolvedPrompt)}
-                  className="rounded-lg border border-white/[0.1] bg-[#141821] px-2.5 py-1.5 font-mono text-[11px] text-[#cbd5e1] transition hover:border-[#e5a93c]/45 hover:text-[#e5a93c]"
+                  className="rounded-lg border border-border bg-surface px-2.5 py-1.5 font-mono text-[11px] text-text-2 transition hover:border-accent/45 hover:text-accent-text"
                 >
                   填回问题重跑
                 </button>
@@ -528,7 +530,7 @@ export function AIReasoningTheater({
                       `@${topScannerHit.symbol} 雷达发现 ${topScannerHit.tags?.[0] || topScannerHit.preset_id || "全市场异动"} (放量 ${topScannerHit.volume_ratio.toFixed(1)}x)，请评估 4H 突破持续性与回测可行性`
                     )
                   }
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#14c878]/35 bg-[#14c878]/10 px-3 py-1.5 font-mono text-[11px] font-semibold text-[#14c878] transition hover:bg-[#14c878]/20 disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-bull/35 bg-bull-soft px-3 py-1.5 font-mono text-[11px] font-semibold text-bull transition hover:bg-bull/20 disabled:opacity-50"
                 >
                   <Radar className="size-3.5" />
                   辩论雷达Top ({topScannerHit.symbol})
@@ -553,13 +555,13 @@ export function AIReasoningTheater({
           </div>
 
           {/* Unified Active Mission Question + Single Master Progress Strip */}
-          <div className="mt-3.5 space-y-2 rounded-xl border border-white/[0.07] bg-[#090b10] px-4 py-3">
+          <div className="mt-3.5 space-y-2 rounded-xl border border-border bg-surface px-4 py-3">
             {resolvedPrompt && (
-              <div className="flex items-baseline gap-2 border-b border-white/[0.05] pb-2 text-xs">
-                <span className="shrink-0 font-mono text-[10.5px] uppercase tracking-[0.06em] text-[#e5a93c]">
+              <div className="flex items-baseline gap-2 border-b border-border pb-2 text-xs">
+                <span className="shrink-0 font-mono text-[10.5px] uppercase tracking-[0.06em] text-accent-text">
                   研究议题
                 </span>
-                <span className="min-w-0 flex-1 text-[#eef0f3]">{resolvedPrompt}</span>
+                <span className="min-w-0 flex-1 text-text">{resolvedPrompt}</span>
               </div>
             )}
             <ThoughtLine
@@ -574,8 +576,8 @@ export function AIReasoningTheater({
               }
               steps={traceSteps}
               collapseOnSettle={false}
-              color="#eef0f3"
-              glyphColor="#e5a93c"
+              color={isDark ? "#eef0f3" : "#0f172a"}
+              glyphColor={isDark ? "#e5a93c" : "#c26d0b"}
               fontSize={13}
               showTimer
             />
@@ -587,8 +589,8 @@ export function AIReasoningTheater({
       <div className={cn("grid grid-cols-1 gap-4 xl:grid-cols-12", !embedded && "mt-3.5")}>
         <div className="space-y-2.5 xl:col-span-7">
           {/* Interactive Reasoning Stage Scrubber */}
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-[#0a0d14] px-3 py-2">
-            <span className="font-mono text-[10.5px] text-[#949ba6]">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface px-3 py-2">
+            <span className="font-mono text-[10.5px] text-text-2">
               推演阶段焦点（点击节点或切换阶段高亮因果数据流）：
             </span>
             <div className="flex flex-wrap items-center gap-1 font-mono text-[10.5px]">
@@ -605,8 +607,8 @@ export function AIReasoningTheater({
                     className={cn(
                       "rounded-md px-2.5 py-1 transition",
                       active
-                        ? "bg-[#e5a93c] font-semibold text-[#08090c]"
-                        : "border border-white/[0.08] bg-white/[0.03] text-[#cbd5e1] hover:border-[#e5a93c]/45 hover:text-[#f3c368]"
+                        ? "bg-accent font-semibold text-on-accent"
+                        : "border border-border bg-card text-text-2 hover:border-accent/45 hover:text-accent-text"
                     )}
                   >
                     {st.label}
@@ -622,9 +624,9 @@ export function AIReasoningTheater({
             nodeSummaries={nodeSummaries}
             stageFilter={stageFilter}
           />
-          <div className="flex flex-wrap items-center justify-between gap-2 px-1 font-mono text-[10.5px] text-[#949ba6]">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-1 font-mono text-[10.5px] text-text-2">
             <span className="flex items-center gap-1.5">
-              <Cpu className="size-3.5 text-[#e5a93c]" />
+              <Cpu className="size-3.5 text-accent-text" />
               实时工具遥测：
             </span>
             <div className="flex flex-wrap gap-1.5">
@@ -636,8 +638,8 @@ export function AIReasoningTheater({
                 expectedMs={900}
                 showTimer={false}
                 size={24}
-                surfaceColor="#141821"
-                color="#cbd5e1"
+                surfaceColor={isDark ? "#141821" : "#f0f2f5"}
+                color={isDark ? "#cbd5e1" : "#334155"}
               />
               <CallChip
                 icon="terminal"
@@ -647,8 +649,8 @@ export function AIReasoningTheater({
                 expectedMs={1200}
                 showTimer={false}
                 size={24}
-                surfaceColor="#141821"
-                color="#cbd5e1"
+                surfaceColor={isDark ? "#141821" : "#f0f2f5"}
+                color={isDark ? "#cbd5e1" : "#334155"}
               />
               <CallChip
                 icon="file"
@@ -658,30 +660,30 @@ export function AIReasoningTheater({
                 expectedMs={1400}
                 showTimer={false}
                 size={24}
-                surfaceColor="#141821"
-                color="#cbd5e1"
+                surfaceColor={isDark ? "#141821" : "#f0f2f5"}
+                color={isDark ? "#cbd5e1" : "#334155"}
               />
             </div>
           </div>
         </div>
 
         {/* Synchronized Right 5-Col Agent Inspector */}
-        <div className="flex flex-col justify-between gap-3 rounded-xl border border-white/[0.08] bg-[#0a0d13] p-4 xl:col-span-5">
+        <div className="flex flex-col justify-between gap-3 rounded-xl border border-border bg-surface p-4 xl:col-span-5">
           <div className="space-y-3">
-            <div className="flex items-start justify-between gap-2 border-b border-white/[0.06] pb-3">
+            <div className="flex items-start justify-between gap-2 border-b border-border pb-3">
               <div>
-                <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-[#e5a93c]">
+                <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-accent-text">
                   <Bot className="size-3.5" />
                   NODE INSPECTOR · 节点详情检验
                 </div>
-                <div className="mt-1 font-display text-[17px] font-bold text-white">
+                <div className="mt-1 font-display text-[17px] font-bold text-text">
                   {selectedMeta.title}
                 </div>
-                <div className="font-mono text-[10.5px] text-[#949ba6]">
+                <div className="font-mono text-[10.5px] text-text-2">
                   {selectedMeta.role}
                 </div>
               </div>
-              <span className="rounded-md border border-white/[0.1] bg-[#141821] px-2.5 py-1 font-mono text-[10.5px] font-semibold text-[#cbd5e1]">
+              <span className="rounded-md border border-border bg-card px-2.5 py-1 font-mono text-[10.5px] font-semibold text-text-2">
                 {nodeSummaries[selectedNodeId].status === "done"
                   ? "已产出结论"
                   : nodeSummaries[selectedNodeId].status === "running"
@@ -696,12 +698,12 @@ export function AIReasoningTheater({
               </span>
             </div>
 
-            <div className="rounded-xl border border-white/[0.07] bg-[#10141d] p-3.5">
-              <div className="mb-1.5 flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-[#949ba6]">
-                <Activity className="size-3.5 text-[#e5a93c]" />
+            <div className="rounded-xl border border-border bg-card p-3.5">
+              <div className="mb-1.5 flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-text-2">
+                <Activity className="size-3.5 text-accent-text" />
                 当前节点推演依据 &amp; 结论摘要
               </div>
-              <div className="min-h-[68px] text-[13px] leading-relaxed text-[#e2e8f0]">
+              <div className="min-h-[68px] text-[13px] leading-relaxed text-text">
                 <TextType
                   key={`${selectedNodeId}-${focusedRun?.id ?? "idle"}-${focusedRun?.status ?? "none"}-${report?.summary?.slice(0, 24) ?? "noreport"}`}
                   text={selectedDetailText}
@@ -710,7 +712,7 @@ export function AIReasoningTheater({
                   showCursor={false}
                 />
               </div>
-              <p className="mt-2.5 border-t border-white/[0.05] pt-2 text-[11px] leading-snug text-[#949ba6]">
+              <p className="mt-2.5 border-t border-border pt-2 text-[11px] leading-snug text-text-2">
                 {selectedMeta.desc}
               </p>
             </div>
@@ -723,11 +725,11 @@ export function AIReasoningTheater({
                 className={cn(
                   "rounded-lg border p-2.5 text-left transition",
                   selectedNodeId === "bull"
-                    ? "border-[#14c878]/60 bg-[#0d1914]"
-                    : "border-[#14c878]/20 bg-[#09120e] hover:border-[#14c878]/45"
+                    ? "border-bull/60 bg-bull-soft/75"
+                    : "border-bull/25 bg-card hover:border-bull/50"
                 )}
               >
-                <div className="flex items-center justify-between font-mono text-[10.5px] font-semibold text-[#14c878]">
+                <div className="flex items-center justify-between font-mono text-[10.5px] font-semibold text-bull">
                   <span className="flex items-center gap-1">
                     <TrendingUp className="size-3" /> BULL 多头
                   </span>
@@ -735,7 +737,7 @@ export function AIReasoningTheater({
                     {bullOp ? `${Math.round((bullOp[1].confidence ?? 0.65) * 100)}%` : "WAIT"}
                   </span>
                 </div>
-                <div className="mt-1 truncate text-[11px] text-[#b8c4be]">
+                <div className="mt-1 truncate text-[11px] text-text-2">
                   {bullOp?.[1]?.reasoning || "顺势突破与赔率评估"}
                 </div>
               </button>
@@ -746,11 +748,11 @@ export function AIReasoningTheater({
                 className={cn(
                   "rounded-lg border p-2.5 text-left transition",
                   selectedNodeId === "bear"
-                    ? "border-[#ef455a]/60 bg-[#1c0c12]"
-                    : "border-[#ef455a]/20 bg-[#130a0d] hover:border-[#ef455a]/45"
+                    ? "border-bear/60 bg-bear-soft/75"
+                    : "border-bear/25 bg-card hover:border-bear/50"
                 )}
               >
-                <div className="flex items-center justify-between font-mono text-[10.5px] font-semibold text-[#ef455a]">
+                <div className="flex items-center justify-between font-mono text-[10.5px] font-semibold text-bear">
                   <span className="flex items-center gap-1">
                     <TrendingDown className="size-3" /> BEAR 空头
                   </span>
@@ -758,7 +760,7 @@ export function AIReasoningTheater({
                     {bearOp ? `${Math.round((bearOp[1].confidence ?? 0.55) * 100)}%` : "GUARD"}
                   </span>
                 </div>
-                <div className="mt-1 truncate text-[11px] text-[#cbb6ba]">
+                <div className="mt-1 truncate text-[11px] text-text-2">
                   {bearOp?.[1]?.reasoning || "回撤边界与骗炮质疑"}
                 </div>
               </button>
@@ -766,7 +768,7 @@ export function AIReasoningTheater({
           </div>
 
           {/* Verdict & Action Footer */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#e5a93c]/20 bg-[#121620] p-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-accent/25 bg-card p-3">
             <div className="flex items-center gap-3">
               <CometDial
                 value={isRunWorking ? 0 : confPct}
@@ -774,20 +776,21 @@ export function AIReasoningTheater({
                 max={100}
                 size={60}
                 thickness={5}
-                accent={isRunWorking ? "#e5a93c" : "#14c878"}
-                ink="#eef0f3"
+                accent={isRunWorking ? (isDark ? "#e5a93c" : "#c26d0b") : (isDark ? "#14c878" : "#059669")}
+                ink={isDark ? "#eef0f3" : "#0f172a"}
+                trackColor={isDark ? "#1c222e" : "#e2e6ed"}
                 unit="%"
                 label="置信"
                 disabled
               />
               <div>
-                <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-[#949ba6]">
-                  <Scale className="size-3 text-[#e5a93c]" /> 最终仲裁
+                <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-text-2">
+                  <Scale className="size-3 text-accent-text" /> 最终仲裁
                 </div>
-                <div className="mt-0.5 font-display text-[17px] font-bold text-[#e5a93c]">
+                <div className="mt-0.5 font-display text-[17px] font-bold text-accent-text">
                   {isRunWorking ? "等待裁决" : report?.rating || focusedRun?.rating || "STANDBY"}
                 </div>
-                <div className="font-mono text-[10px] text-[#949ba6]">
+                <div className="font-mono text-[10px] text-text-2">
                   {focusedRun ? `Run #${focusedRun.id} · ${focusedRun.symbol} (${resolvedModel})` : `待推演 · ${activeSymbol}`}
                 </div>
               </div>
@@ -811,7 +814,7 @@ export function AIReasoningTheater({
             )}
           </div>
 
-          <div className="flex items-center justify-between text-[10.5px] text-[#6b7280]">
+          <div className="flex items-center justify-between text-[10.5px] text-text-3">
             <span>AI 输出严格隔离事实与观点，需人工核验后入仓</span>
             <ShieldAlert className="size-3.5" />
           </div>

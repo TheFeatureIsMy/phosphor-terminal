@@ -71,7 +71,7 @@ export default function GrowthReviewPage() {
         <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
           <VoltCard spotlight className="p-5">
             <div className="mb-3 flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
-              <BarChart3 className="size-4 text-[#e5a93c]" />
+              <BarChart3 className="size-4 text-accent-text" />
               SHAP 特征贡献归因
             </div>
             {shapList.length === 0 ? (
@@ -81,7 +81,7 @@ export default function GrowthReviewPage() {
                 {shapList.slice(0, 5).map((f, i) => (
                   <div key={i} className="flex items-center justify-between font-mono text-xs">
                     <span className="text-text-2">{String(f.feature ?? f.name ?? `feature_${i}`)}</span>
-                    <span className="text-[#e5a93c]">{Number(f.importance ?? f.value ?? 0).toFixed(3)}</span>
+                    <span className="text-accent-text">{Number(f.importance ?? f.value ?? 0).toFixed(3)}</span>
                   </div>
                 ))}
               </div>
@@ -90,25 +90,25 @@ export default function GrowthReviewPage() {
 
           <VoltCard spotlight className="p-5">
             <div className="mb-3 flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
-              <TrendingUp className="size-4 text-[#14c878]" />
+              <TrendingUp className="size-4 text-bull" />
               信号来源有效性统计
             </div>
             <div className="grid grid-cols-3 gap-3 text-xs">
               <div>
                 <div className="font-mono text-[10px] text-text-3">总样本</div>
-                <div className="tnum mt-1 font-display text-[18px] font-bold text-white">
+                <div className="tnum mt-1 font-display text-[18px] font-bold text-text">
                   {String(validity?.total_signals ?? validity?.total ?? 0)}
                 </div>
               </div>
               <div>
                 <div className="font-mono text-[10px] text-text-3">命中率</div>
-                <div className="tnum mt-1 font-display text-[18px] font-bold text-[#14c878]">
+                <div className="tnum mt-1 font-display text-[18px] font-bold text-bull">
                   {validity?.hit_rate != null ? `${(Number(validity.hit_rate) * 100).toFixed(1)}%` : "—"}
                 </div>
               </div>
               <div>
                 <div className="font-mono text-[10px] text-text-3">平均预期</div>
-                <div className="tnum mt-1 font-display text-[18px] font-bold text-[#e5a93c]">
+                <div className="tnum mt-1 font-display text-[18px] font-bold text-accent-text">
                   {validity?.avg_return != null ? `${(Number(validity.avg_return) * 100).toFixed(2)}%` : "—"}
                 </div>
               </div>
