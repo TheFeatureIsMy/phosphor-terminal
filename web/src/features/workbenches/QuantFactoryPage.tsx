@@ -113,8 +113,8 @@ export default function QuantFactoryPage() {
             })}
           </div>
         ) : (
-          <div className="grid w-full grid-cols-2 gap-2 lg:grid-cols-4">
-            {STEPS.map((s) => {
+          <div className="relative grid w-full grid-cols-2 gap-2 lg:grid-cols-4">
+            {STEPS.map((s, idx) => {
               const Icon = s.icon;
               const active = tab === s.id;
               return (
@@ -132,7 +132,7 @@ export default function QuantFactoryPage() {
                     type="button"
                     onClick={() => setTab(s.id)}
                     className={cn(
-                      "relative flex w-full items-center gap-2.5 px-3 py-2 text-left transition-colors",
+                      "relative flex w-full items-center gap-2.5 px-3 py-1.5 text-left transition-colors",
                       active ? "text-accent-text" : "text-text-2 hover:text-text"
                     )}
                   >
@@ -140,15 +140,23 @@ export default function QuantFactoryPage() {
                       <motion.span
                         layoutId="factory-step-bar"
                         transition={{ type: "spring", stiffness: 460, damping: 36 }}
-                        className="absolute inset-x-4 bottom-0.5 h-[2px] rounded-full bg-accent"
+                        className="absolute inset-x-3 bottom-0 h-[2px] rounded-full bg-accent"
                       />
                     )}
-                    <Icon className="size-4 shrink-0" />
-                    <div className="min-w-0">
-                      <div className="truncate font-mono text-[10.5px] font-bold uppercase tracking-wider">
-                        {s.step} · {s.title}
+                    <span
+                      className={cn(
+                        "grid size-5 shrink-0 place-items-center rounded-md font-mono text-[10px] font-bold",
+                        active ? "bg-accent text-on-accent" : "bg-surface text-text-3"
+                      )}
+                    >
+                      {idx + 1}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 truncate font-mono text-[11px] font-bold">
+                        <Icon className="size-3.5 shrink-0" />
+                        <span className="truncate">{s.title}</span>
                       </div>
-                      <div className="mt-0.5 hidden truncate text-[10.5px] opacity-70 sm:block">
+                      <div className="hidden truncate text-[10px] opacity-75 xl:block">
                         {s.desc}
                       </div>
                     </div>

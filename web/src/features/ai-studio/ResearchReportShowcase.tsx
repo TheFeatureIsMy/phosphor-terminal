@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "motion/react";
 import {
   Activity,
@@ -280,6 +280,60 @@ export function ResearchReportShowcase({
             </div>
           </div>
         </div>
+
+        {/* 7-Seat Multi-Agent Quorum Matrix Bar */}
+        <div className="mt-3.5 grid grid-cols-2 gap-1.5 border-t border-border pt-3 sm:grid-cols-4 xl:grid-cols-7">
+          {[
+            { id: "market", name: "行情结构", op: report?.agent_opinions?.market },
+            { id: "news", name: "宏观催化", op: report?.agent_opinions?.news },
+            { id: "social", name: "社媒情绪", op: report?.agent_opinions?.social },
+            { id: "fundamentals", name: "基本面", op: report?.agent_opinions?.fundamentals },
+            { id: "bull", name: "多头席位", op: bullEntry?.[1] },
+            { id: "bear", name: "空头反证", op: bearEntry?.[1] },
+            {
+              id: "judge",
+              name: "风控仲裁",
+              op: report
+                ? {
+                    stance: ratingKey,
+                    confidence: report.confidence ?? 0.5,
+                    reasoning: report.trading_implication || "",
+                    key_factors: [],
+                  }
+                : undefined,
+            },
+          ].map((seat) => {
+            const metaSt = seat.op ? getStanceMeta(seat.op.stance) : null;
+            const seatPct = seat.op ? Math.round((seat.op.confidence ?? 0.5) * 100) : 0;
+            return (
+              <div
+                key={seat.id}
+                className="flex flex-col justify-between gap-1 rounded-lg border border-border bg-surface/85 px-2.5 py-1.5 font-mono text-[10px]"
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <span className="truncate font-semibold text-text-2">{seat.name}</span>
+                  <span
+                    className={cn(
+                      "rounded px-1 py-0.5 text-[9px] font-bold",
+                      metaSt ? metaSt.cls : "bg-surface-2 text-text-3"
+                    )}
+                  >
+                    {metaSt ? metaSt.label : isRunWorking ? "推演中" : "待命"}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <div className="h-1 flex-1 overflow-hidden rounded-full bg-surface-2">
+                    <div
+                      className="h-full rounded-full bg-accent transition-all duration-300"
+                      style={{ width: `${seat.op ? Math.max(12, seatPct) : 8}%` }}
+                    />
+                  </div>
+                  <span className="tnum text-[9.5px] text-text-3">{seat.op ? `${seatPct}%` : "--"}</span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
       </div>
 
       {/* Main Content Area: Either Editorial Brief Showcase OR Switchable DAG Graph */}
@@ -376,9 +430,38 @@ export function ResearchReportShowcase({
                       </span>
                     </div>
 
-                    <p className="max-w-[70ch] text-[15px] leading-[1.75] text-text">
-                      {report.summary}
-                    </p>
+                    {(() => {
+                      const rawSummary = report.summary || "";
+                      const isDegraded =
+                        focusedRun?.status === "degraded" ||
+                        /degraded report|llm call failed|api key/i.test(rawSummary);
+                      if (isDegraded) {
+                        return (
+                          <div className="space-y-3 rounded-xl border border-warn/35 bg-warn/10 p-4">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="inline-flex items-center gap-1.5 font-display text-[14.5px] font-bold text-text">
+                                <ShieldAlert className="size-4 text-warn" />
+                                模型深度推演待联机 · 已保留本地量化结构快照
+                              </span>
+                              <Link
+                                to="/settings?tab=connections"
+                                className="inline-flex items-center gap-1 rounded-md border border-accent/40 bg-card px-2.5 py-1 font-mono text-[11px] font-semibold text-accent-text hover:bg-accent-soft"
+                              >
+                                配置大模型密钥 <ArrowRight className="size-3" />
+                              </Link>
+                            </div>
+                            <p className="max-w-[68ch] text-[13px] leading-relaxed text-text-2">
+                              当前环境未配置可用的上游 LLM 推理密钥（或网络无法访问模型网关），系统已自动降级为保守中立裁决并锁定行情/行业基础锚点；配置模型后点击上方「追问 / 重跑」即可生成完整多空交叉辩论报告。
+                            </p>
+                          </div>
+                        );
+                      }
+                      return (
+                        <p className="max-w-[70ch] text-[15px] leading-[1.75] text-text">
+                          {rawSummary}
+                        </p>
+                      );
+                    })()}
 
                     {report.trading_implication && (
                       <div className="flex items-start gap-2.5 rounded-xl border border-border bg-surface/85 px-4 py-3 text-[13px] leading-relaxed text-text-2">

@@ -62,19 +62,11 @@ export function WorkbenchTabBar<T extends string>({
     )}>
       <div className="flex w-full flex-wrap items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-2">
-          {!zenMode && (eyebrow || title) && (
-            <div className="mr-1 flex items-center gap-2 border-r border-border pr-3">
-              <span className="h-3.5 w-[2px] rounded-full bg-accent" />
-              {title ? (
-                <span className="font-display text-[13px] font-bold tracking-tight text-text">
-                  {title}
-                </span>
-              ) : null}
-              {eyebrow && (
-                <span className="hidden font-mono text-[9.5px] font-semibold uppercase tracking-[0.14em] text-text-3 sm:inline">
-                  {eyebrow}
-                </span>
-              )}
+          {!zenMode && title && (
+            <div className="mr-1 flex items-center border-r border-border pr-3">
+              <span className="font-display text-[13.5px] font-bold tracking-tight text-text">
+                {title}
+              </span>
             </div>
           )}
 

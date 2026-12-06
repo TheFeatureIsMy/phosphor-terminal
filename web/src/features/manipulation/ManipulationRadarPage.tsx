@@ -22,6 +22,7 @@ import { RadarReplayStage } from "./RadarReplayStage";
 import { RadarScannerRibbon } from "./RadarScannerRibbon";
 import GlareHover from "@/components/GlareHover";
 import LatticeLoader from "@/components/LatticeLoader";
+import Magnet from "@/components/Magnet";
 import RubberSegment from "@/components/RubberSegment";
 import SpecularButton from "@/components/SpecularButton";
 import StatusMark from "@/components/StatusMark";
@@ -718,16 +719,18 @@ export default function ManipulationRadarPage() {
           subtitle={`全天候自动扫描「${meta.label}」全域异动：识别吸筹、拉升、诱多派发与砸盘生命周期，为风控红线与跟庄策略提供真实防骗炮情报。`}
           trailing={
             <div className="relative flex flex-wrap items-center gap-2">
-              <SpecularButton
-                size="sm"
-                tint="#e5a93c"
-                tintOpacity={0.32}
-                disabled={runMarketSweep.isPending}
-                onClick={handleFullMarketRadarSweep}
-              >
-                <RadarIcon className="size-3.5" />
-                {runMarketSweep.isPending ? "扫盘中…" : "主动全市场扫盘"}
-              </SpecularButton>
+              <Magnet padding={24} magnetStrength={0.22}>
+                <SpecularButton
+                  size="sm"
+                  tint="#e5a93c"
+                  tintOpacity={0.32}
+                  disabled={runMarketSweep.isPending}
+                  onClick={handleFullMarketRadarSweep}
+                >
+                  <RadarIcon className="size-3.5" />
+                  {runMarketSweep.isPending ? "扫盘中…" : "主动全市场扫盘"}
+                </SpecularButton>
+              </Magnet>
               <VoltButton size="sm" variant="secondary" icon={<Plus />} onClick={() => setShowCreate(true)}>
                 建案精查
               </VoltButton>
@@ -890,43 +893,67 @@ export default function ManipulationRadarPage() {
         )}
       </FadeIn>
 
-      {/* 5-Stage Manipulation Lifecycle FSM (hidden in Focus Mode) */}
+      {/* 5-Stage Manipulation Lifecycle Connected Pipeline FSM */}
       {!zenMode && (
         <FadeIn index={1}>
-          <div className="grid grid-cols-2 gap-2 rounded-xl border border-border bg-card p-2.5 font-mono text-xs md:grid-cols-6">
+          <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-border bg-card p-2 font-mono text-[11px] shadow-card">
             <button
               type="button"
               onClick={() => setStageFilter("all")}
               className={cn(
-                "rounded-lg border px-2.5 py-2 text-center transition",
+                "shrink-0 rounded-lg border px-3 py-1.5 font-semibold transition",
                 stageFilter === "all"
-                  ? "border-accent bg-accent-soft font-bold text-accent-text"
+                  ? "border-accent bg-accent text-on-accent shadow-card"
                   : "border-border bg-surface text-text-2 hover:text-text"
               )}
             >
-              全部 ({scopedCases.length})
+              全阶段 · {scopedCases.length}
             </button>
-            {FSM_STAGES.map((st) => {
-              const count = Number(byStage[st.key] ?? 0);
-              const active = stageFilter === st.key;
-              return (
-                <button
-                  key={st.key}
-                  type="button"
-                  onClick={() => setStageFilter(active ? "all" : st.key)}
-                  className={cn(
-                    "rounded-lg border px-2.5 py-2 text-center transition",
-                    active
-                      ? "border-accent bg-accent-soft font-bold text-accent-text"
-                      : count > 0
-                      ? "border-bull/35 bg-bull-soft text-bull"
-                      : "border-border bg-surface text-text-3 hover:text-text"
-                  )}
-                >
-                  {st.label} ({count})
-                </button>
-              );
-            })}
+            <div className="hidden h-4 w-px bg-border md:block" />
+            <div className="grid min-w-0 flex-1 grid-cols-2 gap-1.5 md:grid-cols-5">
+              {FSM_STAGES.map((st, idx) => {
+                const count = Number(byStage[st.key] ?? 0);
+                const active = stageFilter === st.key;
+                const stageNum = idx + 1;
+                const shortTitle = st.label.replace(/^\d+\.\s*/, "");
+                return (
+                  <div key={st.key} className="relative flex items-center gap-1">
+                    {idx > 0 && (
+                      <span className="hidden h-px w-2 shrink-0 bg-border md:block" aria-hidden="true" />
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setStageFilter(active ? "all" : st.key)}
+                      className={cn(
+                        "flex min-w-0 flex-1 items-center justify-between gap-1.5 rounded-lg border px-2.5 py-1.5 text-left transition",
+                        active
+                          ? "border-accent bg-accent-soft font-bold text-accent-text"
+                          : count > 0
+                          ? "border-bull/35 bg-bull-soft/75 text-bull"
+                          : "border-border bg-surface text-text-3 hover:border-border-hover hover:text-text"
+                      )}
+                    >
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        <span
+                          className={cn(
+                            "grid size-4 shrink-0 place-items-center rounded-full text-[9.5px] font-bold",
+                            active
+                              ? "bg-accent text-on-accent"
+                              : count > 0
+                              ? "bg-bull text-on-bull"
+                              : "bg-surface-2 text-text-3"
+                          )}
+                        >
+                          {stageNum}
+                        </span>
+                        <span className="truncate">{shortTitle}</span>
+                      </span>
+                      <span className="tnum shrink-0 font-bold">{count}</span>
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </FadeIn>
       )}
@@ -1062,59 +1089,149 @@ export default function ManipulationRadarPage() {
             </VoltCard>
           </FadeIn>
 
-          {/* 2. 5 层操纵指纹矩阵 (A-E) */}
+          {/* 2. 5 层操纵指纹矩阵 (A-E) + 5 轴蛛网雷达 */}
           <FadeIn index={4}>
             <VoltCard spotlight className="p-4">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text">
-                  5 层操纵指纹矩阵 (A–E) · {activeTargetSymbol}
+                <span className="font-mono text-[11px] font-semibold text-text">
+                  五维操纵指纹矩阵（A–E）· {activeTargetSymbol}
                 </span>
                 <span className="rounded bg-accent-soft px-2 py-0.5 font-mono text-[10.5px] font-semibold text-accent-text">
                   {lead ? `${lead.risk_level.toUpperCase()} · ${leadScorePct}/100` : "待扫盘评分"}
                 </span>
               </div>
 
-              <div className="grid grid-cols-5 gap-1.5">
-                {Object.entries(LAYER_LABELS).map(([key, label]) => {
+              {(() => {
+                const entries = Object.entries(LAYER_LABELS);
+                const layerValues = entries.map(([key, label]) => {
                   const layer = stageCaseDetail?.evidence_layers?.[key];
                   const rawScore = layer?.score ?? layerFallbackScores[key];
                   const scorePct = rawScore !== null && rawScore !== undefined ? Math.round(normalizePct(rawScore)) : null;
-                  const active = selectedLayerKey === key;
-                  const danger = scorePct !== null && scorePct >= 70;
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() => setSelectedLayerKey(key)}
-                      className={cn(
-                        "rounded-lg border px-2 py-2 text-left transition",
-                        active
-                          ? "border-accent bg-accent-soft"
-                          : "border-border bg-surface hover:border-border-hover"
-                      )}
+                  return { key, label, scorePct };
+                });
+                const cx = 64;
+                const cy = 64;
+                const maxR = 44;
+                const pointAt = (idx: number, pct: number) => {
+                  const angle = -Math.PI / 2 + (idx * 2 * Math.PI) / 5;
+                  const r = (Math.max(12, pct) / 100) * maxR;
+                  return [cx + r * Math.cos(angle), cy + r * Math.sin(angle)] as const;
+                };
+                const polygonPts = layerValues
+                  .map((v, i) => pointAt(i, v.scorePct ?? 18).map((n) => n.toFixed(1)).join(","))
+                  .join(" ");
+                const rings = [33, 66, 100];
+                const hasDanger = layerValues.some((v) => (v.scorePct ?? 0) >= 70);
+                return (
+                  <div className="grid grid-cols-1 items-center gap-3 sm:grid-cols-[128px_minmax(0,1fr)]">
+                    <svg
+                      viewBox="0 0 128 128"
+                      className="mx-auto size-[126px] shrink-0 overflow-visible"
+                      role="img"
+                      aria-label={`${activeTargetSymbol} 五维操纵特征雷达图`}
                     >
-                      <div className="truncate font-mono text-[10px] text-text-2">{label}</div>
-                      <div
-                        className={cn(
-                          "tnum mt-1 font-mono text-sm font-bold",
-                          scorePct === null ? "text-text-3" : danger ? "text-bear" : "text-accent-text"
-                        )}
-                      >
-                        {scorePct === null ? "--" : scorePct}
-                      </div>
-                      <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-surface-2">
-                        <div
-                          className="h-full rounded-full transition-all"
-                          style={{
-                            width: `${scorePct ?? 0}%`,
-                            background: danger ? "var(--bear)" : "var(--accent)",
-                          }}
-                        />
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
+                      {rings.map((ring) => {
+                        const rPts = entries
+                          .map((_, i) => pointAt(i, ring).map((n) => n.toFixed(1)).join(","))
+                          .join(" ");
+                        return (
+                          <polygon
+                            key={ring}
+                            points={rPts}
+                            fill="none"
+                            stroke="var(--border)"
+                            strokeDasharray={ring < 100 ? "2 2" : undefined}
+                          />
+                        );
+                      })}
+                      {entries.map((_, i) => {
+                        const [px, py] = pointAt(i, 100);
+                        const [lx, ly] = pointAt(i, 118);
+                        return (
+                          <g key={i}>
+                            <line x1={cx} y1={cy} x2={px} y2={py} stroke="var(--border)" />
+                            <text
+                              x={lx}
+                              y={ly + 3}
+                              textAnchor="middle"
+                              className="fill-text-3 font-mono text-[9px] font-bold"
+                            >
+                              {["A", "B", "C", "D", "E"][i]}
+                            </text>
+                          </g>
+                        );
+                      })}
+                      <polygon
+                        points={polygonPts}
+                        fill={hasDanger ? "rgba(239, 69, 90, 0.22)" : "rgba(229, 169, 60, 0.22)"}
+                        stroke={hasDanger ? "var(--bear)" : "var(--accent)"}
+                        strokeWidth="1.75"
+                      />
+                      {layerValues.map((v, i) => {
+                        const [vx, vy] = pointAt(i, v.scorePct ?? 18);
+                        return (
+                          <circle
+                            key={v.key}
+                            cx={vx}
+                            cy={vy}
+                            r={selectedLayerKey === v.key ? 3.5 : 2.3}
+                            fill={
+                              (v.scorePct ?? 0) >= 70
+                                ? "var(--bear)"
+                                : selectedLayerKey === v.key
+                                ? "var(--accent)"
+                                : "var(--text-2)"
+                            }
+                          />
+                        );
+                      })}
+                    </svg>
+
+                    <div className="grid grid-cols-5 gap-1.5 sm:grid-cols-1">
+                      {layerValues.map(({ key, label, scorePct }) => {
+                        const active = selectedLayerKey === key;
+                        const danger = scorePct !== null && scorePct >= 70;
+                        return (
+                          <button
+                            key={key}
+                            type="button"
+                            onClick={() => setSelectedLayerKey(key)}
+                            className={cn(
+                              "flex flex-col justify-between gap-1 rounded-lg border px-2.5 py-1.5 text-left transition sm:flex-row sm:items-center sm:gap-2",
+                              active
+                                ? "border-accent bg-accent-soft"
+                                : "border-border bg-surface hover:border-border-hover"
+                            )}
+                          >
+                            <span className="truncate font-mono text-[10.5px] font-semibold text-text-2">
+                              {label}
+                            </span>
+                            <div className="flex items-center gap-2 sm:w-28">
+                              <div className="hidden h-1.5 flex-1 overflow-hidden rounded-full bg-surface-2 sm:block">
+                                <div
+                                  className="h-full rounded-full transition-all"
+                                  style={{
+                                    width: `${scorePct ?? 0}%`,
+                                    background: danger ? "var(--bear)" : "var(--accent)",
+                                  }}
+                                />
+                              </div>
+                              <span
+                                className={cn(
+                                  "tnum w-7 text-right font-mono text-[12px] font-bold",
+                                  scorePct === null ? "text-text-3" : danger ? "text-bear" : "text-accent-text"
+                                )}
+                              >
+                                {scorePct === null ? "--" : scorePct}
+                              </span>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
 
               <div className="mt-3 rounded-lg border border-border bg-surface p-3 text-xs">
                 <div className="flex items-center justify-between gap-2 font-mono text-[10.5px]">

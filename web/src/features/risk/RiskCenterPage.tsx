@@ -11,6 +11,7 @@ import { WorkbenchFrame } from "@/components/shell/WorkbenchSection";
 import { FadeIn } from "@/components/effects/FadeIn";
 import { AnimatedNumber } from "@/components/effects/AnimatedNumber";
 import { useBlockNewEntries, useDashboard, useRiskOverview, useRiskRules, useUnblockNewEntries, useUpdateRiskRules } from "@/lib/hooks";
+import { useTheme } from "@/theme/ThemeProvider";
 import { useToast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
@@ -52,6 +53,7 @@ const RISK_FIELDS: {
 ];
 
 function RiskParamsSection() {
+  const { isDark } = useTheme();
   const { data: rules } = useRiskRules();
   const update = useUpdateRiskRules();
   const [form, setForm] = useState<RiskFormState | null>(null);
@@ -154,8 +156,8 @@ function RiskParamsSection() {
                   max={scrubMax}
                   step={scrubStep}
                   size="sm"
-                  accent="#e5a93c"
-                  chipColor="#141821"
+                  accent={isDark ? "#e5a93c" : "#c26d0b"}
+                  chipColor={isDark ? "#141821" : "#f0f2f5"}
                   onChange={(v) =>
                     setForm({
                       ...form,
@@ -182,9 +184,9 @@ function RiskParamsSection() {
             <SquishSwitch
               checked={form.kill_switch_active}
               onChange={(checked) => setForm({ ...form, kill_switch_active: checked })}
-              trackColor="#1d222e"
+              trackColor={isDark ? "#1d222e" : "#e2e6ed"}
               trackOnColor="#ef455a"
-              thumbColor="#949ba6"
+              thumbColor={isDark ? "#949ba6" : "#ffffff"}
               thumbOnColor="#ffffff"
               ariaLabel="Kill Switch"
             />
@@ -197,6 +199,7 @@ function RiskParamsSection() {
 
 export default function RiskCenterPage() {
   const { notify } = useToast();
+  const { isDark } = useTheme();
   const { data } = useRiskOverview();
   const { data: dash } = useDashboard();
   const blockEntries = useBlockNewEntries();
@@ -234,9 +237,9 @@ export default function RiskCenterPage() {
                 <HoldButton
                   size="sm"
                   holdTime={700}
-                  backgroundColor="#12211a"
+                  backgroundColor={isDark ? "#12211a" : "#ecfdf5"}
                   fillColor="#14c878"
-                  textColor="#6ee7b7"
+                  textColor={isDark ? "#6ee7b7" : "#047857"}
                   fillTextColor="#08090c"
                   doneLabel="已恢复开仓"
                   disabled={unblockEntries.isPending}
@@ -252,9 +255,9 @@ export default function RiskCenterPage() {
                 <HoldButton
                   size="sm"
                   holdTime={700}
-                  backgroundColor="#241318"
+                  backgroundColor={isDark ? "#241318" : "#fff1f2"}
                   fillColor="#ef455a"
-                  textColor="#fda4af"
+                  textColor={isDark ? "#fda4af" : "#be123c"}
                   fillTextColor="#ffffff"
                   doneLabel="已禁止新开仓"
                   disabled={blockEntries.isPending}
@@ -309,7 +312,7 @@ export default function RiskCenterPage() {
               value={Math.min(100, Math.max(0, Math.round(exposure)))}
               unit="%"
               liquidColor={exposure >= 85 ? "#ef455a" : exposure >= 50 ? "#f59e0b" : "#14c878"}
-              glassColor="#161a24"
+              glassColor={isDark ? "#161a24" : "#cbd5e1"}
               width={92}
               height={108}
             />
@@ -317,11 +320,35 @@ export default function RiskCenterPage() {
 
           {/* 风险指标 */}
           <VoltCard className="h-full p-[22px]">
-            <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
+            <div className="flex items-center gap-2 font-mono text-[11px] font-semibold text-text-2">
               <Shield className="size-4 text-accent-text" />
-              风险指标
+              L1–L4 纵深防线矩阵与核心指标
             </div>
-            <div className="mt-4 grid grid-cols-2 gap-x-6 gap-y-4">
+            <div className="mt-3 grid grid-cols-4 gap-1.5 font-mono text-[10px]">
+              {[
+                { lv: "L1", name: "单笔止损", active: normal },
+                { lv: "L2", name: "日/周熔断", active: (dash?.risk.daily_loss_remaining_pct ?? 100) > 10 },
+                { lv: "L3", name: "相关性互斥", active: normal },
+                { lv: "L4", name: "总闸门", active: !blocked },
+              ].map((tier) => (
+                <div
+                  key={tier.lv}
+                  className={cn(
+                    "flex flex-col gap-0.5 rounded-lg border px-2 py-1.5",
+                    tier.active
+                      ? "border-bull/30 bg-bull-soft/60 text-bull"
+                      : "border-bear/35 bg-bear-soft text-bear"
+                  )}
+                >
+                  <div className="flex items-center justify-between font-bold">
+                    <span>{tier.lv}</span>
+                    <span className={cn("size-1.5 rounded-full", tier.active ? "bg-bull" : "bg-bear")} />
+                  </div>
+                  <span className="truncate text-[9.5px] text-text-2">{tier.name}</span>
+                </div>
+              ))}
+            </div>
+            <div className="mt-4 grid grid-cols-3 gap-x-4 gap-y-3.5">
               {[
                 { k: "组合回撤", v: `-${fmt2(Math.abs(dash?.account.max_drawdown_pct ?? 0))}%`, c: "var(--bear)" },
                 { k: "保证金率", v: "—", c: "var(--text)" },

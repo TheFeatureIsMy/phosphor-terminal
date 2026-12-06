@@ -19,23 +19,26 @@ import {
 } from "@/lib/hooks";
 import { useMarketScope } from "@/lib/market";
 import { useToast } from "@/lib/toast";
+import { useTheme } from "@/theme/ThemeProvider";
 import { useZenMode } from "@/lib/zen";
 import { cn } from "@/lib/utils";
 
 const REASON_LABELS: Record<string, string> = {
-  freqtrade_status_error: "Freqtrade 引擎状态异常,请检查服务运行情况",
-  freqtrade_unavailable: "Freqtrade 引擎未连接,请检查服务状态",
-  data_source_unavailable: "行情数据源不可用,请检查数据源配置",
-  exchange_unreachable: "交易所连接失败,请检查网络与 API 配置",
+  freqtrade_status_error: "Freqtrade 执行容器尚未启动（当前本地 Paper 模拟盘与回测功能不受影响）",
+  freqtrade_unavailable: "Freqtrade 实盘容器离线待机，如需实盘/Dry-run 托管请在设置或 Docker 中启动",
+  data_source_unavailable: "行情数据源待接入或离线基准运行中",
+  exchange_unreachable: "交易所连接待响应，请检查网络或 API 密钥",
 };
 function reasonText(codes: string[]): string {
-  return codes.map((c) => REASON_LABELS[c] ?? c).join(";");
+  return codes.map((c) => REASON_LABELS[c] ?? c).join("；");
 }
 
-function heartbeatTone(h: string): { color: string; label: string } {
+function heartbeatTone(h: string, standby = false): { color: string; label: string } {
   const k = h.toLowerCase();
   if (k === "alive" || k === "ok" || k === "healthy") return { color: "var(--bull)", label: "ALIVE" };
-  if (k === "unknown" || k === "standby" || k === "offline") return { color: "var(--text-2)", label: "STANDBY" };
+  if (standby || k === "unknown" || k === "standby" || k === "offline" || k === "unavailable") {
+    return { color: "var(--accent-text)", label: "STANDBY" };
+  }
   if (k === "stale") return { color: "var(--warn)", label: "STALE" };
   return { color: "var(--bear)", label: h.toUpperCase() };
 }
@@ -44,6 +47,7 @@ export default function ExecutionCenterPage() {
   const navigate = useNavigate();
   const { notify } = useToast();
   const { zenMode } = useZenMode();
+  const { isDark } = useTheme();
   const { meta } = useMarketScope();
   const { data, isLoading } = useExecutionCenter();
   const { data: ordersData } = useOrdersPositions();
@@ -51,7 +55,15 @@ export default function ExecutionCenterPage() {
   const { data: riskOverview } = useRiskOverview();
   const disableAuto = useDisableAuto();
   const healthy = data?.state === "running" || data?.state === "healthy";
-  const hb = heartbeatTone(data?.freqtrade_heartbeat ?? "unknown");
+  const sandboxStandby =
+    !healthy &&
+    (data?.state === "degraded" ||
+      data?.state === "unhealthy" ||
+      data?.freqtrade_heartbeat === "unavailable" ||
+      Boolean(data?.reason_codes?.some((c) => c.includes("freqtrade"))));
+  const hb = heartbeatTone(data?.freqtrade_heartbeat ?? "unknown", sandboxStandby);
+  const totalSlots = 6;
+  const activeSlots = Math.min(totalSlots, (ordersData?.positions.length ?? 0) + (paperData?.positions ?? []).filter((p) => p.status === "open").length);
 
   const openPaperPositions = (paperData?.positions ?? []).filter((p) => p.status === "open");
   const openNotional = (ordersData?.positions ?? []).reduce(
@@ -64,13 +76,26 @@ export default function ExecutionCenterPage() {
       <FadeIn index={0}>
         <PageHeader
           eyebrow="EXECUTION & SLOT SCHEDULER"
-          title="执行中心"
-          subtitle={`${data?.total_running ?? 0} 运行 · ${data?.total_open_positions ?? 0} 持仓 · ${data?.total_pending_orders ?? 0} 挂单`}
+          title="执行与并发槽位调度"
+          subtitle={`${data?.total_running ?? 0} 运行 · ${data?.total_open_positions ?? 0} 实盘持仓 · ${openPaperPositions.length} Paper 模拟`}
           trailing={
             <div className="flex flex-wrap items-center gap-2">
-              <span className="flex items-center gap-2 rounded-lg border border-border bg-surface px-2.5 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-text-2">
-                <StatusMark status={healthy ? "done" : "running"} size={14} color={healthy ? "#14c878" : "#e5a93c"} />
-                {data?.state?.toUpperCase() ?? "—"}
+              <span
+                className={cn(
+                  "flex items-center gap-2 rounded-lg border px-2.5 py-1.5 font-mono text-[10.5px] font-semibold",
+                  healthy
+                    ? "border-bull/35 bg-bull-soft text-bull"
+                    : sandboxStandby
+                    ? "border-accent/35 bg-accent-soft text-accent-text"
+                    : "border-bear/35 bg-bear-soft text-bear"
+                )}
+              >
+                <StatusMark
+                  status={healthy ? "done" : "running"}
+                  size={13}
+                  color={healthy ? "var(--bull)" : sandboxStandby ? "var(--accent)" : "var(--bear)"}
+                />
+                {healthy ? "ENGINE ONLINE" : sandboxStandby ? "PAPER 沙盒就绪 · 引擎待机" : data?.state?.toUpperCase() ?? "—"}
               </span>
               <VoltButton
                 size="sm"
@@ -78,14 +103,14 @@ export default function ExecutionCenterPage() {
                 icon={<ArrowRight />}
                 onClick={() => navigate("/factory?tab=evolve")}
               >
-                失败归因 &amp; 影子进化
+                失败归因与进化
               </VoltButton>
               <HoldButton
                 size="sm"
                 holdTime={750}
-                backgroundColor="#241318"
+                backgroundColor={isDark ? "#241318" : "#fff1f2"}
                 fillColor="#ef455a"
-                textColor="#fda4af"
+                textColor={isDark ? "#fda4af" : "#be123c"}
                 fillTextColor="#ffffff"
                 doneLabel="已停止自动交易"
                 icon={<Power className="size-3.5" />}
@@ -107,23 +132,34 @@ export default function ExecutionCenterPage() {
         />
       </FadeIn>
 
-      {/* 执行敞口与风控闸门轻量摘要条 */}
+      {/* 执行敞口、并发槽位分配条与风控闸门摘要 */}
       {!zenMode && (
         <FadeIn index={0}>
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-2.5 text-[12px]">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <span className="inline-flex items-center gap-1.5 rounded bg-accent-soft px-2 py-0.5 font-mono text-[10.5px] font-bold uppercase tracking-wider text-accent-text">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-2.5 text-[12px] shadow-card">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="inline-flex items-center gap-1.5 rounded bg-accent-soft px-2 py-0.5 font-mono text-[10.5px] font-bold text-accent-text">
                 <Layers className="size-3" />
-                并发调度与风控摘要
+                并发槽位 {activeSlots}/{totalSlots}
               </span>
-              <span className="font-medium text-text">市场域: {meta.label}</span>
-              <span className="rounded border border-border bg-surface px-2 py-0.5 font-mono text-[11px] text-text-2">
-                实盘持仓 {ordersData?.positions.length ?? 0} · Paper 跟踪 {openPaperPositions.length}
+              <div className="flex items-center gap-1" aria-label={`并发槽位占用 ${activeSlots}/${totalSlots}`}>
+                {Array.from({ length: totalSlots }, (_, idx) => (
+                  <span
+                    key={idx}
+                    className={cn(
+                      "h-2 w-4 rounded-sm transition-colors",
+                      idx < activeSlots ? "bg-accent" : "bg-surface-2"
+                    )}
+                  />
+                ))}
+              </div>
+              <span className="font-medium text-text">{meta.label}</span>
+              <span className="tnum rounded border border-border bg-surface px-2 py-0.5 font-mono text-[11px] text-text-2">
+                实盘 {ordersData?.positions.length ?? 0} · Paper {openPaperPositions.length}
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-3 font-mono text-[11px]">
               <span className="text-text-2">
-                名义总敞口:{" "}
+                名义敞口{" "}
                 <strong className="tnum text-text">
                   ${openNotional.toLocaleString("zh-CN", { maximumFractionDigits: 0 })}
                 </strong>
@@ -146,12 +182,12 @@ export default function ExecutionCenterPage() {
         </FadeIn>
       )}
 
-      {!healthy && data && !zenMode && (
+      {!healthy && data && !zenMode && !sandboxStandby && (
         <FadeIn index={1}>
-          <div className="flex items-center gap-3 rounded-lg border border-warn/20 bg-warn/10 p-3">
+          <div className="flex items-center gap-3 rounded-lg border border-warn/25 bg-warn/10 p-3">
             <span className="text-warn">⚠</span>
             <div>
-              <div className="text-[12.5px] font-semibold text-text">执行引擎异常</div>
+              <div className="text-[12.5px] font-semibold text-text">实盘执行容器状态异常</div>
               {data.reason_codes.length > 0 && (
                 <div className="text-[11.5px] text-text-2">{reasonText(data.reason_codes)}</div>
               )}

@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { motion } from "motion/react";
 import {
@@ -107,21 +107,21 @@ const DOCK_SPRING = {
 };
 
 const GLASS_TINTS_DARK = [
-  "#334155",
-  "#1e3a5f",
-  "#475569",
-  "#3f3f46",
-  "#312e81",
-  "#334155",
+  "#273449",
+  "#1b385c",
+  "#354154",
+  "#353844",
+  "#2d2b6f",
+  "#2c3748",
 ];
 
 const GLASS_TINTS_LIGHT = [
-  "#e2e8f0",
-  "#dbeafe",
-  "#e0e7ff",
-  "#f1f5f9",
-  "#ede9fe",
-  "#e2e8f0",
+  "#2b3a4f",
+  "#1d3b5c",
+  "#354155",
+  "#383f4d",
+  "#312e70",
+  "#2f3b4c",
 ];
 
 export function CommandDock() {
@@ -130,6 +130,17 @@ export function CommandDock() {
   const { data: status } = useGlobalStatus();
   const { zenMode, toggleZen } = useZenMode();
   const { theme, isDark } = useTheme();
+  const [isCompact, setIsCompact] = useState(
+    () => typeof window !== "undefined" && window.innerWidth < 640
+  );
+
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 639px)");
+    const sync = () => setIsCompact(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
 
   const activeDomain = domainByPath(pathname);
 
@@ -174,10 +185,10 @@ export function CommandDock() {
     const showPosDot = domain.id === "trade" && openPositions > 0 && !riskWarn;
     const showRiskDot = domain.id === "trade" && riskWarn;
     const iconTone = active
-      ? "text-white"
+      ? "text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]"
       : isDark
-      ? "text-slate-200"
-      : "text-slate-700";
+      ? "text-slate-100/95"
+      : "text-white/95 drop-shadow-[0_1px_1px_rgba(15,23,42,0.35)]";
     return (
       <span className="relative inline-flex items-center justify-center">
         <Icon
@@ -227,10 +238,12 @@ export function CommandDock() {
           >
             <nav
               aria-label="主工作台切换"
-              className={`rounded-2xl border px-4 pb-6 pt-2.5 backdrop-blur-2xl ${
+              className={`rounded-2xl border backdrop-blur-2xl ${
+                isCompact ? "px-3 py-2" : "px-4 pb-5 pt-2"
+              } ${
                 isDark
-                  ? "border-white/[0.09] bg-[#0b0e14]/82 shadow-[0_18px_46px_rgba(0,0,0,0.78),inset_0_1px_0_rgba(255,255,255,0.1)]"
-                  : "border-slate-900/12 bg-white/92 shadow-[0_14px_38px_rgba(15,23,42,0.12),inset_0_1px_0_rgba(255,255,255,0.9)]"
+                  ? "border-white/[0.11] bg-[#0b0e14]/86 shadow-[0_18px_44px_rgba(0,0,0,0.82),inset_0_1px_0_rgba(255,255,255,0.12)]"
+                  : "border-slate-900/12 bg-white/94 shadow-[0_14px_34px_rgba(15,23,42,0.13),inset_0_1px_0_rgba(255,255,255,0.95)]"
               }`}
             >
               <GlassIcons
@@ -253,16 +266,16 @@ export function CommandDock() {
                     },
                   };
                 })}
-                size={38}
-                gap={18}
+                size={isCompact ? 30 : 36}
+                gap={isCompact ? 12 : 26}
                 columns={6}
-                roundness={11}
-                bevel={0.78}
-                dispersion={0.56}
-                frost={0.35}
+                roundness={10}
+                bevel={0.84}
+                dispersion={0.48}
+                frost={0.22}
                 plate="tilt"
                 hover="lift"
-                labels="always"
+                labels={isCompact ? "hover" : "always"}
                 intro={false}
                 theme={theme}
               />

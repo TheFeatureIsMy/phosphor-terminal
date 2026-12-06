@@ -26,21 +26,21 @@ function StatusItem({
 }) {
   const dot =
     tone === "ok"
-      ? "bg-[#14c878] shadow-[0_0_6px_rgba(20,200,120,0.7)]"
+      ? "bg-bull shadow-[0_0_6px_rgba(20,200,120,0.6)]"
       : tone === "warn"
-      ? "bg-amber-400"
-      : "bg-[#ef455a]";
+      ? "bg-warn"
+      : "bg-bear";
   const valColor =
     tone === "ok"
-      ? "text-[#14c878]"
+      ? "text-bull"
       : tone === "warn"
-      ? "text-amber-400"
-      : "text-[#ef455a]";
+      ? "text-warn"
+      : "text-bear";
 
   return (
     <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
       <span className={cn("inline-block size-1.5 rounded-full", dot)} />
-      <span className="text-[#6b7280]">{label}</span>
+      <span className="text-text-3">{label}</span>
       <span className={cn("font-semibold", valColor)}>{value}</span>
     </span>
   );
@@ -116,8 +116,9 @@ export function GlobalStatusBar({
                     <DecryptedText
                       text="AlphaLoop"
                       animateOn="view"
-                      speed={35}
-                      className="font-display text-[13px] font-bold tracking-tight text-text"
+                      speed={22}
+                      maxIterations={8}
+                      className="font-display text-[13.5px] font-bold tracking-tight text-text"
                     />
                   </span>
                 </div>
@@ -160,7 +161,7 @@ export function GlobalStatusBar({
                 <StatusItem
                   label="行情源"
                   value={status ? (exchangeOk ? "OK" : "离线") : "—"}
-                  tone={exchangeOk ? "ok" : status ? "warn" : "warn"}
+                  tone={exchangeOk ? "ok" : "warn"}
                 />
                 <StatusItem
                   label="执行"

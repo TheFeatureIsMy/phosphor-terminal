@@ -4,8 +4,10 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, History, PlayCircle, Plus, Radar, RefreshCcw, ShieldCheck, TrendingDown, TrendingUp } from "lucide-react";
 import { api } from "@/lib/api";
 import { backtestRequestBody } from "@/lib/backtest-request";
+import Counter from "@/components/Counter";
 import HoldButton from "@/components/HoldButton";
 import LatticeLoader from "@/components/LatticeLoader";
+import Magnet from "@/components/Magnet";
 import RubberSegment from "@/components/RubberSegment";
 import SpecularButton from "@/components/SpecularButton";
 import { PageHeader } from "@/components/shell/PageHeader";
@@ -979,16 +981,18 @@ function BacktestTearsheetPanel({
             </span>
           </h3>
         </div>
-        <SpecularButton
-          size="sm"
-          tint="#14c878"
-          tintOpacity={0.25}
-          onClick={onProceedReadiness}
-        >
-          <ShieldCheck className="size-3.5" />
-          <span>前往实盘准入检查</span>
-          <ArrowRight className="size-3.5" />
-        </SpecularButton>
+        <Magnet padding={24} magnetStrength={0.22}>
+          <SpecularButton
+            size="sm"
+            tint="#14c878"
+            tintOpacity={0.25}
+            onClick={onProceedReadiness}
+          >
+            <ShieldCheck className="size-3.5" />
+            <span>前往实盘准入检查</span>
+            <ArrowRight className="size-3.5" />
+          </SpecularButton>
+        </Magnet>
       </div>
 
       {isLoading ? (
@@ -1018,17 +1022,47 @@ function BacktestTearsheetPanel({
             </div>
           )}
 
-          {/* Zone A: Vital Stats */}
+          {/* Zone A: Kinetic Individual Metric Cards */}
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
             {metrics.map((m) => (
-              <div key={m.label} className="rounded-lg border border-border bg-surface p-3">
-                <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-text-3">{m.label}</div>
+              <div
+                key={m.label}
+                className="obsidian-hairline rounded-xl border border-border bg-surface p-3 shadow-card transition-all duration-200 hover:-translate-y-0.5 hover:border-border-hover hover:shadow-elevated"
+              >
+                <div className="font-mono text-[10px] font-medium text-text-3">{m.label}</div>
                 <div className="tnum mt-1 font-display text-[17px] font-bold" style={{ color: m.color ?? "var(--text)" }}>
-                  {m.value}
+                  {m.label === "总交易" && d.total_trades != null ? (
+                    <Counter value={Number(d.total_trades)} fontSize={17} fontWeight={700} textColor="var(--text)" tabular />
+                  ) : (
+                    m.value
+                  )}
                 </div>
               </div>
             ))}
           </div>
+
+          {sectorBreakdown.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card px-3.5 py-2 font-mono text-[10.5px]">
+              <span className="text-text-3">板块盈亏归因</span>
+              <div className="flex flex-1 flex-wrap items-center gap-1.5">
+                {sectorBreakdown.slice(0, 5).map((sb) => {
+                  const pos = sb.total_profit >= 0;
+                  return (
+                    <span
+                      key={sb.sector_id}
+                      className={cn(
+                        "tnum inline-flex items-center gap-1.5 rounded border px-2 py-0.5",
+                        pos ? "border-bull/30 bg-bull-soft/60 text-bull" : "border-bear/30 bg-bear-soft/60 text-bear"
+                      )}
+                    >
+                      <span className="font-semibold text-text">{sb.sector_name}</span>
+                      <span>{pos ? "+" : ""}{sb.contribution_pct.toFixed(1)}%</span>
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* Zone B: Dual Stacked Growth Equity + Underwater Drawdown */}
           {equityCurve.length >= 2 && (

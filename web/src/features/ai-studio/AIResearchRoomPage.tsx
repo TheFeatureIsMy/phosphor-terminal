@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowRight, Brain, Search, Settings2, SlidersHorizontal, Sparkles } from "lucide-react";
+import AnimatedList from "@/components/AnimatedList";
 import PromptBar from "@/components/PromptBar";
 import RubberSegment from "@/components/RubberSegment";
 import SpringCheck from "@/components/SpringCheck";
@@ -21,6 +22,7 @@ import { useToast } from "@/lib/toast";
 import { useZenMode } from "@/lib/zen";
 import { useTheme } from "@/theme/ThemeProvider";
 import { cn } from "@/lib/utils";
+import { useEmbeddedWorkbench } from "@/components/shell/WorkbenchSection";
 import { FactorLabPanel, RagWorkspacePanel } from "./FactorRagSubViews";
 import { ResearchReportShowcase } from "./ResearchReportShowcase";
 
@@ -53,6 +55,7 @@ export default function AIResearchRoomPage() {
   const { notify } = useToast();
   const { zenMode } = useZenMode();
   const { isDark } = useTheme();
+  const embedded = useEmbeddedWorkbench();
   const { market, meta, sectors } = useMarketScope();
   const [searchParams] = useSearchParams();
   const urlSymbol = searchParams.get("symbol");
@@ -236,73 +239,85 @@ export default function AIResearchRoomPage() {
     { label: "全市场宏观 · 流动性周期", text: "当前美联储利率路径与跨市场风险偏好怎么看" },
   ];
 
-  return (
-    <div className="w-full space-y-4 px-5 py-3.5 xl:px-7 2xl:px-8">
-      <FadeIn index={0}>
-        <PageHeader
-          eyebrow="MULTI-AGENT RESEARCH STUDIO · AI 投研室"
-          title="多 Agent 投研决策工作台"
-          subtitle="支持全市场宏观、行业板块篮子（@SECTOR）与个股/币种多智能体交叉研判，直接输出成分对比与组合策略冲击。"
-          trailing={
-            <div className="flex flex-wrap items-center gap-2.5">
-              {/* Compact Model Pool Status Pill (replaces bottom clutter) */}
-              <Link
-                to="/connections?group=model"
-                className={cn(
-                  "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 font-mono text-[11px] transition",
-                  activeLlmProvider
-                    ? "border-border bg-surface text-text-2 hover:border-accent/45 hover:text-text"
-                    : "border-bear/40 bg-bear-soft text-bear"
-                )}
-              >
-                <span
-                  className={cn(
-                    "h-1.5 w-1.5 rounded-full",
-                    activeLlmProvider ? "bg-bull" : "bg-bear"
-                  )}
-                />
-                <span>
-                  {activeLlmProvider
-                    ? `${String(activeLlmProvider.provider_name ?? "LLM")} 已就绪`
-                    : "未配置模型密钥"}
-                </span>
-                <Settings2 className="size-3 text-text-3" />
-              </Link>
-
-              {urlSymbol && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    handlePromptSend(
-                      urlSymbol.startsWith("SECTOR:")
-                        ? `${urlSymbol} 对该行业成分龙头、资金轮动与板块整体机会开展多 Agent 联合研判`
-                        : `@${urlSymbol} 综合市场结构与风险评估`
-                    )
-                  }
-                  className="rounded-lg border border-bull/40 bg-bull-soft px-2.5 py-1 font-mono text-[11px] font-semibold text-bull hover:bg-bull/20"
-                >
-                  立即研究 {urlSymbol.startsWith("SECTOR:") ? "当前行业" : urlSymbol}
-                </button>
-              )}
-
-              <RubberSegment
-                items={[
-                  { value: "debate", label: "多 Agent 辩论" },
-                  { value: "factors", label: "因子实验室" },
-                  { value: "rag", label: "RAG 知识库" },
-                ]}
-                value={workspaceTab}
-                onChange={(v) => setWorkspaceTab(v as "debate" | "factors" | "rag")}
-                size="sm"
-                trackColor={isDark ? "#121620" : "#f0f2f5"}
-                thumbColor={isDark ? "#e5a93c" : "#c26d0b"}
-                textColor={isDark ? "#949ba6" : "#475569"}
-                activeTextColor={isDark ? "#08090c" : "#ffffff"}
-              />
-            </div>
-          }
+  const headerControls = (
+    <div className="flex flex-wrap items-center gap-2.5">
+      <Link
+        to="/settings?tab=connections"
+        className={cn(
+          "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 font-mono text-[11px] transition",
+          activeLlmProvider
+            ? "border-border bg-surface text-text-2 hover:border-accent/45 hover:text-text"
+            : "border-warn/40 bg-warn/10 text-warn hover:border-warn"
+        )}
+      >
+        <span
+          className={cn(
+            "h-1.5 w-1.5 rounded-full",
+            activeLlmProvider ? "bg-bull" : "bg-warn"
+          )}
         />
-      </FadeIn>
+        <span>
+          {activeLlmProvider
+            ? `${String(activeLlmProvider.provider_name ?? "LLM")} 已联机`
+            : "模型密钥待配置"}
+        </span>
+        <Settings2 className="size-3 text-text-3" />
+      </Link>
+
+      {urlSymbol && (
+        <button
+          type="button"
+          onClick={() =>
+            handlePromptSend(
+              urlSymbol.startsWith("SECTOR:")
+                ? `${urlSymbol} 对该行业成分龙头、资金轮动与板块整体机会开展多 Agent 联合研判`
+                : `@${urlSymbol} 综合市场结构与风险评估`
+            )
+          }
+          className="rounded-lg border border-bull/40 bg-bull-soft px-2.5 py-1 font-mono text-[11px] font-semibold text-bull hover:bg-bull/20"
+        >
+          立即研究 {urlSymbol.startsWith("SECTOR:") ? "当前行业" : urlSymbol}
+        </button>
+      )}
+
+      <RubberSegment
+        items={[
+          { value: "debate", label: "多 Agent 辩论" },
+          { value: "factors", label: "因子实验室" },
+          { value: "rag", label: "RAG 知识库" },
+        ]}
+        value={workspaceTab}
+        onChange={(v) => setWorkspaceTab(v as "debate" | "factors" | "rag")}
+        size="sm"
+        trackColor={isDark ? "#121620" : "#f0f2f5"}
+        thumbColor={isDark ? "#e5a93c" : "#c26d0b"}
+        textColor={isDark ? "#949ba6" : "#475569"}
+        activeTextColor={isDark ? "#08090c" : "#ffffff"}
+      />
+    </div>
+  );
+
+  return (
+    <div className={cn("w-full px-5 xl:px-7 2xl:px-8", embedded ? "space-y-3 py-2.5" : "space-y-4 py-3.5")}>
+      {embedded ? (
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-border pb-2.5">
+          <div className="flex items-center gap-2 font-mono text-[11px] text-text-3">
+            <Brain className="size-3.5 text-accent-text" />
+            <span className="font-semibold text-text">多智体投研推演台</span>
+            <span className="hidden sm:inline">支持宏观主题、@SECTOR 板块篮子与单标的交叉辩论</span>
+          </div>
+          {headerControls}
+        </div>
+      ) : (
+        <FadeIn index={0}>
+          <PageHeader
+            eyebrow="MULTI-AGENT RESEARCH STUDIO"
+            title="多 Agent 投研决策工作台"
+            subtitle="支持全市场宏观、行业板块篮子（@SECTOR）与个股/币种多智能体交叉研判。"
+            trailing={headerControls}
+          />
+        </FadeIn>
+      )}
 
       {workspaceTab === "debate" && (
         <>
@@ -500,13 +515,32 @@ export default function AIResearchRoomPage() {
                   />
                 </div>
 
-                <div className="max-h-[620px] space-y-1.5 overflow-y-auto pr-0.5">
-                  {orderedRuns.length === 0 ? (
-                    <div className="rounded-xl border border-border bg-surface px-3 py-6 text-center text-xs text-text-2">
-                      暂无匹配的投研记录
-                    </div>
-                  ) : (
-                    orderedRuns.map((r) => {
+                {orderedRuns.length === 0 ? (
+                  <div className="rounded-xl border border-border bg-surface px-3 py-6 text-center text-xs text-text-2">
+                    暂无匹配的投研记录
+                  </div>
+                ) : (
+                  <AnimatedList
+                    items={orderedRuns.map((r) => ({
+                      id: r.id,
+                      title: r.symbol,
+                      description:
+                        (typeof r.runtime_config?.user_prompt === "string" && r.runtime_config.user_prompt) ||
+                        r.final_decision ||
+                        `${r.symbol} 多智能体研判`,
+                      meta: `#${r.id}`,
+                    }))}
+                    initialSelectedIndex={Math.max(
+                      0,
+                      orderedRuns.findIndex((r) => r.id === focusedRun?.id)
+                    )}
+                    onItemSelect={(_, idx) => {
+                      const picked = orderedRuns[idx];
+                      if (picked) setSelectedRunId(picked.id);
+                    }}
+                    renderItem={(_, idx, _isSel) => {
+                      const r = orderedRuns[idx];
+                      if (!r) return null;
                       const active = focusedRun?.id === r.id;
                       const badge = ratingBadgeStyle(r.rating);
                       const question =
@@ -515,10 +549,7 @@ export default function AIResearchRoomPage() {
                         `${r.symbol} 多智能体研判`;
                       const isWorking = r.status === "running" || r.status === "pending";
                       return (
-                        <button
-                          key={r.id}
-                          type="button"
-                          onClick={() => setSelectedRunId(r.id)}
+                        <div
                           className={cn(
                             "w-full rounded-xl border p-3 text-left transition",
                             active
@@ -549,11 +580,19 @@ export default function AIResearchRoomPage() {
                               {r.confidence != null ? `置信 ${Math.round(r.confidence * 100)}%` : r.status}
                             </span>
                           </div>
-                        </button>
+                        </div>
                       );
-                    })
-                  )}
-                </div>
+                    }}
+                    frame={false}
+                    theme={isDark ? "dark" : "light"}
+                    accentColor={isDark ? "#e5a93c" : "#c26d0b"}
+                    animation="slide"
+                    stagger={0.045}
+                    gap={6}
+                    maxHeight={600}
+                    showGradients
+                  />
+                )}
               </aside>
               )}
 

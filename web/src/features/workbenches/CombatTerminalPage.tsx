@@ -14,9 +14,11 @@ import {
   TrendingUp,
 } from "lucide-react";
 import BorderGlow from "@/components/BorderGlow";
+import Counter from "@/components/Counter";
 import CountUp from "@/components/CountUp";
 import FuseButton from "@/components/FuseButton";
 import LatticeLoader from "@/components/LatticeLoader";
+import Magnet from "@/components/Magnet";
 import RubberSegment from "@/components/RubberSegment";
 import SpecularButton from "@/components/SpecularButton";
 import SpotlightCard from "@/components/SpotlightCard";
@@ -389,10 +391,12 @@ export default function CombatTerminalPage() {
               <Radar className="size-3.5" />
               {marketScanMut.isPending ? "扫描中…" : "扫描更新全市场"}
             </VoltButton>
-            <SpecularButton size="sm" tint="#e5a93c" tintOpacity={0.32} onClick={launchUniverseBacktest}>
-              <Layers className="size-3.5" />
-              <span>组合回测当前机会池</span>
-            </SpecularButton>
+            <Magnet padding={24} magnetStrength={0.22}>
+              <SpecularButton size="sm" tint="#e5a93c" tintOpacity={0.32} onClick={launchUniverseBacktest}>
+                <Layers className="size-3.5" />
+                <span>组合回测当前机会池</span>
+              </SpecularButton>
+            </Magnet>
           </div>
         }
       />
@@ -428,93 +432,167 @@ export default function CombatTerminalPage() {
                 transition={{ duration: 0.2 }}
                 className="shrink-0 overflow-hidden"
               >
-                <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-3">
+                <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
+                  {/* Card 1: BorderGlow Market Breadth Horizon Card */}
                   <BorderGlow
                     glowColor="40 76 57"
                     backgroundColor={isDark ? "#0f1218" : "#ffffff"}
                     borderRadius={12}
                   >
-                    <div className="flex items-center justify-between gap-2 p-3">
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2 font-mono text-[10.5px] uppercase tracking-[0.08em] text-text-2">
-                          <span className="truncate">
-                            市场宽度 · {localSectorMeta ? localSectorMeta.shortName : meta.shortLabel}
-                          </span>
-                          <span className={cn("font-semibold", (breadth?.avg_change_pct ?? 0) >= 0 ? "text-bull" : "text-bear")}>
-                            {(breadth?.avg_change_pct ?? 0) >= 0 ? "+" : ""}
-                            {(breadth?.avg_change_pct ?? 0).toFixed(2)}%
-                          </span>
-                        </div>
-                        <div className="tnum mt-1 flex items-baseline gap-2 font-display text-xl font-bold text-text">
-                          <span>{breadth?.adv_ratio_pct?.toFixed(1) ?? "0.0"}%</span>
-                          <span className="font-mono text-[11px] font-semibold text-bull">
-                            {breadth?.advancers ?? 0}↑ / {breadth?.decliners ?? 0}↓
-                          </span>
-                        </div>
-                        <div className="mt-0.5 truncate font-mono text-[10.5px] text-text-2">
-                          领涨：{breadth?.top_sector ?? "待刷新"} · {breadth?.total ?? 0} 标的
-                        </div>
-                      </div>
-                      <div className="hidden w-16 shrink-0 flex-col items-end gap-1 sm:flex">
-                        <div className="flex h-2 w-full overflow-hidden rounded-full bg-surface">
-                          <div className="h-full bg-bull" style={{ width: `${Math.max(8, breadth?.adv_ratio_pct ?? 50)}%` }} />
-                          <div className="h-full flex-1 bg-bear/75" />
-                        </div>
-                        <span className="font-mono text-[9.5px] text-text-3">
-                          ${((breadth?.total_volume_24h ?? 0) / 1e9).toFixed(1)}B
+                    <div className="flex h-full flex-col justify-between gap-2 p-3.5">
+                      <div className="flex items-center justify-between gap-2 font-mono text-[10.5px] text-text-3">
+                        <span className="truncate font-semibold text-text-2">
+                          市场宽度 · {localSectorMeta ? localSectorMeta.shortName : meta.shortLabel}
                         </span>
+                        <span className={cn("tnum font-bold", (breadth?.avg_change_pct ?? 0) >= 0 ? "text-bull" : "text-bear")}>
+                          均值 {(breadth?.avg_change_pct ?? 0) >= 0 ? "+" : ""}
+                          {(breadth?.avg_change_pct ?? 0).toFixed(2)}%
+                        </span>
+                      </div>
+
+                      <div className="flex items-baseline justify-between gap-2">
+                        <div className="tnum flex items-baseline gap-2 font-display text-xl font-bold text-text">
+                          <span>{breadth?.adv_ratio_pct?.toFixed(1) ?? "0.0"}%</span>
+                          <span className="font-mono text-[11px] font-semibold">
+                            <span className="text-bull">{breadth?.advancers ?? 0}↑</span>
+                            <span className="mx-1 text-text-3">/</span>
+                            <span className="text-bear">{breadth?.decliners ?? 0}↓</span>
+                          </span>
+                        </div>
+                        <span className="tnum font-mono text-[10px] text-text-3">
+                          24h ${((breadth?.total_volume_24h ?? 0) / 1e9).toFixed(1)}B
+                        </span>
+                      </div>
+
+                      <div className="space-y-1">
+                        <div className="relative flex h-2 w-full overflow-hidden rounded-full bg-surface">
+                          <div
+                            className="h-full bg-bull transition-all duration-300"
+                            style={{ width: `${Math.min(96, Math.max(4, breadth?.adv_ratio_pct ?? 50))}%` }}
+                          />
+                          <div className="h-full flex-1 bg-bear/80" />
+                          <span className="absolute inset-y-0 left-1/2 w-[1.5px] -translate-x-1/2 bg-card/90" />
+                        </div>
+                        <div className="flex items-center justify-between font-mono text-[10px] text-text-3">
+                          <span className="truncate">领涨：{breadth?.top_sector ?? "待刷新"}</span>
+                          <span className="tnum shrink-0">{breadth?.total ?? 0} 标的</span>
+                        </div>
                       </div>
                     </div>
                   </BorderGlow>
 
+                  {/* Card 2: SpotlightCard Multi-Stage Funnel Card */}
                   <SpotlightCard
-                    className="obsidian-hairline flex flex-col justify-between rounded-xl border border-border bg-card p-3"
-                    spotlightColor="rgba(229, 169, 60, 0.14)"
+                    className="obsidian-hairline flex flex-col justify-between gap-2 rounded-xl border border-border bg-card p-3.5 shadow-card transition-all duration-200 hover:-translate-y-0.5 hover:border-border-hover hover:shadow-elevated"
+                    spotlightColor={isDark ? "rgba(229, 169, 60, 0.16)" : "rgba(194, 109, 11, 0.08)"}
                   >
-                    <div className="flex items-center justify-between font-mono text-[10.5px] uppercase tracking-[0.08em] text-text-2">
-                      <span>全市场机会漏斗 · {(scannerPresetsResp?.presets.find((p) => p.id === scanPreset)?.name ?? scanPreset)}</span>
-                      <span className="rounded bg-surface px-1.5 py-0.5 text-[9.5px] text-accent-text">
+                    <div className="flex items-center justify-between gap-2 font-mono text-[10.5px] text-text-3">
+                      <span className="truncate font-semibold text-text-2">
+                        机会漏斗 · {scannerPresetsResp?.presets.find((p) => p.id === scanPreset)?.name ?? scanPreset}
+                      </span>
+                      <span
+                        className={cn(
+                          "rounded border px-1.5 py-0.5 text-[9.5px] font-semibold",
+                          snapshotQ.data?.source_mode === "live_exchange"
+                            ? "border-bull/35 bg-bull-soft text-bull"
+                            : "border-accent/35 bg-accent-soft text-accent-text"
+                        )}
+                      >
                         {snapshotQ.data?.source_mode === "live_exchange" ? "LIVE" : "BENCHMARK"}
                       </span>
                     </div>
-                    <div className="tnum mt-1 flex items-baseline gap-2 font-display text-xl font-bold text-text">
-                      <span>{screenerRows.length} 只入围</span>
-                      <span className="font-mono text-[11px] font-normal text-text-2">
-                        L0 留存 {snapshotQ.data?.l0_eligible_pairs ?? screenerRows.length} / {snapshotQ.data?.total_pairs ?? 0}
-                      </span>
-                    </div>
-                    <div className="mt-0.5 flex items-center justify-between font-mono text-[10.5px] text-text-2">
-                      <span className="truncate">
-                        领跑：{screenerRows.slice(0, 3).map((r) => r.symbol).join(", ") || "待扫盘"}
-                      </span>
+
+                    <div className="tnum flex items-baseline justify-between gap-2">
+                      <div className="flex items-baseline gap-2 font-display text-xl font-bold text-text">
+                        <span className="inline-flex items-baseline gap-1">
+                          <Counter value={screenerRows.length} fontSize={20} fontWeight={700} textColor="var(--text)" tabular />
+                          <span>只入围</span>
+                        </span>
+                        <span className="font-mono text-[11px] font-normal text-text-2">
+                          L0 {snapshotQ.data?.l0_eligible_pairs ?? screenerRows.length} / {snapshotQ.data?.total_pairs ?? 0}
+                        </span>
+                      </div>
                       <Link
-                        to={`/factory?tab=compose`}
-                        className="shrink-0 font-semibold text-accent-text hover:underline"
+                        to="/factory?tab=compose"
+                        className="shrink-0 font-mono text-[10.5px] font-semibold text-accent-text hover:underline"
                       >
-                        去搭全市场策略 →
+                        建全市场策略 →
                       </Link>
                     </div>
+
+                    {(() => {
+                      const totalN = Math.max(1, snapshotQ.data?.total_pairs ?? screenerRows.length, 1);
+                      const l0N = snapshotQ.data?.l0_eligible_pairs ?? screenerRows.length;
+                      const l0Pct = Math.min(100, Math.round((l0N / totalN) * 100));
+                      const hitPct = Math.min(100, Math.round((screenerRows.length / totalN) * 100));
+                      return (
+                        <div className="space-y-1">
+                          <div className="grid grid-cols-3 gap-1">
+                            <div className="h-1.5 overflow-hidden rounded-full bg-surface">
+                              <div className="h-full w-full bg-text-3/45" />
+                            </div>
+                            <div className="h-1.5 overflow-hidden rounded-full bg-surface">
+                              <div className="h-full bg-accent/70 transition-all" style={{ width: `${Math.max(12, l0Pct)}%` }} />
+                            </div>
+                            <div className="h-1.5 overflow-hidden rounded-full bg-surface">
+                              <div className="h-full bg-bull transition-all" style={{ width: `${Math.max(10, hitPct)}%` }} />
+                            </div>
+                          </div>
+                          <div className="truncate font-mono text-[10px] text-text-3">
+                            领跑：{screenerRows.slice(0, 3).map((r) => r.symbol).join(", ") || "待扫盘"}
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </SpotlightCard>
 
+                  {/* Card 3: SpotlightCard Account Equity & Sparkline Card */}
                   <SpotlightCard
-                    className="obsidian-hairline flex flex-col justify-between rounded-xl border border-border bg-card p-3"
-                    spotlightColor="rgba(20, 200, 120, 0.12)"
+                    className="obsidian-hairline flex flex-col justify-between gap-2 rounded-xl border border-border bg-card p-3.5 shadow-card transition-all duration-200 hover:-translate-y-0.5 hover:border-border-hover hover:shadow-elevated"
+                    spotlightColor={isDark ? "rgba(20, 200, 120, 0.14)" : "rgba(5, 150, 105, 0.08)"}
                   >
-                    <div className="flex items-center justify-between font-mono text-[10.5px] uppercase tracking-[0.08em] text-text-2">
-                      <span>账户净值 &amp; Paper 战绩</span>
-                      <Link to="/research?tab=signals" className="text-accent-text hover:underline">
+                    <div className="flex items-center justify-between gap-2 font-mono text-[10.5px] text-text-3">
+                      <span className="font-semibold text-text-2">账户净值与 Paper 战绩</span>
+                      <Link to="/research?tab=signals" className="font-semibold text-accent-text hover:underline">
                         战绩榜 →
                       </Link>
                     </div>
-                    <div className="tnum mt-1 flex items-baseline gap-2 font-display text-xl font-bold text-text">
-                      <CountUp to={equity} from={0} prefix="$" decimals={2} />
-                      <span className={cn("font-mono text-xs font-semibold", totalPnl >= 0 ? "text-bull" : "text-bear")}>
-                        {totalPnl >= 0 ? "+" : ""}
-                        {totalPnl.toFixed(2)}
-                      </span>
+
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="tnum flex items-baseline gap-2 font-display text-xl font-bold text-text">
+                        <CountUp to={equity} from={0} prefix="$" decimals={2} />
+                        <span className={cn("font-mono text-xs font-semibold", totalPnl >= 0 ? "text-bull" : "text-bear")}>
+                          {totalPnl >= 0 ? "+" : ""}
+                          {totalPnl.toFixed(2)}
+                        </span>
+                      </div>
+
+                      {(() => {
+                        const pts = openPapers.slice(0, 8).map((p) => p.pnl_pct);
+                        const sparkValues = pts.length >= 2 ? pts : [0, totalPnl >= 0 ? 0.6 : -0.6, totalPnl >= 0 ? 1 : -1];
+                        const minV = Math.min(...sparkValues);
+                        const maxV = Math.max(...sparkValues);
+                        const span = Math.max(0.01, maxV - minV);
+                        const d = sparkValues
+                          .map((val, idx) => {
+                            const x = (idx / Math.max(1, sparkValues.length - 1)) * 74;
+                            const y = 18 - ((val - minV) / span) * 14;
+                            return `${idx === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`;
+                          })
+                          .join(" ");
+                        const stroke = totalPnl >= 0 ? "var(--bull)" : "var(--bear)";
+                        return (
+                          <svg width="76" height="22" viewBox="0 0 76 22" className="shrink-0 overflow-visible" aria-hidden="true">
+                            <line x1="0" y1="11" x2="76" y2="11" stroke="var(--border)" strokeDasharray="2 2" />
+                            <path d={d} fill="none" stroke={stroke} strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
+                          </svg>
+                        );
+                      })()}
                     </div>
-                    <div className="mt-0.5 truncate font-mono text-[10.5px] text-text-2">
-                      Sharpe {sharpe.toFixed(2)} · Paper {openPapers.length} 笔 ({avgPaperWin.toFixed(0)}%)
+
+                    <div className="flex items-center justify-between font-mono text-[10px] text-text-3">
+                      <span className="tnum">Sharpe {sharpe.toFixed(2)}</span>
+                      <span className="tnum">Paper {openPapers.length} 笔（胜率 {avgPaperWin.toFixed(0)}%）</span>
                     </div>
                   </SpotlightCard>
                 </div>
@@ -679,18 +757,23 @@ export default function CombatTerminalPage() {
                     </div>
                   </div>
 
-                  <div className="overflow-x-auto rounded-xl border border-border bg-card">
-                    <table className="w-full text-left font-mono text-[11.5px]">
+                  <div
+                    role="region"
+                    tabIndex={0}
+                    aria-label="全市场多标的机会矩阵"
+                    className="matrix-scroll rounded-xl border border-border bg-card shadow-card"
+                  >
+                    <table className="matrix-table w-full text-left font-mono text-[11.5px]">
                       <thead>
-                        <tr className="border-b border-border bg-surface/65 text-[10px] uppercase tracking-[0.06em] text-text-3">
-                          <th className="px-3 py-2">标的</th>
-                          <th className="px-3 py-2">所属行业</th>
-                          <th className="px-3 py-2 text-right">最新价</th>
-                          <th className="px-3 py-2 text-right">24h 涨跌</th>
-                          <th className="px-3 py-2 text-right">24h 成交额</th>
-                          <th className="px-3 py-2 text-right">量比</th>
-                          <th className="px-3 py-2 text-right">机会评分</th>
-                          <th className="px-3 py-2 text-right">快捷行动</th>
+                        <tr className="border-b border-border text-[10px] tracking-[0.04em] text-text-3">
+                          <th className="sticky-col px-3 py-2.5 font-semibold">标的</th>
+                          <th className="px-3 py-2.5 font-semibold">板块归属</th>
+                          <th className="px-3 py-2.5 text-right font-semibold">最新价</th>
+                          <th className="px-3 py-2.5 text-right font-semibold">24h 动量</th>
+                          <th className="col-optional px-3 py-2.5 text-right font-semibold">24h 成交额</th>
+                          <th className="col-optional px-3 py-2.5 text-right font-semibold">量比</th>
+                          <th className="px-3 py-2.5 text-right font-semibold">机会评分</th>
+                          <th className="px-3 py-2.5 text-right font-semibold">快捷操作</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-border/50">
@@ -698,9 +781,12 @@ export default function CombatTerminalPage() {
                           const isSelected = symbol === item.symbol;
                           const bull = item.change_24h_pct >= 0;
                           const pfx = currencyPrefixForSymbol(item.symbol);
+                          const scoreVal = Number(item.score ?? 0);
+                          const momentumW = Math.min(100, Math.max(8, Math.abs(item.change_24h_pct) * 7));
                           return (
                             <tr
                               key={`${item.market_id}:${item.symbol}`}
+                              data-selected={isSelected ? "true" : "false"}
                               onClick={() => {
                                 setSymbol(item.symbol);
                                 setInspectorTab("chart");
@@ -710,29 +796,60 @@ export default function CombatTerminalPage() {
                                 isSelected ? "bg-accent-soft/45" : "hover:bg-surface-hover"
                               )}
                             >
-                              <td className="px-3 py-2 font-bold text-text">{item.symbol}</td>
-                              <td className="px-3 py-2 text-[10.5px] text-text-2">
-                                {item.sector_name || item.market_id}
+                              <td className="sticky-col px-3 py-2 font-bold text-text">
+                                <div className="flex items-center gap-1.5">
+                                  <span
+                                    className={cn(
+                                      "size-1.5 shrink-0 rounded-full",
+                                      isSelected ? "bg-accent" : bull ? "bg-bull/70" : "bg-bear/70"
+                                    )}
+                                  />
+                                  <span>{item.symbol}</span>
+                                </div>
                               </td>
-                              <td className="tnum px-3 py-2 text-right text-text">
+                              <td className="px-3 py-2 text-[10.5px] text-text-2">
+                                <span className="rounded border border-border bg-surface px-1.5 py-0.5 text-[10px]">
+                                  {item.sector_name || item.market_id}
+                                </span>
+                              </td>
+                              <td className="tnum px-3 py-2 text-right font-medium text-text">
                                 {pfx}
                                 {item.price < 1
                                   ? item.price.toFixed(5)
                                   : item.price.toLocaleString("en-US", { maximumFractionDigits: 2 })}
                               </td>
-                              <td className={cn("tnum px-3 py-2 text-right font-semibold", bull ? "text-bull" : "text-bear")}>
-                                {bull ? "+" : ""}
-                                {item.change_24h_pct.toFixed(2)}%
+                              <td className="tnum px-3 py-2 text-right">
+                                <div className="inline-flex flex-col items-end gap-0.5">
+                                  <span className={cn("font-semibold", bull ? "text-bull" : "text-bear")}>
+                                    {bull ? "+" : ""}
+                                    {item.change_24h_pct.toFixed(2)}%
+                                  </span>
+                                  <span className="block h-[3px] w-14 overflow-hidden rounded-full bg-surface">
+                                    <span
+                                      className={cn("block h-full rounded-full", bull ? "ml-auto bg-bull" : "bg-bear")}
+                                      style={{ width: `${momentumW}%` }}
+                                    />
+                                  </span>
+                                </div>
                               </td>
-                              <td className="tnum px-3 py-2 text-right text-text-2">
+                              <td className="col-optional tnum px-3 py-2 text-right text-text-2">
                                 {pfx}
                                 {(item.quote_volume_24h / 1e6).toFixed(0)}M
                               </td>
-                              <td className="tnum px-3 py-2 text-right text-text-2">
+                              <td className="col-optional tnum px-3 py-2 text-right text-text-2">
                                 {item.volume_ratio.toFixed(1)}x
                               </td>
-                              <td className="tnum px-3 py-2 text-right font-bold text-accent-text">
-                                {Number(item.score ?? 0).toFixed(0)}
+                              <td className="tnum px-3 py-2 text-right">
+                                <span
+                                  className={cn(
+                                    "inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10.5px] font-bold",
+                                    scoreVal >= 72
+                                      ? "border-accent/45 bg-accent-soft text-accent-text"
+                                      : "border-border bg-surface text-text-2"
+                                  )}
+                                >
+                                  {scoreVal.toFixed(0)}
+                                </span>
                               </td>
                               <td className="px-3 py-2 text-right" onClick={(e) => e.stopPropagation()}>
                                 <div className="inline-flex items-center gap-2 text-[10.5px]">
@@ -750,7 +867,7 @@ export default function CombatTerminalPage() {
                                           }
                                         )
                                       }
-                                      className="text-bull hover:underline"
+                                      className="font-semibold text-bull hover:underline"
                                     >
                                       +Paper
                                     </button>
@@ -916,39 +1033,68 @@ export default function CombatTerminalPage() {
                           <span>运行中 Paper 跟踪 ({openPapers.length})</span>
                           <StatusMark status="running" size={11} color="#e5a93c" />
                         </div>
-                        {openPapers.map((p) => (
-                          <div key={p.id} className="rounded-lg border border-accent/35 bg-accent-soft/45 p-2.5 font-mono text-[11px]">
-                            <div className="flex items-center justify-between">
-                              <span className="font-semibold text-text">{p.symbol} · {p.side.toUpperCase()}</span>
-                              <span className={p.pnl_pct >= 0 ? "text-bull" : "text-bear"}>
-                                {p.pnl_pct >= 0 ? "+" : ""}{p.pnl_pct.toFixed(2)}%
-                              </span>
+                        {openPapers.map((p) => {
+                          const hasBounds = p.stop_loss != null && p.take_profit != null && p.take_profit !== p.stop_loss;
+                          const minBound = hasBounds ? Math.min(p.stop_loss!, p.take_profit!) : p.entry_price * 0.96;
+                          const maxBound = hasBounds ? Math.max(p.stop_loss!, p.take_profit!) : p.entry_price * 1.08;
+                          const range = Math.max(1e-9, maxBound - minBound);
+                          const currEst = p.entry_price * (1 + (p.side === "short" ? -1 : 1) * (p.pnl_pct / 100));
+                          const entryPos = Math.min(94, Math.max(6, ((p.entry_price - minBound) / range) * 100));
+                          const currPos = Math.min(96, Math.max(4, ((currEst - minBound) / range) * 100));
+                          return (
+                            <div key={p.id} className="rounded-lg border border-accent/35 bg-accent-soft/45 p-2.5 font-mono text-[11px]">
+                              <div className="flex items-center justify-between">
+                                <span className="font-semibold text-text">{p.symbol} · {p.side.toUpperCase()}</span>
+                                <span className={cn("tnum font-bold", p.pnl_pct >= 0 ? "text-bull" : "text-bear")}>
+                                  {p.pnl_pct >= 0 ? "+" : ""}{p.pnl_pct.toFixed(2)}%
+                                </span>
+                              </div>
+                              {/* Visual SL -> Entry -> Current -> TP Risk Corridor */}
+                              <div className="mt-2 space-y-1">
+                                <div className="relative h-2 w-full rounded-full bg-card/90 ring-1 ring-border">
+                                  <span
+                                    className="absolute top-1/2 size-2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-border bg-text-2"
+                                    style={{ left: `${entryPos}%` }}
+                                    title={`入场 ${p.entry_price}`}
+                                  />
+                                  <span
+                                    className={cn(
+                                      "absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-card",
+                                      p.pnl_pct >= 0 ? "bg-bull" : "bg-bear"
+                                    )}
+                                    style={{ left: `${currPos}%` }}
+                                    title={`当前估值 ${currEst.toFixed(2)}`}
+                                  />
+                                </div>
+                                <div className="tnum flex items-center justify-between text-[9.5px] text-text-3">
+                                  <span>SL {p.stop_loss ?? "—"}</span>
+                                  <span>入场 {p.entry_price}</span>
+                                  <span>TP {p.take_profit ?? "—"}</span>
+                                </div>
+                              </div>
+                              <div className="mt-2 flex justify-end">
+                                <FuseButton
+                                  size="sm"
+                                  label="按市价平仓结算"
+                                  undoLabel="撤回"
+                                  doneLabel="已结算"
+                                  color="var(--accent-text)"
+                                  background="var(--card)"
+                                  fuseColor="var(--accent)"
+                                  undoWindow={1800}
+                                  commitOn="fuseEnd"
+                                  disabled={closePaperMut.isPending}
+                                  onCommit={() =>
+                                    closePaperMut.mutate(
+                                      { signalId: p.signal_id },
+                                      { onSuccess: () => notify("Paper 仓位已结算", `${p.symbol} 已计入战绩榜`, "bull") }
+                                    )
+                                  }
+                                />
+                              </div>
                             </div>
-                            <div className="mt-1 text-[10px] text-text-3">
-                              入场 {p.entry_price} · SL {p.stop_loss ?? "—"} · TP {p.take_profit ?? "—"}
-                            </div>
-                            <div className="mt-2 flex justify-end">
-                              <FuseButton
-                                size="sm"
-                                label="按市价平仓结算"
-                                undoLabel="撤回"
-                                doneLabel="已结算"
-                                color="var(--accent-text)"
-                                background="var(--card)"
-                                fuseColor="var(--accent)"
-                                undoWindow={1800}
-                                commitOn="fuseEnd"
-                                disabled={closePaperMut.isPending}
-                                onCommit={() =>
-                                  closePaperMut.mutate(
-                                    { signalId: p.signal_id },
-                                    { onSuccess: () => notify("Paper 仓位已结算", `${p.symbol} 已计入战绩榜`, "bull") }
-                                  )
-                                }
-                              />
-                            </div>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     )}
 

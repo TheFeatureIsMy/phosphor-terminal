@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Eye, Flame, Pause, Play, Radar as RadarIcon, Swords } from "lucide-react";
 import BorderGlow from "@/components/BorderGlow";
+import DotGrid from "@/components/DotGrid";
 import GlareHover from "@/components/GlareHover";
 import RubberSegment from "@/components/RubberSegment";
 import SloshGauge from "@/components/SloshGauge";
@@ -304,6 +305,9 @@ export function RadarReplayStage({
                 textColor={accentHex}
                 gap={3}
                 padTo={7}
+                intro={false}
+                flipsPerChar={2}
+                flipDuration={75}
                 loop={false}
               />
               <SpecularButton
@@ -336,27 +340,40 @@ export function RadarReplayStage({
                 down={isDark ? "#ef455a" : "#d92d20"}
               />
             ) : (
-              <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
-                <EmptyState
-                  compact
-                  icon={<RadarIcon />}
-                  title={candlesQ.isLoading ? `正在拉取 ${symbol} (${timeframe}) 实时 K 线…` : candlesQ.isError ? `${symbol} 实时行情通道暂不可用` : `暂无 ${symbol} (${timeframe}) 行情 K 线`}
-                  description={
-                    candlesQ.isError
-                      ? "当前免费/交易所公开行情未返回该标的 K 线，可点击上方其他声波峰值切换标的，或前往设置配置数据源。"
-                      : "可点击右侧「指定标的精查」发起实时或历史 K 线建案扫描。"
-                  }
-                />
-                <div className="flex flex-wrap items-center justify-center gap-2 font-mono text-[11px]">
-                  <SpecularButton size="sm" tint="#e5a93c" tintOpacity={0.22} onClick={onOpenCreate}>
-                    指定标的精查
-                  </SpecularButton>
-                  <Link
-                    to="/settings?tab=connections"
-                    className="rounded-lg border border-border bg-surface px-3 py-1.5 text-text-2 transition hover:border-accent/40 hover:text-text"
-                  >
-                    配置行情源 →
-                  </Link>
+              <div className="relative flex h-full flex-col items-center justify-center gap-3 overflow-hidden px-6 text-center">
+                <div className="pointer-events-none absolute inset-0">
+                  <DotGrid
+                    dotSize={3.5}
+                    gap={20}
+                    baseColor={isDark ? "#2d3446" : "#cbd5e1"}
+                    activeColor={isDark ? "#e5a93c" : "#c26d0b"}
+                    proximity={110}
+                    opacity={isDark ? 0.45 : 0.55}
+                    mouseInteraction
+                  />
+                </div>
+                <div className="relative z-10 flex flex-col items-center gap-3">
+                  <EmptyState
+                    compact
+                    icon={<RadarIcon />}
+                    title={candlesQ.isLoading ? `正在拉取 ${symbol} (${timeframe}) 实时 K 线…` : candlesQ.isError ? `${symbol} 实时行情通道暂不可用` : `暂无 ${symbol} (${timeframe}) 行情 K 线`}
+                    description={
+                      candlesQ.isError
+                        ? "当前免费/交易所公开行情未返回该标的 K 线，可点击上方其他声波峰值切换标的，或前往设置配置数据源。"
+                        : "可点击右侧「指定标的精查」发起实时或历史 K 线建案扫描。"
+                    }
+                  />
+                  <div className="flex flex-wrap items-center justify-center gap-2 font-mono text-[11px]">
+                    <SpecularButton size="sm" tint="#e5a93c" tintOpacity={0.22} onClick={onOpenCreate}>
+                      指定标的精查
+                    </SpecularButton>
+                    <Link
+                      to="/settings?tab=connections"
+                      className="rounded-lg border border-border bg-surface px-3 py-1.5 text-text-2 transition hover:border-accent/40 hover:text-text"
+                    >
+                      配置行情源 →
+                    </Link>
+                  </div>
                 </div>
               </div>
             )}

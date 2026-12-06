@@ -19,6 +19,7 @@ import {
 } from "@/lib/hooks";
 import { useToast } from "@/lib/toast";
 import { useZenMode } from "@/lib/zen";
+import { useTheme } from "@/theme/ThemeProvider";
 import { useUrlTab, WorkbenchTabBar } from "./WorkbenchTabs";
 
 const SignalCenterPage = lazy(() =>
@@ -47,6 +48,7 @@ function ResearchLoader() {
 export default function ResearchStatsPage() {
   const { notify } = useToast();
   const { zenMode } = useZenMode();
+  const { isDark } = useTheme();
   const [tab, setTab] = useUrlTab("signals", TABS);
   const [aiMode, setAiMode] = useState<"studio" | "agents">("studio");
   const { data: stats } = useSignalSourceStats();
@@ -81,10 +83,10 @@ export default function ResearchStatsPage() {
               value={aiMode}
               onChange={(v) => setAiMode(v as "studio" | "agents")}
               size="sm"
-              trackColor="#141821"
-              thumbColor="#e5a93c"
-              textColor="#949ba6"
-              activeTextColor="#08090c"
+              trackColor={isDark ? "#141821" : "#f0f2f5"}
+              thumbColor={isDark ? "#e5a93c" : "#c26d0b"}
+              textColor={isDark ? "#949ba6" : "#475569"}
+              activeTextColor={isDark ? "#08090c" : "#ffffff"}
             />
           ) : undefined
         }

@@ -17,8 +17,8 @@ function useFirstVisit(key: string): boolean {
 }
 
 /**
- * 全站统一页头(Swift QuantPageHeader + ReactBits 增强):
- * 当置于 WorkbenchEmbedProvider 内时自动折叠为紧凑 Section Header，避免重复大标题。
+ * 全站统一页头（Quant HUD 动能标题）：
+ * 保留流光眉标与首访快速解码，嵌套于 WorkbenchTabBar 内时自动退让为紧凑控制行。
  */
 export function PageHeader({
   eyebrow,
@@ -41,7 +41,7 @@ export function PageHeader({
     if (!trailing) return null;
     return (
       <div className={cn("flex flex-wrap items-center justify-between gap-2 pb-1", className)}>
-        <span className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.14em] text-accent-text">
+        <span className="font-mono text-[11px] font-semibold tracking-wide text-accent-text">
           {title}
         </span>
         <div className="flex flex-wrap items-center gap-2">{trailing}</div>
@@ -50,49 +50,40 @@ export function PageHeader({
   }
 
   if (embedded) {
+    if (!trailing && !subtitle) return null;
     return (
-      <div className={cn("space-y-2", className)}>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <span
-              className="h-4 w-[2px] rounded-full bg-gradient-to-b from-accent to-accent/30"
-            />
-            <div className="flex flex-wrap items-baseline gap-2.5">
-              <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-accent-text">
-                {eyebrow}
+      <div className={cn("flex flex-wrap items-center justify-between gap-3 border-b border-border pb-2.5", className)}>
+        <div className="flex items-center gap-2.5">
+          <span className="h-4 w-[2px] rounded-full bg-gradient-to-b from-accent to-accent/30" />
+          <div className="flex flex-wrap items-baseline gap-2.5">
+            <h2 className="font-display text-[14.5px] font-bold tracking-[-0.015em] text-text">
+              {title}
+            </h2>
+            {subtitle && (
+              <span className="hidden max-w-[68ch] text-[12px] text-text-3 lg:inline">
+                {subtitle}
               </span>
-              <h2 className="font-display text-[15px] font-bold tracking-[-0.01em] text-text">
-                {title}
-              </h2>
-              {subtitle && (
-                <span className="hidden text-[12px] text-text-2 md:inline">
-                  · {subtitle}
-                </span>
-              )}
-            </div>
+            )}
           </div>
-          {trailing && <div className="flex flex-wrap items-center gap-2">{trailing}</div>}
         </div>
-        <div className="h-px bg-border" />
+        {trailing && <div className="flex flex-wrap items-center gap-2">{trailing}</div>}
       </div>
     );
   }
 
   return (
     <div className={cn("space-y-2.5", className)}>
-      <div className="flex flex-wrap items-baseline gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <span
-            className="h-6 w-[2.5px] rounded-full bg-gradient-to-b from-accent to-accent/25"
-          />
+          <span className="h-6 w-[2.5px] rounded-full bg-gradient-to-b from-accent to-accent/25" />
           <div className="space-y-0.5">
-            <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em]">
+            <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em]">
               <ShinyText
-                text={"// " + eyebrow}
-                speed={3}
+                text={eyebrow}
+                speed={2.8}
                 color="var(--accent-text)"
                 shineColor="var(--accent-shine)"
-                className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em]"
+                className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em]"
               />
             </div>
             <h1 className="font-display text-[20px] font-bold leading-tight tracking-[-0.02em] text-text">
@@ -100,20 +91,21 @@ export function PageHeader({
                 <DecryptedText
                   text={title}
                   animateOn="view"
-                  speed={45}
-                  maxIterations={14}
+                  speed={26}
+                  maxIterations={8}
                   sequential
-                  characters="01ABCDEX#/<>_-"
+                  characters="01ABCDEX#"
                 />
               ) : (
                 title
               )}
             </h1>
-            {subtitle && <p className="text-[12.5px] text-text-2">{subtitle}</p>}
+            {subtitle && (
+              <p className="max-w-[70ch] text-[12.5px] leading-relaxed text-text-2">{subtitle}</p>
+            )}
           </div>
         </div>
-        <div className="flex-1" />
-        {trailing}
+        {trailing && <div className="flex flex-wrap items-center gap-2">{trailing}</div>}
       </div>
       <div className="h-px bg-border" />
     </div>

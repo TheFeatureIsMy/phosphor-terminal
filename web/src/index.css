@@ -155,13 +155,57 @@ body {
   background: var(--bg);
   color: var(--text);
   font-size: 14px;
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+  scrollbar-gutter: stable;
   transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+h1, h2, h3 {
+  text-wrap: balance;
 }
 
 /* 数字一律 tabular */
 .tnum {
   font-variant-numeric: tabular-nums;
+}
+
+/* Modern Web Guidance: 键盘可滚容器表格 + 粘性首列 + @container 窄屏自适应 */
+.matrix-scroll {
+  container-type: inline-size;
+  overflow-x: auto;
+  scrollbar-gutter: stable;
+}
+.matrix-scroll:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: -2px;
+}
+.matrix-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  background: var(--surface);
+}
+.matrix-table .sticky-col {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  background: var(--card);
+}
+.matrix-table thead th.sticky-col {
+  z-index: 5;
+  background: var(--surface);
+}
+.matrix-table tr:hover .sticky-col {
+  background: var(--surface-hover);
+}
+.matrix-table tr[data-selected="true"] .sticky-col {
+  background: color-mix(in srgb, var(--accent-soft) 55%, var(--card));
+}
+@container (max-width: 560px) {
+  .matrix-table .col-optional {
+    display: none;
+  }
 }
 
 /* 全局终端网格底纹(对应 Swift TerminalGridBackground,text 2.5% 发丝线) */

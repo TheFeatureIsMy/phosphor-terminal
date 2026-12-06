@@ -150,7 +150,7 @@ function ShellFrame({
         onOpenIgnition={() => setIgnitionOpen(true)}
       />
 
-      <main className={`relative z-10 flex min-h-0 flex-1 flex-col overflow-y-auto ${zenMode ? "pb-[24px]" : "pb-[102px]"}`}>
+      <main className={`relative z-10 flex min-h-0 flex-1 flex-col overflow-y-auto ${zenMode ? "pb-[24px]" : "pb-[116px]"}`}>
         <ErrorBoundary resetKey={pathname}>
           <Suspense fallback={<PageLoader />}>
             <AnimatedContent
@@ -186,10 +186,10 @@ function ShellFrame({
         <GradualBlur
           position="bottom"
           target="parent"
-          height="42px"
-          strength={1.3}
-          opacity={0.78}
-          tint={isDark ? "rgba(7, 9, 13, 0.84)" : "rgba(243, 245, 248, 0.88)"}
+          height="34px"
+          strength={1.1}
+          opacity={0.74}
+          tint={isDark ? "rgba(7, 9, 13, 0.86)" : "rgba(246, 247, 249, 0.88)"}
           zIndex={30}
         />
       )}
