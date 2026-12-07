@@ -11,12 +11,18 @@ import { VoltCard } from "@/components/shell/VoltCard";
 import { MetricTileGrid } from "@/components/shell/MetricTile";
 import { FadeIn } from "@/components/effects/FadeIn";
 import {
+  useBrokerOverview,
+  useBrokerStatus,
+  useCancelBrokerOrder,
   useDisableAuto,
   useExecutionCenter,
   useOrdersPositions,
   usePaperSignalPositions,
   useRiskOverview,
+  useSubmitBrokerOrder,
 } from "@/lib/hooks";
+import { ApiError } from "@/lib/api";
+import { useState } from "react";
 import { useMarketScope } from "@/lib/market";
 import { useToast } from "@/lib/toast";
 import { useTheme } from "@/theme/ThemeProvider";
@@ -49,18 +55,30 @@ export default function ExecutionCenterPage() {
   const { zenMode } = useZenMode();
   const { isDark } = useTheme();
   const { meta } = useMarketScope();
-  const { data, isLoading } = useExecutionCenter();
+  const { data, isLoading, error: execError } = useExecutionCenter();
   const { data: ordersData } = useOrdersPositions();
   const { data: paperData } = usePaperSignalPositions();
   const { data: riskOverview } = useRiskOverview();
+  const { data: brokerStatus } = useBrokerStatus();
+  const hasConfiguredBroker = (brokerStatus?.brokers ?? []).some((b) => b.configured);
+  const { data: brokerOverview } = useBrokerOverview(hasConfiguredBroker);
+  const submitBrokerOrder = useSubmitBrokerOrder();
+  const cancelBrokerOrder = useCancelBrokerOrder();
   const disableAuto = useDisableAuto();
+  const [stkSymbol, setStkSymbol] = useState("NVDA");
+  const [stkSide, setStkSide] = useState<"buy" | "sell">("buy");
+  const [stkQty, setStkQty] = useState("1");
+  const [stkType, setStkType] = useState<"market" | "limit">("market");
+  const [stkLimit, setStkLimit] = useState("");
+  const executionRestricted = execError instanceof ApiError && execError.status === 403;
   const healthy = data?.state === "running" || data?.state === "healthy";
   const sandboxStandby =
-    !healthy &&
+    executionRestricted ||
+    (!healthy &&
     (data?.state === "degraded" ||
       data?.state === "unhealthy" ||
       data?.freqtrade_heartbeat === "unavailable" ||
-      Boolean(data?.reason_codes?.some((c) => c.includes("freqtrade"))));
+      Boolean(data?.reason_codes?.some((c) => c.includes("freqtrade")))));
   const hb = heartbeatTone(data?.freqtrade_heartbeat ?? "unknown", sandboxStandby);
   const totalSlots = 6;
   const activeSlots = Math.min(totalSlots, (ordersData?.positions.length ?? 0) + (paperData?.positions ?? []).filter((p) => p.status === "open").length);
@@ -279,6 +297,179 @@ export default function ExecutionCenterPage() {
               </tbody>
             </table>
           )}
+        </VoltCard>
+      </FadeIn>
+
+      <FadeIn index={4}>
+        <VoltCard spotlight className="overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-3.5">
+            <div>
+              <div className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
+                MULTI-MARKET STOCK BROKERS · 美股 Alpaca / 港美股 LongPort / A 股 miniQMT
+              </div>
+              <div className="mt-0.5 text-[12px] text-text-3">
+                按标的后缀自动路由下单（`600519.SH` → miniQMT、`00700.HK` → LongPort、`NVDA` → Alpaca/LongPort），统一受风控防火墙约束。
+              </div>
+            </div>
+            <VoltButton size="sm" variant="secondary" onClick={() => navigate("/settings?tab=connections&group=trade")}>
+              配置券商连接
+            </VoltButton>
+          </div>
+
+          <div className="space-y-4 p-5">
+            <div className="grid grid-cols-1 gap-2.5 md:grid-cols-3">
+              {[
+                { key: "us_stock", label: "美股 US Equities" },
+                { key: "hk_stock", label: "港股 HK Equities" },
+                { key: "a_share", label: "沪深 A 股" },
+              ].map((m) => {
+                const r = brokerStatus?.market_routes?.[m.key];
+                return (
+                  <div key={m.key} className="rounded-lg border border-border bg-surface px-3.5 py-2.5">
+                    <div className="font-mono text-[10px] uppercase tracking-wider text-text-3">{m.label}</div>
+                    <div className="mt-1 flex items-center justify-between font-mono text-[12px]">
+                      <span className={r ? "font-semibold text-bull" : "text-text-3"}>
+                        {r ? `${r.provider_name} (${r.mode})` : "未绑定主力券商"}
+                      </span>
+                      {r && <span className="text-[10.5px] text-text-3">P{r.priority}</span>}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {hasConfiguredBroker ? (
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.1fr_1.4fr]">
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const qtyNum = Number(stkQty);
+                    if (!stkSymbol.trim() || !Number.isFinite(qtyNum) || qtyNum <= 0) return;
+                    const limitNum = stkType === "limit" ? Number(stkLimit) : undefined;
+                    submitBrokerOrder.mutate(
+                      {
+                        symbol: stkSymbol.trim().toUpperCase(),
+                        side: stkSide,
+                        qty: qtyNum,
+                        order_type: stkType,
+                        limit_price: limitNum && limitNum > 0 ? limitNum : undefined,
+                      },
+                      {
+                        onSuccess: (res) => {
+                          const r = res as { provider?: string; order_id?: string; symbol?: string };
+                          notify("证券委托已提交", `${r.provider ?? ""} ${r.symbol ?? stkSymbol} #${r.order_id ?? ""}`, "bull");
+                        },
+                        onError: (err) => notify("证券委托被拒", err instanceof Error ? err.message : "请检查配置或风控锁", "bear"),
+                      },
+                    );
+                  }}
+                  className="space-y-2.5 rounded-lg border border-border bg-surface p-3.5"
+                >
+                  <div className="font-mono text-[11px] font-semibold text-text-2">快捷股票委托单</div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      value={stkSymbol}
+                      onChange={(e) => setStkSymbol(e.target.value)}
+                      placeholder="NVDA / 00700.HK / 600519.SH"
+                      className="rounded border border-border bg-bg px-2.5 py-1.5 font-mono text-[12px] text-text outline-none focus:border-accent"
+                    />
+                    <select
+                      value={stkSide}
+                      onChange={(e) => setStkSide(e.target.value as "buy" | "sell")}
+                      className="rounded border border-border bg-bg px-2.5 py-1.5 font-mono text-[12px] text-text outline-none"
+                    >
+                      <option value="buy">BUY 买入</option>
+                      <option value="sell">SELL 卖出</option>
+                    </select>
+                    <input
+                      type="number"
+                      min="0.01"
+                      step="any"
+                      value={stkQty}
+                      onChange={(e) => setStkQty(e.target.value)}
+                      placeholder="数量 (股)"
+                      className="rounded border border-border bg-bg px-2.5 py-1.5 font-mono text-[12px] text-text outline-none focus:border-accent"
+                    />
+                    <select
+                      value={stkType}
+                      onChange={(e) => setStkType(e.target.value as "market" | "limit")}
+                      className="rounded border border-border bg-bg px-2.5 py-1.5 font-mono text-[12px] text-text outline-none"
+                    >
+                      <option value="market">市价 Market</option>
+                      <option value="limit">限价 Limit</option>
+                    </select>
+                  </div>
+                  {stkType === "limit" && (
+                    <input
+                      type="number"
+                      step="any"
+                      value={stkLimit}
+                      onChange={(e) => setStkLimit(e.target.value)}
+                      placeholder="限价价格"
+                      className="w-full rounded border border-border bg-bg px-2.5 py-1.5 font-mono text-[12px] text-text outline-none focus:border-accent"
+                    />
+                  )}
+                  <VoltButton
+                    type="submit"
+                    size="sm"
+                    variant="primary"
+                    disabled={submitBrokerOrder.isPending}
+                  >
+                    {submitBrokerOrder.isPending ? "委托发送中…" : "发送证券委托"}
+                  </VoltButton>
+                </form>
+
+                <div className="space-y-2.5 rounded-lg border border-border bg-surface p-3.5">
+                  <div className="font-mono text-[11px] font-semibold text-text-2">
+                    证券账户与实时持仓 / 挂单
+                  </div>
+                  {(brokerOverview?.accounts ?? []).map((acc) => (
+                    <div key={`${acc.provider}-${acc.account_id}`} className="flex flex-wrap items-center justify-between gap-2 rounded border border-border bg-card px-3 py-2 font-mono text-[11.5px]">
+                      <span className="font-semibold text-text">{acc.provider} ({acc.mode})</span>
+                      <span className="text-text-2">净资产 {acc.currency} {acc.equity.toLocaleString()}</span>
+                      <span className="text-text-3">购买力 {acc.buying_power.toLocaleString()}</span>
+                    </div>
+                  ))}
+                  {(brokerOverview?.positions ?? []).slice(0, 5).map((pos) => (
+                    <div key={`${pos.provider}-${pos.symbol}`} className="flex items-center justify-between rounded border border-border/60 bg-card/70 px-3 py-1.5 font-mono text-[11px]">
+                      <span className="font-semibold text-text">{pos.symbol}</span>
+                      <span className="text-text-2">{pos.qty} 股 @ {pos.avg_entry_price}</span>
+                      <span className={pos.unrealized_pnl >= 0 ? "text-bull" : "text-bear"}>
+                        {pos.unrealized_pnl >= 0 ? "+" : ""}{pos.unrealized_pnl.toFixed(2)}
+                      </span>
+                    </div>
+                  ))}
+                  {(brokerOverview?.orders ?? []).slice(0, 4).map((ord) => (
+                    <div key={`${ord.provider}-${ord.order_id}`} className="flex items-center justify-between gap-2 rounded border border-border/60 bg-card/50 px-3 py-1.5 font-mono text-[11px]">
+                      <span className="text-text">{ord.symbol} {ord.side.toUpperCase()} {ord.qty}</span>
+                      <span className="text-text-3">{ord.status}</span>
+                      {(ord.status === "new" || ord.status === "accepted" || ord.status === "submitted") && (
+                        <button
+                          type="button"
+                          onClick={() => cancelBrokerOrder.mutate({ provider_name: ord.provider, order_id: ord.order_id })}
+                          className="text-bear underline"
+                        >
+                          撤单
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                  {(brokerOverview?.accounts?.length ?? 0) === 0 && (brokerOverview?.errors?.length ?? 0) === 0 && (
+                    <div className="font-mono text-[11px] text-text-3">已配置券商通道，等待拉取账户快照…</div>
+                  )}
+                  {(brokerOverview?.errors ?? []).map((er) => (
+                    <div key={er.provider} className="font-mono text-[11px] text-warn">
+                      {er.provider}: {er.error}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div className="rounded-lg border border-border/70 bg-surface px-4 py-3 font-mono text-[12px] text-text-3">
+                尚未配置美股 / 港股 / A 股券商。点击右上角「配置券商连接」填入 Alpaca 免费模拟盘、LongPort 或 miniQMT Bridge 即可在此直接下单并查看持仓。
+              </div>
+            )}
+          </div>
         </VoltCard>
       </FadeIn>
     </div>

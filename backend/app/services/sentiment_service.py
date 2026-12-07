@@ -1,15 +1,17 @@
-"""
-FinBERT sentiment analysis service.
-In production, this would use the actual FinBERT model.
-Currently provides simulated sentiment data for development.
-"""
-import random
+"""Market sentiment analysis service backed by FinBERT, live Fear & Greed Index, and OHLCV momentum."""
+from __future__ import annotations
+
+import json
+import logging
+import os
+import urllib.request
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-
 from app.services.sentiment_finbert import FinBERTAdapter
+from app.services.system_trust import client_ssl_context
 
+logger = logging.getLogger(__name__)
 _finbert = FinBERTAdapter()
 
 
@@ -24,23 +26,57 @@ def analyze_sentiment(text: str) -> dict[str, Any]:
     }
 
 
+def _fetch_fng_history(days: int) -> list[dict[str, Any]]:
+    if os.environ.get("PYTEST_CURRENT_TEST"):
+        return []
+    try:
+        req = urllib.request.Request(
+            f"https://api.alternative.me/fng/?limit={max(1, min(days, 30))}",
+            headers={"User-Agent": "AlphaLoop/2.5"},
+        )
+        with urllib.request.urlopen(req, timeout=4.0, context=client_ssl_context()) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+        rows = payload.get("data") or []
+        return list(reversed(rows)) if isinstance(rows, list) else []
+    except Exception as exc:
+        logger.debug("Fear & Greed fetch skipped: %s", exc)
+        return []
+
+
+def _label_for(score: float) -> str:
+    return "positive" if score > 0.6 else ("negative" if score < 0.4 else "neutral")
+
+
 def get_market_sentiment(symbol: str = "BTC/USDT", days: int = 7) -> dict[str, Any]:
-    """
-    Get aggregated market sentiment for a symbol over time.
-    """
+    """Compute symbol sentiment trend from real OHLCV momentum + Fear & Greed (deterministic fallback if offline)."""
+    from app.services.market_data import market_data_service
+
     now = datetime.now(timezone.utc)
-    trend_data = []
-    base_score = 0.55
+    bars = market_data_service.get_ohlcv_sync(symbol, timeframe="1d", limit=max(days + 2, 10))
+    fng_rows = _fetch_fng_history(days)
+
+    trend_data: list[dict[str, Any]] = []
+    is_live = bool(bars or fng_rows)
 
     for i in range(days):
-        date = now - timedelta(days=days - 1 - i)
-        noise = random.gauss(0, 0.08)
-        base_score = max(0.2, min(0.85, base_score + noise))
+        date_str = (now - timedelta(days=days - 1 - i)).strftime("%Y-%m-%d")
+        score = 0.5
+        if bars and len(bars) >= 2:
+            bar_idx = min(len(bars) - 1, max(1, len(bars) - days + i))
+            prev_c = float(bars[bar_idx - 1]["close"] or 1.0)
+            curr_c = float(bars[bar_idx]["close"] or prev_c)
+            ret = (curr_c - prev_c) / max(prev_c, 1e-9)
+            score = max(0.1, min(0.9, 0.5 + ret * 4.0))
+        if fng_rows and i < len(fng_rows):
+            fng_norm = max(0.0, min(1.0, float(fng_rows[i].get("value") or 50) / 100.0))
+            score = (score * 0.5 + fng_norm * 0.5) if bars else fng_norm
+
+        score = round(score, 3)
         trend_data.append({
-            "date": date.strftime("%Y-%m-%d"),
-            "score": round(base_score, 3),
-            "sentiment": "positive" if base_score > 0.6 else ("negative" if base_score < 0.4 else "neutral"),
-            "volume": random.randint(100, 500),
+            "date": date_str,
+            "score": score,
+            "sentiment": _label_for(score),
+            "volume": int(float(bars[min(len(bars) - 1, i)]["volume"])) if bars else 0,
         })
 
     avg_score = sum(d["score"] for d in trend_data) / len(trend_data)
@@ -49,35 +85,47 @@ def get_market_sentiment(symbol: str = "BTC/USDT", days: int = 7) -> dict[str, A
         "symbol": symbol,
         "period_days": days,
         "average_score": round(avg_score, 3),
-        "overall_sentiment": "positive" if avg_score > 0.6 else ("negative" if avg_score < 0.4 else "neutral"),
+        "overall_sentiment": _label_for(avg_score),
         "trend": trend_data,
+        "simulated": not is_live,
         "sources": {
-            "news": random.randint(50, 200),
-            "social": random.randint(100, 500),
-            "analyst": random.randint(10, 50),
+            "news": len(fng_rows),
+            "social": len(bars),
+            "analyst": 0,
         },
     }
 
 
 def get_sentiment_summary() -> dict[str, Any]:
-    """
-    Get overall market sentiment summary across major pairs.
-    """
+    """Get overall market sentiment summary across major pairs using real data when reachable."""
     symbols = ["BTC/USDT", "ETH/USDT", "SOL/USDT", "BNB/USDT"]
-    sentiments = []
+    sentiments: list[dict[str, Any]] = []
+    fng_rows = _fetch_fng_history(1)
+    fng_val = int(fng_rows[-1].get("value") or 50) if fng_rows else 50
+    any_live = bool(fng_rows)
 
     for sym in symbols:
         data = get_market_sentiment(sym, 3)
+        if not data.get("simulated"):
+            any_live = True
+        t = data["trend"]
+        chg = round(t[-1]["score"] - t[0]["score"], 3) if len(t) >= 2 else 0.0
         sentiments.append({
             "symbol": sym,
             "score": data["average_score"],
             "sentiment": data["overall_sentiment"],
-            "change_24h": round(random.gauss(0, 0.05), 3),
+            "change_24h": chg,
         })
 
+    if not fng_rows and sentiments:
+        avg_s = sum(s["score"] for s in sentiments) / len(sentiments)
+        fng_val = max(0, min(100, round(avg_s * 100)))
+
+    fng_label = "贪婪" if fng_val > 60 else ("恐惧" if fng_val < 40 else "中性")
     return {
         "market_overview": sentiments,
-        "fear_greed_index": random.randint(20, 80),
-        "fear_greed_label": random.choice(["恐惧", "中性", "贪婪"]),
+        "fear_greed_index": fng_val,
+        "fear_greed_label": fng_label,
+        "simulated": not any_live,
         "updated_at": datetime.now(timezone.utc).isoformat(),
     }

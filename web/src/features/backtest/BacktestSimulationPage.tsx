@@ -7,7 +7,6 @@ import { backtestRequestBody } from "@/lib/backtest-request";
 import Counter from "@/components/Counter";
 import HoldButton from "@/components/HoldButton";
 import LatticeLoader from "@/components/LatticeLoader";
-import Magnet from "@/components/Magnet";
 import RubberSegment from "@/components/RubberSegment";
 import SpecularButton from "@/components/SpecularButton";
 import { PageHeader } from "@/components/shell/PageHeader";
@@ -26,6 +25,7 @@ import {
   useSyncDryRun,
 } from "@/lib/hooks";
 import { MARKET_LIST, sectorsForMarket, useMarketScope } from "@/lib/market";
+import { useThesisStore } from "@/lib/thesisStore";
 import { useToast } from "@/lib/toast";
 import { useZenMode } from "@/lib/zen";
 import { useTheme } from "@/theme/ThemeProvider";
@@ -271,6 +271,7 @@ function UniverseBacktestDialog({
   const { notify } = useToast();
   const { isDark } = useTheme();
   const { market } = useMarketScope();
+  const { demoMode, excludedSymbols } = useThesisStore();
   const { data: strategies } = useQuery({
     queryKey: ["strategies", "list"],
     queryFn: () => api.get<StrategyBrief[]>("/api/v2/strategies"),
@@ -286,7 +287,7 @@ function UniverseBacktestDialog({
   const [rebalance, setRebalance] = useState("4h");
   const [maxOpenTrades, setMaxOpenTrades] = useState("5");
   const [capital, setCapital] = useState("10000");
-  const [allowOffline, setAllowOffline] = useState(true);
+  const [allowOffline, setAllowOffline] = useState(() => demoMode);
   const [error, setError] = useState<string | null>(null);
 
   const sectorChoices = useMemo(
@@ -330,6 +331,10 @@ function UniverseBacktestDialog({
         us_stock: "USD",
         hk_stock: "HKD",
       };
+      const filteredInitial =
+        initialSymbols && initialSymbols.length >= 2 && targetSector === (initialSector || "all")
+          ? initialSymbols.filter((s) => !excludedSymbols.includes(s))
+          : undefined;
       const res = await universeMut.mutateAsync({
         strategy_version_id: versionId,
         dsl,
@@ -337,7 +342,7 @@ function UniverseBacktestDialog({
         market_id: targetMarket,
         sector_id: targetSector,
         quote_asset: quoteByMarket[targetMarket] ?? "*",
-        symbols: initialSymbols && initialSymbols.length >= 2 && targetSector === (initialSector || "all") ? initialSymbols : undefined,
+        symbols: filteredInitial && filteredInitial.length >= 2 ? filteredInitial : undefined,
         rank_by: rankBy,
         top_k: Math.max(1, parseInt(topK, 10) || 8),
         rebalance_interval: rebalance,
@@ -347,9 +352,11 @@ function UniverseBacktestDialog({
         persist: true,
       });
       notify(
-        "全市场 / 行业组合回测完成",
-        `扫描 ${res.universe_symbols.length} 标的 · 总交易 ${String(res.metrics.total_trades ?? 0)} 笔 · 收益 ${Number(res.metrics.total_return ?? 0).toFixed(2)}%`,
-        "bull",
+        res.data_source_mode === "offline_benchmark"
+          ? "全市场回测完成（离线合成基准）"
+          : "全市场 / 行业组合回测完成",
+        `数据源: ${res.data_source_mode} · 扫描 ${res.universe_symbols.length} 标的 · 总交易 ${String(res.metrics.total_trades ?? 0)} 笔 · 收益 ${Number(res.metrics.total_return ?? 0).toFixed(2)}%`,
+        res.data_source_mode === "offline_benchmark" ? "amber" : "bull",
       );
       onCompleted(res.backtest_run_id);
       onClose();
@@ -981,18 +988,16 @@ function BacktestTearsheetPanel({
             </span>
           </h3>
         </div>
-        <Magnet padding={24} magnetStrength={0.22}>
-          <SpecularButton
-            size="sm"
-            tint="#14c878"
-            tintOpacity={0.25}
-            onClick={onProceedReadiness}
-          >
-            <ShieldCheck className="size-3.5" />
-            <span>前往实盘准入检查</span>
-            <ArrowRight className="size-3.5" />
-          </SpecularButton>
-        </Magnet>
+        <SpecularButton
+          size="sm"
+          tint="#14c878"
+          tintOpacity={0.25}
+          onClick={onProceedReadiness}
+        >
+          <ShieldCheck className="size-3.5" />
+          <span>前往实盘准入检查</span>
+          <ArrowRight className="size-3.5" />
+        </SpecularButton>
       </div>
 
       {isLoading ? (

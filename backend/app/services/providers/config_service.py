@@ -70,7 +70,12 @@ class ProviderConfigService:
             q = q.filter(ProviderConfig.category == category)
         if enabled_only:
             q = q.filter(ProviderConfig.enabled.is_(True))
-        return q.order_by(ProviderConfig.category, ProviderConfig.provider_name).all()
+        return q.order_by(
+            ProviderConfig.category,
+            ProviderConfig.is_active.desc(),
+            ProviderConfig.priority.desc(),
+            ProviderConfig.provider_name,
+        ).all()
 
     def upsert(
         self, db: Session, payload: dict[str, Any], tenant_id: int | None = None,
@@ -113,9 +118,11 @@ class ProviderConfigService:
         db.flush()
         return row
 
-    def update(self, db: Session, row_id: int, payload: dict) -> ProviderConfig | None:
+    def update(
+        self, db: Session, row_id: int, payload: dict, tenant_id: int | None = None,
+    ) -> ProviderConfig | None:
         """Update an existing config by id. Returns None if not found."""
-        row = self.get(db, row_id)
+        row = self.get(db, row_id, tenant_id=tenant_id)
         if row is None:
             return None
         validated = self._validate_payload({
@@ -135,6 +142,62 @@ class ProviderConfigService:
             row.credentials_ct = self._codec.encrypt_dict(creds, tenant_id=row.tenant_id)
             row.credentials_fields = self._codec.field_names(creds)
             row.credential_status = "configured"
+        db.flush()
+        return row
+
+    def set_primary(
+        self, db: Session, row_id: int, tenant_id: int | None = None,
+    ) -> ProviderConfig | None:
+        """Mark one enabled provider as the primary active route within its category."""
+        row = self.get(db, row_id, tenant_id=tenant_id)
+        if row is None:
+            return None
+        siblings = self.list(db, category=row.category, tenant_id=row.tenant_id)
+        for sib in siblings:
+            sib.is_active = sib.id == row.id
+        row.enabled = True
+        if row.priority < 100:
+            row.priority = 100
+        db.flush()
+        return row
+
+    def update_routing(
+        self,
+        db: Session,
+        row_id: int,
+        *,
+        priority: int | None = None,
+        is_active: bool | None = None,
+        routing_role: str | None = None,
+        market_scope: str | None = None,
+        tenant_id: int | None = None,
+    ) -> ProviderConfig | None:
+        """Update routing priority, primary flag, role tag, or market scope on a provider."""
+        row = self.get(db, row_id, tenant_id=tenant_id)
+        if row is None:
+            return None
+        if priority is not None:
+            row.priority = max(0, min(int(priority), 10_000))
+        if is_active is True:
+            siblings = self.list(db, category=row.category, tenant_id=row.tenant_id)
+            for sib in siblings:
+                if sib.id != row.id:
+                    sib.is_active = False
+            row.is_active = True
+        elif is_active is False:
+            row.is_active = False
+        cfg = dict(row.config or {})
+        if routing_role is not None:
+            if routing_role == "" or routing_role == "default":
+                cfg.pop("routing_role", None)
+            else:
+                cfg["routing_role"] = routing_role
+        if market_scope is not None:
+            if market_scope == "" or market_scope == "all":
+                cfg.pop("market_scope", None)
+            else:
+                cfg["market_scope"] = market_scope
+        row.config = cfg
         db.flush()
         return row
 

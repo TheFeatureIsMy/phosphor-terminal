@@ -65,7 +65,7 @@ export default function MarketStructurePage() {
       api.get<{ candles: DeskCandle[] }>(
         `/api/v2/trace/candles?symbol=${encodeURIComponent(symbol)}&timeframe=${encodeURIComponent(tf)}`
       ),
-    refetchInterval: 30_000,
+    refetchInterval: 12_000,
   });
 
   const priceLines = useMemo<DeskPriceLine[]>(() => {

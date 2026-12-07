@@ -54,6 +54,65 @@ class StartDryRunHandler(CommandHandler):
         session.flush()
 
         ledger = LedgerRepository(session)
+        from app.services.equity_market_data import is_equity_symbol
+
+        use_native_paper = (
+            str(exchange or "").lower() == "paper_native"
+            or any(is_equity_symbol(s) for s in (symbols or []))
+        )
+        if use_native_paper:
+            from app.services.paper_signal_service import PaperSignalService
+            from app.services.signal_service import SignalService
+
+            sig_svc = SignalService(session)
+            paper_svc = PaperSignalService(session)
+            tid = payload.get("tenant_id")
+            stoploss_pct = abs(float(((dsl.get("risk") or {}).get("stoploss")) or 0.04)) * 100.0
+            opened_ids: list[str] = []
+            sv_raw = payload.get("strategy_version_id")
+            try:
+                source_uuid = uuid.UUID(str(sv_raw)) if sv_raw else command.id
+            except (ValueError, TypeError):
+                source_uuid = command.id
+
+            for sym in list(dict.fromkeys(symbols))[: max(1, int(max_open_trades))]:
+                sig = sig_svc.create_signal({
+                    "tenant_id": tid,
+                    "source_type": "strategy_paper",
+                    "source_id": source_uuid,
+                    "source_name": str(((dsl.get("metadata") or {}).get("name")) or f"Strategy {run_id}"),
+                    "symbol": sym,
+                    "market": "equity" if is_equity_symbol(sym) else "crypto",
+                    "direction": "long",
+                    "confidence": 0.72,
+                    "score": 72.0,
+                    "risk_level": "medium",
+                    "timeframe": str(dsl.get("timeframe") or "1d"),
+                    "reasoning": f"策略原生多资产 Paper 启动 ({sym})",
+                    "trigger_condition": {"stop_loss": f"{stoploss_pct:.1f}%", "take_profit": f"{stoploss_pct * 2.0:.1f}%"},
+                })
+                sig.status = "active"
+                pos = paper_svc.open_from_signal(sig, tenant_id=tid, size_usdt=float(stake_amount))
+                opened_ids.append(str(pos.id))
+
+            now = _utcnow()
+            run.status = "running"
+            run.exchange = "paper_native"
+            run.api_port = 0
+            run.api_url = "native://paper-signal-ledger"
+            run.started_at = now
+            session.flush()
+            self._write_ledger(
+                ledger, command, "FREQTRADE_RUN_STARTED",
+                {"dryrun_run_id": run.id, "mode": "paper_native", "symbols": symbols, "paper_position_ids": opened_ids},
+            )
+            return {
+                "dryrun_run_id": run.id,
+                "mode": "paper_native",
+                "api_url": run.api_url,
+                "status": "running",
+                "paper_position_ids": opened_ids,
+            }
 
         manager = DryRunProcessManager()
         try:
@@ -152,7 +211,7 @@ class StopDryRunHandler(CommandHandler):
         manager = DryRunProcessManager()
 
         stopped = False
-        if run.pid and manager.is_running(run.pid):
+        if run.exchange != "paper_native" and run.pid and manager.is_running(run.pid):
             stopped = manager.stop(
                 pid=run.pid,
                 config_path=run.config_path,

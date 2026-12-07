@@ -152,3 +152,133 @@ class StructureEngine:
         last_vol = df["volume"].iloc[-1]
         avg_vol = df["volume"].tail(20).mean()
         return last_vol > avg_vol * 1.5 if avg_vol > 0 else False
+
+    async def get_market_view(self, symbol: str = "BTC/USDT", timeframe: str = "5m") -> dict:
+        """Load OHLCV (Crypto & Equities) and run SMC structure analysis for the BFF router."""
+        import asyncio
+        from app.services.market_data import MarketDataService
+
+        self._timeframe = timeframe or self._timeframe
+        mds = MarketDataService()
+        bars = await asyncio.to_thread(mds.get_ohlcv_sync, symbol, timeframe, 120)
+        if not bars or len(bars) < 20:
+            return {
+                "state": "data_source_unavailable",
+                "reason_codes": ["insufficient_ohlcv"],
+                "available_actions": [],
+                "symbol": symbol,
+                "timeframe": timeframe,
+                "market_regime": "unknown",
+                "structure_score": 0,
+                "zones": [],
+                "liquidity_pools": [],
+                "events": [],
+                "premium_discount": "equilibrium",
+            }
+        df = pd.DataFrame(bars)
+        snap = self.analyze(df)
+        last_close = float(df["close"].iloc[-1])
+        high_max = float(df["high"].tail(60).max())
+        low_min = float(df["low"].tail(60).min())
+        pos = (last_close - low_min) / max(high_max - low_min, 1e-9)
+        pd_zone = "premium" if pos >= 0.65 else ("discount" if pos <= 0.35 else "equilibrium")
+
+        zones = [
+            {
+                "zone_id": z.fvg_id,
+                "zone_type": "fvg",
+                "direction": z.direction.value,
+                "timeframe": z.timeframe,
+                "price_top": float(z.price_top),
+                "price_bottom": float(z.price_bottom),
+                "status": z.status.value,
+                "current_strength": float(z.current_strength),
+                "filled_ratio": float(z.filled_ratio),
+                "reason_codes": [],
+            }
+            for z in snap.fvg_zones
+        ] + [
+            {
+                "zone_id": ob.ob_id,
+                "zone_type": "order_block",
+                "direction": ob.direction.value,
+                "timeframe": ob.timeframe,
+                "price_top": float(ob.price_top),
+                "price_bottom": float(ob.price_bottom),
+                "status": ob.status.value,
+                "current_strength": float(ob.current_strength),
+                "filled_ratio": 0.0,
+                "reason_codes": [],
+            }
+            for ob in snap.order_blocks
+        ]
+        pools = [
+            {
+                "pool_id": p.pool_id,
+                "pool_type": p.pool_type,
+                "side": p.side,
+                "price_level": float(p.price_level),
+                "current_strength": float(p.current_strength),
+                "status": p.status.value,
+                "touched_count": int(p.touched_count),
+            }
+            for p in snap.liquidity_pools
+        ]
+        events = [
+            {
+                "event_id": f"{b.break_type}-{b.candle_index}",
+                "event_type": b.break_type,
+                "direction": b.direction.value,
+                "price": float(b.price_level),
+                "timeframe": timeframe,
+                "timestamp": b.candle_time.isoformat() if b.candle_time else "",
+            }
+            for b in snap.structure_breaks
+        ] + [
+            {
+                "event_id": s.sweep_id,
+                "event_type": "sweep",
+                "direction": "bullish" if "sell_side" in s.sweep_type else "bearish",
+                "price": float(s.swept_level),
+                "timeframe": timeframe,
+                "timestamp": "",
+            }
+            for s in snap.active_sweeps
+        ]
+        return {
+            "state": "healthy",
+            "reason_codes": [],
+            "available_actions": [],
+            "symbol": symbol,
+            "timeframe": timeframe,
+            "market_regime": snap.market_regime.value,
+            "structure_score": float(snap.structure_score),
+            "zones": zones[-24:],
+            "liquidity_pools": pools[-20:],
+            "events": events[-20:],
+            "premium_discount": pd_zone,
+        }
+
+    async def get_zones(self, symbol: str = "BTC/USDT", timeframe: str = "1h") -> dict:
+        view = await self.get_market_view(symbol=symbol, timeframe=timeframe)
+        return {"state": view["state"], "reason_codes": view["reason_codes"], "zones": view["zones"]}
+
+    async def get_liquidity_pools(self, symbol: str = "BTC/USDT") -> dict:
+        view = await self.get_market_view(symbol=symbol, timeframe=self._timeframe)
+        return {"state": view["state"], "reason_codes": view["reason_codes"], "liquidity_pools": view["liquidity_pools"]}
+
+    async def get_events(self, symbol: str = "BTC/USDT", timeframe: str = "1h") -> dict:
+        view = await self.get_market_view(symbol=symbol, timeframe=timeframe)
+        return {"state": view["state"], "reason_codes": view["reason_codes"], "events": view["events"]}
+
+    async def get_regime(self, symbol: str = "BTC/USDT", timeframe: str = "1h") -> dict:
+        view = await self.get_market_view(symbol=symbol, timeframe=timeframe)
+        return {
+            "state": view["state"],
+            "reason_codes": view["reason_codes"],
+            "symbol": symbol,
+            "timeframe": timeframe,
+            "market_regime": view["market_regime"],
+            "structure_score": view["structure_score"],
+            "premium_discount": view["premium_discount"],
+        }

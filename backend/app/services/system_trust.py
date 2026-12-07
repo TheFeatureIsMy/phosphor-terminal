@@ -21,13 +21,16 @@ def ensure_system_trust() -> None:
         return
     if sys.platform != "darwin":
         return
-    if not _BUNDLE.exists():
-        pem = _export_keychains()
-        if "BEGIN CERTIFICATE" not in pem:
-            return
-        _BUNDLE.parent.mkdir(parents=True, exist_ok=True)
-        _BUNDLE.write_text(pem, encoding="utf-8")
-    os.environ["SSL_CERT_FILE"] = str(_BUNDLE)
+    try:
+        if not _BUNDLE.exists():
+            pem = _export_keychains()
+            if "BEGIN CERTIFICATE" not in pem:
+                return
+            _BUNDLE.parent.mkdir(parents=True, exist_ok=True)
+            _BUNDLE.write_text(pem, encoding="utf-8")
+        os.environ["SSL_CERT_FILE"] = str(_BUNDLE)
+    except OSError:
+        return
 
 
 def client_ssl_context() -> ssl.SSLContext:
@@ -42,9 +45,12 @@ def client_ssl_context() -> ssl.SSLContext:
     context.verify_mode = ssl.CERT_REQUIRED
     cafile = os.environ.get("SSL_CERT_FILE")
     if cafile:
-        context.load_verify_locations(cafile)
-    else:
-        context.load_default_certs()
+        try:
+            context.load_verify_locations(cafile)
+            return context
+        except OSError:
+            pass
+    context.load_default_certs()
     return context
 
 

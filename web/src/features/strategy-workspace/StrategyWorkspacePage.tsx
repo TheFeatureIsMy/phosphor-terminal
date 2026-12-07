@@ -31,6 +31,7 @@ import SpecularButton from "@/components/SpecularButton";
 import { ApiError } from "@/lib/api";
 import { useArchiveStrategy, useCreateVersion, useDeleteStrategy, useStrategyWorkspace, useValidateDSL } from "@/lib/hooks";
 import { getSectorMeta, useMarketScope } from "@/lib/market";
+import { useThesisStore } from "@/lib/thesisStore";
 import { useToast } from "@/lib/toast";
 import { useZenMode } from "@/lib/zen";
 import { cn } from "@/lib/utils";
@@ -142,6 +143,7 @@ export default function StrategyWorkspacePage() {
   const strategyIdHint = searchParams.get("strategyId");
   const openTabHint = searchParams.get("openTab") as TabId | null;
   const { market, meta } = useMarketScope();
+  const { excludedSymbols: storedExclusions, cleanBasket: storedCleanBasket } = useThesisStore();
   const { notify } = useToast();
   const { zenMode } = useZenMode();
   const { data: strategiesRaw } = useQuery({
@@ -197,9 +199,10 @@ export default function StrategyWorkspacePage() {
       const parsedParamSymbols = symbolsParam
         ? symbolsParam.split(",").map((s) => s.trim()).filter(Boolean)
         : [];
-      const excludedList = excludeSymbolsParam
+      const paramExclusions = excludeSymbolsParam
         ? excludeSymbolsParam.split(",").map((s) => s.trim()).filter(Boolean)
         : [];
+      const excludedList = Array.from(new Set([...paramExclusions, ...storedExclusions]));
       const basketPool =
         parsedParamSymbols.length > 0
           ? parsedParamSymbols
@@ -209,6 +212,8 @@ export default function StrategyWorkspacePage() {
                 ? keywordHint.trim()
                 : `${keywordHint.trim()}/USDT`,
             ]
+          : storedCleanBasket.length > 0
+          ? storedCleanBasket.slice(0, 6)
           : (secMeta?.tickers ?? meta.watchSymbols).slice(0, 5);
       const cleanPool = basketPool.filter((s) => !excludedList.includes(s));
       dsl.symbols = cleanPool.length > 0 ? cleanPool : basketPool;

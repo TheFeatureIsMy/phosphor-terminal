@@ -39,6 +39,7 @@ export function ObsidianModal({
   footer?: ReactNode;
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
+  const backdropMouseDownRef = useRef(false);
   const titleId = useId();
   const reduce = useReducedMotion();
   const { isDark } = useTheme();
@@ -56,8 +57,12 @@ export function ObsidianModal({
             "fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md sm:p-6",
             isDark ? "bg-black/65" : "bg-slate-900/22"
           )}
+          onMouseDown={(e) => {
+            backdropMouseDownRef.current = e.target === e.currentTarget;
+          }}
           onClick={(e) => {
-            if (e.target === e.currentTarget) onClose();
+            if (backdropMouseDownRef.current && e.target === e.currentTarget) onClose();
+            backdropMouseDownRef.current = false;
           }}
         >
           <motion.div

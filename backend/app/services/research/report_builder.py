@@ -166,71 +166,66 @@ def _is_hk_stock(symbol: str) -> bool:
 
 
 def _is_equity(symbol: str) -> bool:
-    s = symbol.strip().upper()
-    if _is_a_share(s) or _is_hk_stock(s):
-        return True
-    return "/" not in s and not s.endswith(("USDT", "USDC", "BUSD"))
+    from app.services.equity_market_data import is_equity_symbol
+
+    return is_equity_symbol(symbol)
 
 
 def _gtimg_code(symbol: str) -> str:
-    s = symbol.strip().upper()
-    if s.endswith(".SH"):
-        return f"sh{s[:-3]}"
-    if s.endswith(".SZ"):
-        return f"sz{s[:-3]}"
-    if s.endswith(".BJ"):
-        return f"bj{s[:-3]}"
-    if re.fullmatch(r"\d{6}", s):
-        return f"{'sh' if s.startswith(('5', '6', '9')) else 'bj' if s.startswith(('4', '8')) else 'sz'}{s}"
-    if s.endswith(".HK"):
-        return f"hk{s[:-3].zfill(5)}"
-    if re.fullmatch(r"\d{5}", s):
-        return f"hk{s}"
-    return f"us{s.split('.')[0]}"
+    from app.services.equity_market_data import tencent_codes
+
+    return tencent_codes(symbol)[-1]
 
 
 async def _fetch_equity_gtimg_klines(symbol: str) -> list:
-    """Fetch last 30 daily OHLCV bars from Tencent Finance for A-Share / HK / US equities."""
-    code = _gtimg_code(symbol)
-    url = f"https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={code},day,,,30,qfq"
-    timeout = aiohttp.ClientTimeout(total=12)
-    connector = aiohttp.TCPConnector(ssl=client_ssl_context())
-    headers = {"User-Agent": "Mozilla/5.0"}
-    async with aiohttp.ClientSession(timeout=timeout, connector=connector, headers=headers) as session:
-        async with session.get(url) as resp:
-            if resp.status != 200:
-                raise RuntimeError(f"gtimg klines {resp.status}")
-            payload = await resp.json(content_type=None)
-    stock_node = ((payload or {}).get("data") or {}).get(code) or {}
-    bars = stock_node.get("qfqday") or stock_node.get("day") or []
-    rows = []
-    for item in bars[-30:]:
-        if not isinstance(item, list) or len(item) < 6:
-            continue
-        rows.append([item[0], item[1], item[3], item[4], item[2], item[5]])
-    if len(rows) < 2:
-        raise RuntimeError(f"gtimg returned insufficient klines for {symbol}")
-    return rows
+    """Fetch last 30 OHLCV bars via unified equity market data client."""
+    from app.services.equity_market_data import fetch_equity_klines
+
+    bars = await asyncio.to_thread(fetch_equity_klines, symbol, timeframe="1d", limit=30)
+    if len(bars) < 2:
+        raise RuntimeError(f"equity klines unavailable for {symbol}")
+    return [
+        [
+            datetime.fromtimestamp(b["time"], tz=timezone.utc).strftime("%Y-%m-%d"),
+            b["open"],
+            b["high"],
+            b["low"],
+            b["close"],
+            b["volume"],
+        ]
+        for b in bars[-30:]
+    ]
 
 
 async def fetch_public_klines(symbol: str, timeframe: str) -> list:
-    """Fetch public live klines across Crypto (Binance Spot) and Equities (Tencent Finance)."""
+    """Fetch public live klines across Crypto (Binance/Bitget) and Equities (Eastmoney/Tencent)."""
     if _is_equity(symbol):
         return await _fetch_equity_gtimg_klines(symbol)
     pair = _spot_symbol(symbol)
     interval = _kline_interval(timeframe)
     url = f"{LIVE_REST_BASE}/v3/klines?symbol={pair}&interval={interval}&limit=30"
-    timeout = aiohttp.ClientTimeout(total=15)
+    timeout = aiohttp.ClientTimeout(total=12)
     connector = aiohttp.TCPConnector(ssl=client_ssl_context())
-    async with aiohttp.ClientSession(timeout=timeout, connector=connector) as session:
-        async with session.get(url) as resp:
-            text = await resp.text()
-            if resp.status != 200:
-                raise RuntimeError(f"public klines HTTP {resp.status}: {text[:120]}")
-            rows = json.loads(text)
-    if not isinstance(rows, list) or len(rows) < 2:
-        raise RuntimeError("public klines returned no window")
-    return rows
+    try:
+        async with aiohttp.ClientSession(timeout=timeout, connector=connector) as session:
+            async with session.get(url) as resp:
+                text = await resp.text()
+                if resp.status == 200:
+                    rows = json.loads(text)
+                    if isinstance(rows, list) and len(rows) >= 2:
+                        return rows
+    except Exception:
+        pass
+    # Fallback via MarketDataService (OKX / Bitget / SQLite cache)
+    from app.services.market_data import market_data_service
+
+    bars = await market_data_service.get_ohlcv(symbol, timeframe=interval, limit=30)
+    if len(bars) >= 2:
+        return [
+            [b["timestamp"], b["open"], b["high"], b["low"], b["close"], b["volume"]]
+            for b in bars
+        ]
+    raise RuntimeError("public klines returned no window")
 
 
 def report_from_klines(

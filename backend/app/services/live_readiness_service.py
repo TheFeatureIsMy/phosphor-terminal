@@ -903,10 +903,25 @@ class LiveReadinessService:
 
     @staticmethod
     def _check_risk_config() -> CheckResult:
-        # TODO: read from /api/risk/overview or stored policy
+        from app.services.account_risk_firewall import AccountRiskFirewall
+
+        locks = AccountRiskFirewall.current_locks()
+        if locks:
+            return CheckResult(
+                key="risk_config",
+                label="风控配置",
+                status="failed",
+                value=f"{len(locks)} 项阻断锁定",
+                threshold="required",
+                detail="存在激活的风控人工阻断，实盘前需显式解除",
+                group="risk",
+            )
         return CheckResult(
-            key="risk_config", label="风控配置", status="healthy",
-            value="已配置", threshold="required",
+            key="risk_config",
+            label="风控配置",
+            status="healthy",
+            value="已配置",
+            threshold="required",
             group="risk",
         )
 

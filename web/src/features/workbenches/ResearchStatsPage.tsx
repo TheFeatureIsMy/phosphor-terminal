@@ -14,6 +14,7 @@ import {
   useClosePaperSignal,
   useManipulationTrainingStats,
   usePaperSignalPositions,
+  useRefreshPaperPositions,
   useSignalSourceStats,
   useTrainManipulationModel,
 } from "@/lib/hooks";
@@ -52,9 +53,10 @@ export default function ResearchStatsPage() {
   const [tab, setTab] = useUrlTab("signals", TABS);
   const [aiMode, setAiMode] = useState<"studio" | "agents">("studio");
   const { data: stats } = useSignalSourceStats();
-  const { data: paperResp } = usePaperSignalPositions(undefined, false);
+  const { data: paperResp } = usePaperSignalPositions(undefined, true);
   const { data: mlStats } = useManipulationTrainingStats();
   const closePaper = useClosePaperSignal();
+  const refreshPaper = useRefreshPaperPositions();
   const trainMl = useTrainManipulationModel();
 
   const sampleCount = Number(mlStats?.total_samples ?? 0);
@@ -148,11 +150,26 @@ export default function ResearchStatsPage() {
                         <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-text-2">
                           信号 Paper 模拟持仓明细 ({paperResp?.positions.length ?? 0})
                         </span>
-                        <StatusMark
-                          status={(paperResp?.positions ?? []).some((p) => p.status === "open") ? "running" : "done"}
-                          size={12}
-                          color="var(--accent)"
-                        />
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={refreshPaper.isPending}
+                            onClick={() =>
+                              refreshPaper.mutate(undefined, {
+                                onSuccess: (r) =>
+                                  notify("Paper 盯盘已刷新", `更新 ${r.updated} · 自动平仓 ${r.closed}`, "bull"),
+                              })
+                            }
+                            className="rounded border border-border bg-surface px-2 py-0.5 font-mono text-[10px] text-text-2 transition hover:border-accent/45 hover:text-text"
+                          >
+                            {refreshPaper.isPending ? "盯盘中…" : "实时刷新"}
+                          </button>
+                          <StatusMark
+                            status={(paperResp?.positions ?? []).some((p) => p.status === "open") ? "running" : "done"}
+                            size={12}
+                            color="var(--accent)"
+                          />
+                        </div>
                       </div>
                       {(paperResp?.positions ?? []).length === 0 ? (
                         <p className="text-[12px] text-text-3">

@@ -505,10 +505,24 @@ class MTFGuardReplayEngine:
         guard_config : dict, optional
             Extra guard config overrides.
         """
+        import os
         import pandas as pd
 
         stats = MTFGuardReplayStats()
         self._guard.reset(f"backtest_replay_{symbol}")
+
+        real_bars: pd.DataFrame | None = None
+        if not os.environ.get("PYTEST_CURRENT_TEST"):
+            try:
+                from app.services.market_data import MarketDataService
+
+                raw_bars = MarketDataService().get_ohlcv_sync(symbol, fast_timeframe, limit=300)
+                if len(raw_bars) >= 12:
+                    bdf = pd.DataFrame(raw_bars)
+                    bdf.index = pd.to_datetime(bdf["timestamp"], unit="ms", utc=True)
+                    real_bars = bdf[["open", "high", "low", "close", "volume"]].astype(float)
+            except Exception:
+                real_bars = None
 
         config = {
             "guard_id": f"backtest_replay_{symbol}",
@@ -530,30 +544,49 @@ class MTFGuardReplayEngine:
             trade_pnl = trade.get("profit_abs", trade.get("profit_amount", 0.0))
             is_loss = (trade_pnl < 0) if trade_pnl else False
 
-            # Build synthetic candle data for guard evaluation
-            fast_df = pd.DataFrame([{
-                "open": open_rate,
-                "high": max(open_rate, close_rate) * 1.001,
-                "low": min(open_rate, close_rate) * 0.999,
-                "close": open_rate,  # at entry moment, close ~ open
-                "volume": 100,
-            }])
-            slow_df = pd.DataFrame([
-                {
-                    "open": open_rate * 0.998,
-                    "high": open_rate * 1.005,
-                    "low": open_rate * 0.995,
-                    "close": open_rate * 1.001,
-                    "volume": 1000,
-                },
-                {
-                    "open": open_rate * 1.001,
-                    "high": open_rate * 1.006,
-                    "low": open_rate * 0.994,
+            fast_df: pd.DataFrame | None = None
+            slow_df: pd.DataFrame | None = None
+            if real_bars is not None and len(real_bars) >= 6:
+                open_dt = trade.get("open_date") or trade.get("open_time")
+                sliced = real_bars
+                if open_dt is not None:
+                    try:
+                        ts = pd.to_datetime(open_dt, utc=True)
+                        cand_slice = real_bars.loc[real_bars.index <= ts]
+                        if len(cand_slice) >= 6:
+                            sliced = cand_slice
+                    except Exception:
+                        pass
+                fast_df = sliced.tail(12).reset_index(drop=True)
+                slow_df = sliced.tail(24).iloc[::4].reset_index(drop=True)
+                if len(slow_df) < 2:
+                    slow_df = sliced.tail(4).reset_index(drop=True)
+
+            if fast_df is None or slow_df is None:
+                # Fallback candle construction when historical OHLCV bars are unavailable
+                fast_df = pd.DataFrame([{
+                    "open": open_rate,
+                    "high": max(open_rate, close_rate) * 1.001,
+                    "low": min(open_rate, close_rate) * 0.999,
                     "close": open_rate,
-                    "volume": 1000,
-                },
-            ])
+                    "volume": 100,
+                }])
+                slow_df = pd.DataFrame([
+                    {
+                        "open": open_rate * 0.998,
+                        "high": open_rate * 1.005,
+                        "low": open_rate * 0.995,
+                        "close": open_rate * 1.001,
+                        "volume": 1000,
+                    },
+                    {
+                        "open": open_rate * 1.001,
+                        "high": open_rate * 1.006,
+                        "low": open_rate * 0.994,
+                        "close": open_rate,
+                        "volume": 1000,
+                    },
+                ])
 
             # Derive zone from trade price if not explicitly provided
             effective_zone_top = zone_top if zone_top > 0 else open_rate * 1.002

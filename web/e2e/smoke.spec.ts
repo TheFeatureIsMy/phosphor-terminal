@@ -81,3 +81,18 @@ test("accept invite and login as the new user", async ({ browser, request }) => 
   await expect(page.getByRole("link", { name: /作战终端/ })).toBeVisible({ timeout: 20_000 });
   await context.close();
 });
+
+test("whole-market radar, 24/7 scanner bootstrap, and research stats scoreboard", async ({ page, request }) => {
+  const token = await registerAndLogin(request);
+  await page.goto(`/?e2e_token=${token}`);
+  await expect(page.getByRole("link", { name: /作战终端/ })).toBeVisible({ timeout: 20_000 });
+
+  await page.getByRole("button", { name: "激活 24/7 自动巡检" }).click();
+  await expect(page.getByText("24/7 自动巡检已激活", { exact: false })).toBeVisible({ timeout: 10_000 });
+
+  await page.getByRole("link", { name: /全景雷达/ }).click();
+  await expect(page.getByRole("heading", { name: "全景反操纵雷达控制室" })).toBeVisible();
+
+  await page.getByRole("link", { name: /投研与战绩/ }).click();
+  await expect(page.getByText("信号源 Paper 真实胜率榜", { exact: false })).toBeVisible();
+});

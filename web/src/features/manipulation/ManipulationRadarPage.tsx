@@ -15,6 +15,7 @@ import {
   Send,
   ShieldAlert,
   ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
   TrendingUp,
 } from "lucide-react";
@@ -22,7 +23,6 @@ import { RadarReplayStage } from "./RadarReplayStage";
 import { RadarScannerRibbon } from "./RadarScannerRibbon";
 import GlareHover from "@/components/GlareHover";
 import LatticeLoader from "@/components/LatticeLoader";
-import Magnet from "@/components/Magnet";
 import RubberSegment from "@/components/RubberSegment";
 import SpecularButton from "@/components/SpecularButton";
 import StatusMark from "@/components/StatusMark";
@@ -36,6 +36,7 @@ import { PageHeader } from "@/components/shell/PageHeader";
 import { VoltButton } from "@/components/shell/VoltButton";
 import { VoltCard } from "@/components/shell/VoltCard";
 import { api, fetchWsTicket } from "@/lib/api";
+import { useThesisStore } from "@/lib/thesisStore";
 import type { MarketBreadthSummary, ScannerHitItem, SectorHeatmapEntry } from "@/lib/types";
 import { useTheme } from "@/theme/ThemeProvider";
 import {
@@ -49,12 +50,14 @@ import {
   useManipulationSimilarCases,
   useManipulationStrategyImpact,
   useManipulationTrainingStats,
+  useManipulationWatchlist,
   usePromoteScannerHit,
   usePushManipulationSignal,
   useRunMarketScan,
   useScanManipulation,
   useScannerHits,
   useTrainManipulationModel,
+  useUpdateManipulationWatchlist,
 } from "@/lib/hooks";
 import { getSectorMeta, inferMarketFromSymbol, symbolMatchesMarket, useMarketScope } from "@/lib/market";
 import { useToast } from "@/lib/toast";
@@ -82,6 +85,114 @@ function normalizePct(val: number): number {
   const num = Number.isFinite(val) ? val : 0;
   const scaled = num > 1 ? num : num * 100;
   return Math.min(Math.max(scaled, 0), 100);
+}
+
+function RadarWatchlistModal({ onClose }: { onClose: () => void }) {
+  const { notify } = useToast();
+  const { data, isLoading } = useManipulationWatchlist();
+  const saveMut = useUpdateManipulationWatchlist();
+  const [text, setText] = useState("");
+  const [err, setErr] = useState("");
+
+  useEffect(() => {
+    if (data?.symbols) {
+      setText(data.symbols.join(", "));
+    }
+  }, [data?.symbols]);
+
+  const parseSymbols = () =>
+    text
+      .split(/[\s,，;；\n]+/)
+      .map((s) => s.trim().toUpperCase())
+      .filter(Boolean);
+
+  const submit = (runNow: boolean) => {
+    const syms = parseSymbols();
+    if (syms.length === 0) {
+      setErr("请至少保留一个有效的交易标的代码");
+      return;
+    }
+    setErr("");
+    saveMut.mutate(
+      { symbols: syms, run_now: runNow },
+      {
+        onSuccess: (res) => {
+          notify(
+            runNow ? "后台关注池已保存并启动巡检" : "后台关注池已更新",
+            `共 ${res.symbols.length} 个标的${res.swept != null ? ` · 已完成 ${res.swept} 个标的 5 层扫描` : ""}`,
+            "bull"
+          );
+          onClose();
+        },
+        onError: (e) => setErr(e instanceof Error ? e.message : "保存关注池失败"),
+      }
+    );
+  };
+
+  return (
+    <ObsidianModal
+      open
+      onClose={onClose}
+      tone="amber"
+      maxWidth="max-w-[520px]"
+      eyebrow="BACKGROUND WATCHLIST · 5-LAYER SCHEDULER"
+      title="后台 5 层深扫关注池设置"
+      subtitle={`系统每隔 ${data?.interval_s ?? 120} 秒自动对关注池执行 A-E 五层雷达深扫；主动扫盘则会覆盖当前市场的全市场活跃标的。`}
+      footer={
+        <>
+          <VoltButton variant="secondary" onClick={onClose}>取消</VoltButton>
+          <VoltButton
+            variant="secondary"
+            disabled={saveMut.isPending || isLoading}
+            onClick={() => submit(false)}
+          >
+            仅保存名单
+          </VoltButton>
+          <SpecularButton
+            size="sm"
+            tint="#e5a93c"
+            tintOpacity={0.32}
+            disabled={saveMut.isPending || isLoading}
+            onClick={() => submit(true)}
+          >
+            {saveMut.isPending ? "执行中…" : "保存并立即深扫"}
+          </SpecularButton>
+        </>
+      }
+    >
+      <div className="space-y-3">
+        <div className="flex flex-wrap gap-1.5">
+          {[
+            { label: "默认主流 (Crypto+龙头)", syms: "BTC/USDT, ETH/USDT, SOL/USDT, 600519.SH, NVDA, 00700.HK" },
+            { label: "A 股人气核心", syms: "600519.SH, 300750.SZ, 002594.SZ, 601318.SH, 688981.SH" },
+            { label: "美股科技 + Crypto", syms: "BTC/USDT, ETH/USDT, NVDA, TSLA, AAPL, MSFT" },
+          ].map((preset) => (
+            <button
+              key={preset.label}
+              type="button"
+              onClick={() => setText(preset.syms)}
+              className="rounded border border-border bg-surface px-2 py-1 font-mono text-[11px] text-text-2 transition hover:border-accent/50 hover:text-text"
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+        <label className="block space-y-1.5">
+          <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-text-2">
+            监控标的代码（逗号、空格或换行分隔，最多 30 个）
+          </span>
+          <textarea
+            rows={4}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder="BTC/USDT, ETH/USDT, 600519.SH, NVDA, 00700.HK"
+            className="w-full rounded-lg border border-border bg-surface px-3 py-2 font-mono text-xs text-text outline-none focus:border-accent/60"
+          />
+        </label>
+        {err && <div className="rounded border border-bear/40 bg-bear/10 px-3 py-2 text-xs text-bear">{err}</div>}
+      </div>
+    </ObsidianModal>
+  );
 }
 
 /* ---------------- 雷达创建 / 扫描弹窗 ---------------- */
@@ -509,6 +620,7 @@ export default function ManipulationRadarPage() {
   const { zenMode } = useZenMode();
   const { isDark } = useTheme();
   const { market, meta, sectors } = useMarketScope();
+  const { demoMode, excludedSymbols, setExcludedSymbols } = useThesisStore();
   const [radarSector, setRadarSector] = useState<string>("all");
   const radarSectorMeta = getSectorMeta(radarSector);
   const [wsLive, setWsLive] = useState(false);
@@ -562,12 +674,12 @@ export default function ManipulationRadarPage() {
   const { data: trainingStats } = useManipulationTrainingStats();
   const { data: marketHitsResp } = useScannerHits(undefined, 20, market, radarSector);
   const snapshotQ = useQuery({
-    queryKey: ["radar", "universe-snapshot", market, radarSector],
+    queryKey: ["radar", "universe-snapshot", market, radarSector, demoMode],
     queryFn: () => {
       const qs = new URLSearchParams({
         market_id: market,
         sector_id: radarSector,
-        allow_offline_benchmark: "true",
+        allow_offline_benchmark: String(demoMode),
         limit: "36",
       });
       if (meta.quoteAsset !== "*") qs.set("quote_asset", meta.quoteAsset);
@@ -578,7 +690,8 @@ export default function ManipulationRadarPage() {
         items: ScannerHitItem[];
       }>(`/api/v2/scanner/snapshot?${qs.toString()}`);
     },
-    staleTime: 30_000,
+    staleTime: 5_000,
+    refetchInterval: 12_000,
   });
   const runMarketSweep = useRunMarketScan();
   const promoteHitMut = usePromoteScannerHit();
@@ -586,6 +699,7 @@ export default function ManipulationRadarPage() {
 
   const [searchParams, setSearchParams] = useSearchParams();
   const [showCreate, setShowCreate] = useState(() => searchParams.get("create") === "1");
+  const [showWatchlist, setShowWatchlist] = useState(false);
   const [createSymbol, setCreateSymbol] = useState(() => searchParams.get("symbol") || meta.defaultSymbol);
   const [selectedSymbolIdx, setSelectedSymbolIdx] = useState(0);
   const [lockedMarketSymbol, setLockedMarketSymbol] = useState<string | null>(null);
@@ -682,7 +796,7 @@ export default function ManipulationRadarPage() {
         min_24h_volume: 10_000_000,
         top_k: 12,
         cooldown_minutes: 0,
-        allow_offline_benchmark: true,
+        allow_offline_benchmark: demoMode,
       },
       {
         onSuccess: (res) => {
@@ -719,20 +833,27 @@ export default function ManipulationRadarPage() {
           subtitle={`全天候自动扫描「${meta.label}」全域异动：识别吸筹、拉升、诱多派发与砸盘生命周期，为风控红线与跟庄策略提供真实防骗炮情报。`}
           trailing={
             <div className="relative flex flex-wrap items-center gap-2">
-              <Magnet padding={24} magnetStrength={0.22}>
-                <SpecularButton
-                  size="sm"
-                  tint="#e5a93c"
-                  tintOpacity={0.32}
-                  disabled={runMarketSweep.isPending}
-                  onClick={handleFullMarketRadarSweep}
-                >
-                  <RadarIcon className="size-3.5" />
-                  {runMarketSweep.isPending ? "扫盘中…" : "主动全市场扫盘"}
-                </SpecularButton>
-              </Magnet>
+              <span className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 py-1 font-mono text-[10.5px] text-text-3">
+                <span className={`size-1.5 rounded-full ${snapshotQ.isFetching ? "animate-ping bg-bull" : "bg-bull"}`} />
+                {snapshotQ.dataUpdatedAt > 0
+                  ? `实时同步 ${new Date(snapshotQ.dataUpdatedAt).toLocaleTimeString([], { hour12: false })}`
+                  : "实时巡检"}
+              </span>
+              <SpecularButton
+                size="sm"
+                tint="#e5a93c"
+                tintOpacity={0.32}
+                disabled={runMarketSweep.isPending}
+                onClick={handleFullMarketRadarSweep}
+              >
+                <RadarIcon className="size-3.5" />
+                {runMarketSweep.isPending ? "扫盘中…" : "主动全市场扫盘"}
+              </SpecularButton>
               <VoltButton size="sm" variant="secondary" icon={<Plus />} onClick={() => setShowCreate(true)}>
                 建案精查
+              </VoltButton>
+              <VoltButton size="sm" variant="secondary" icon={<SlidersHorizontal />} onClick={() => setShowWatchlist(true)}>
+                后台关注池
               </VoltButton>
               <button
                 type="button"
@@ -845,10 +966,14 @@ export default function ManipulationRadarPage() {
                   variant="secondary"
                   disabled={highRiskBlacklist.length === 0}
                   onClick={() => {
-                    navigate(`/factory?tab=compose&keyword=${encodeURIComponent(highRiskBlacklist[0] ?? activeTargetSymbol)}`);
+                    const mergedExclusions = Array.from(new Set([...excludedSymbols, ...highRiskBlacklist]));
+                    setExcludedSymbols(mergedExclusions);
+                    navigate(
+                      `/factory?tab=compose&market=${encodeURIComponent(market)}&sector=${encodeURIComponent(radarSector)}&exclude_symbols=${encodeURIComponent(mergedExclusions.join(","))}`
+                    );
                     notify(
                       "已携高危名单前往策略避险规则",
-                      `已提取 ${highRiskBlacklist.length} 只高危异动标的，可在策略过滤节点配置拦截`,
+                      `已隔离 ${mergedExclusions.length} 只高危异动标的并自动注入策略黑名单过滤`,
                       "amber",
                     );
                   }}
@@ -1006,7 +1131,12 @@ export default function ManipulationRadarPage() {
               </div>
 
               <div className="max-h-[280px] divide-y divide-border/50 overflow-y-auto">
-                {marketHits.slice(0, 8).map((h) => (
+                {marketHits.slice(0, 8).map((h) => {
+                  const dir = (h.direction ?? (Number(h.change_24h_pct ?? 0) >= 0 ? "long" : "short")).toLowerCase();
+                  const hitScore = Number(
+                    h.score ?? Math.min(96, Math.max(40, 52 + ((h.volume_ratio ?? 1) - 1) * 14))
+                  );
+                  return (
                   <button
                     key={h.id ?? h.symbol}
                     type="button"
@@ -1024,17 +1154,18 @@ export default function ManipulationRadarPage() {
                     <span
                       className={cn(
                         "rounded px-1.5 py-0.5 font-mono text-[10px]",
-                        h.direction === "short" ? "bg-bear/15 text-bear" : "bg-bull/15 text-bull"
+                        dir === "short" ? "bg-bear/15 text-bear" : "bg-bull/15 text-bull"
                       )}
                     >
-                      {h.direction.toUpperCase()}
+                      {dir.toUpperCase()}
                     </span>
                     <span className="min-w-0 flex-1 truncate font-mono text-[10px] text-text-3">
                       {h.sector_name || (h.tags ?? []).slice(0, 1).join(" · ")}
                     </span>
-                    <span className="tnum font-mono text-xs font-bold text-accent-text">{Number(h.score ?? 50).toFixed(0)}分</span>
+                    <span className="tnum font-mono text-xs font-bold text-accent-text">{hitScore.toFixed(0)}分</span>
                   </button>
-                ))}
+                  );
+                })}
 
                 {filteredCases.map((c) => {
                   const focused = c.symbol === activeTargetSymbol;
@@ -1097,7 +1228,7 @@ export default function ManipulationRadarPage() {
                   五维操纵指纹矩阵（A–E）· {activeTargetSymbol}
                 </span>
                 <span className="rounded bg-accent-soft px-2 py-0.5 font-mono text-[10.5px] font-semibold text-accent-text">
-                  {lead ? `${lead.risk_level.toUpperCase()} · ${leadScorePct}/100` : "待扫盘评分"}
+                  {lead ? `${(lead.risk_level ?? "medium").toUpperCase()} · ${leadScorePct}/100` : "待扫盘评分"}
                 </span>
               </div>
 
@@ -1462,6 +1593,7 @@ export default function ManipulationRadarPage() {
       </div>
 
       {showCreate && <RadarCreateModal initialSymbol={createSymbol} onClose={() => setShowCreate(false)} />}
+      {showWatchlist && <RadarWatchlistModal onClose={() => setShowWatchlist(false)} />}
       {activeCaseId && <CaseDetailDrawer caseId={activeCaseId} onClose={() => setActiveCaseId(null)} />}
     </div>
   );

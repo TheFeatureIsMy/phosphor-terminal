@@ -39,6 +39,9 @@ class ConnectionManager:
             if ws in self._connections:
                 self._connections[ws] -= set(channels)
 
+    def subscriber_count(self, channel: str) -> int:
+        return sum(1 for chs in self._connections.values() if channel in chs)
+
     async def broadcast(self, channel: str, data: dict, tenant_id: int | None = None):
         message = json.dumps({"channel": channel, "data": data})
         async with self._lock:

@@ -1,9 +1,7 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { ExternalLink, ShieldCheck } from "lucide-react";
-import GlareHover from "@/components/GlareHover";
+import { Cpu, ExternalLink, FileCode2, GitBranch, KeyRound, ShieldCheck } from "lucide-react";
 import RubberSegment from "@/components/RubberSegment";
-import SpecularButton from "@/components/SpecularButton";
 import SquishSwitch from "@/components/SquishSwitch";
 import StatusMark from "@/components/StatusMark";
 import { ObsidianModal } from "@/components/shell/ObsidianModal";
@@ -11,8 +9,13 @@ import { PageHeader } from "@/components/shell/PageHeader";
 import { VoltButton } from "@/components/shell/VoltButton";
 import {
   useAdminProviders,
+  useBulkImportProviders,
   useCreateProvider,
   useDeleteProvider,
+  useDetectLocalRuntimes,
+  useOpenRouterOAuthExchange,
+  useProviderRoutingSummary,
+  useSetPrimaryProvider,
   useTestProvider,
   useToggleProvider,
   useUpdateProvider,
@@ -48,6 +51,48 @@ const GROUP_BENEFITS: Record<string, string> = {
   model: "配置后解锁：多 Agent 辩论引擎、自然语言转 Rule DSL 策略与 AI 研报生成。",
 };
 
+const DRAFT_PREFIX = "alphaloop:provider-draft:";
+const PKCE_VERIFIER_KEY = "alphaloop:openrouter-pkce-verifier";
+
+function loadDraft(schemaKey: string): { values?: Record<string, string>; instanceDraft?: string | null; mode?: "demo" | "live" | null } | null {
+  try {
+    const raw = sessionStorage.getItem(`${DRAFT_PREFIX}${schemaKey}`);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveDraft(schemaKey: string, data: { values: Record<string, string>; instanceDraft: string | null; mode: "demo" | "live" | null }) {
+  try {
+    sessionStorage.setItem(`${DRAFT_PREFIX}${schemaKey}`, JSON.stringify(data));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function clearDraft(schemaKey: string) {
+  try {
+    sessionStorage.removeItem(`${DRAFT_PREFIX}${schemaKey}`);
+  } catch {
+    // ignore
+  }
+}
+
+async function startOpenRouterOAuth() {
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  const b64url = (buf: Uint8Array) =>
+    btoa(String.fromCharCode(...buf)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const verifier = b64url(bytes);
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
+  const challenge = b64url(new Uint8Array(digest));
+  sessionStorage.setItem(PKCE_VERIFIER_KEY, verifier);
+  const cbUrl = `${window.location.origin}/settings?tab=connections&group=model&openrouter_oauth=1`;
+  const authUrl = `https://openrouter.ai/auth?callback_url=${encodeURIComponent(cbUrl)}&code_challenge=${encodeURIComponent(challenge)}&code_challenge_method=S256`;
+  window.location.assign(authUrl);
+}
+
 export default function ConnectionsPage() {
   const { data: providers, isError } = useAdminProviders();
   const [params, setParams] = useSearchParams();
@@ -56,7 +101,38 @@ export default function ConnectionsPage() {
     ? requested!
     : CONNECTION_GROUPS[0].id;
   const [query, setQuery] = useState("");
+  const [editingSchema, setEditingSchema] = useState<ProviderSchema | null>(null);
+  const [cardNotice, setCardNotice] = useState<Record<string, string>>({});
+  const [showBulkModal, setShowBulkModal] = useState(false);
+  const [bannerMsg, setBannerMsg] = useState("");
+  const detectLocal = useDetectLocalRuntimes();
+  const createProvider = useCreateProvider();
+  const oauthExchange = useOpenRouterOAuthExchange();
+  const routingQ = useProviderRoutingSummary();
   const rows = providers ?? [];
+
+  useEffect(() => {
+    const code = params.get("code");
+    const oauthFlag = params.get("openrouter_oauth");
+    if (!code || !oauthFlag) return;
+    const verifier = sessionStorage.getItem(PKCE_VERIFIER_KEY);
+    if (!verifier) return;
+    sessionStorage.removeItem(PKCE_VERIFIER_KEY);
+    oauthExchange.mutate(
+      { code, code_verifier: verifier },
+      {
+        onSuccess: () => {
+          setBannerMsg("OpenRouter OAuth 一键授权成功，已自动加密保存。");
+          const next = new URLSearchParams(params);
+          next.delete("code");
+          next.delete("openrouter_oauth");
+          next.set("group", "model");
+          setParams(next, { replace: true });
+        },
+        onError: (err) => setBannerMsg(`OpenRouter 授权换取失败：${explain(err)}`),
+      },
+    );
+  }, [params, setParams, oauthExchange]);
 
   const visible = useMemo(() => {
     const spec = CONNECTION_GROUPS.find((g) => g.id === group)!;
@@ -85,6 +161,59 @@ export default function ConnectionsPage() {
         </div>
       )}
 
+      {routingQ.data && (
+        <div className="mt-3 rounded-xl border border-border bg-surface/80 px-4 py-3 text-[11.5px]">
+          <div className="mb-2 flex flex-wrap items-center gap-2 font-mono text-[11px] font-semibold text-text">
+            <GitBranch className="size-3.5 text-accent-text" />
+            <span>多源智能路由与分配总览</span>
+            <span className="font-normal text-text-3">· 多接口按角色分工与优先级自动故障转移</span>
+          </div>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-5">
+            <div className="rounded-lg border border-border bg-card px-2.5 py-1.5">
+              <div className="font-mono text-[10px] text-text-3">交易执行 (主力路由)</div>
+              <div className="mt-0.5 truncate font-mono text-[11.5px] text-text">
+                {routingQ.data.execution.primary
+                  ? `${routingQ.data.execution.primary.provider_name} (P${routingQ.data.execution.primary.priority})`
+                  : "未配实盘/模拟交易所"}
+                {routingQ.data.execution.backups.length > 0 && ` · +${routingQ.data.execution.backups.length} 备选`}
+              </div>
+            </div>
+            <div className="rounded-lg border border-border bg-card px-2.5 py-1.5">
+              <div className="font-mono text-[10px] text-text-3">行情主备链</div>
+              <div className="mt-0.5 truncate font-mono text-[11.5px] text-text">
+                {routingQ.data.market_data.chain.length > 0
+                  ? routingQ.data.market_data.chain.slice(0, 3).map((i) => i.provider_name).join(" → ")
+                  : "内置 K 线 + 东方财富兜底"}
+              </div>
+            </div>
+            <div className="rounded-lg border border-border bg-card px-2.5 py-1.5">
+              <div className="font-mono text-[10px] text-text-3">AI 模型分工路由</div>
+              <div className="mt-0.5 truncate font-mono text-[11.5px] text-text">
+                {routingQ.data.llm.routes.primary
+                  ? `主力 ${routingQ.data.llm.routes.primary.instance_name} · 备选 ${routingQ.data.llm.routes.fallback?.instance_name ?? "无"}`
+                  : "尚未配置可用模型"}
+              </div>
+            </div>
+            <div className="rounded-lg border border-border bg-card px-2.5 py-1.5">
+              <div className="font-mono text-[10px] text-text-3">新闻/舆情并行合并</div>
+              <div className="mt-0.5 truncate font-mono text-[11.5px] text-text">
+                {routingQ.data.intelligence.sources.length > 0
+                  ? `${routingQ.data.intelligence.sources.length} 路并行 (${routingQ.data.intelligence.sources.slice(0, 2).map((i) => i.provider_name).join(", ")})`
+                  : "默认财联社/Crypto公开源"}
+              </div>
+            </div>
+            <div className="rounded-lg border border-border bg-card px-2.5 py-1.5">
+              <div className="font-mono text-[10px] text-text-3">通知广播通道</div>
+              <div className="mt-0.5 truncate font-mono text-[11.5px] text-text">
+                {routingQ.data.notification.channels.length > 0
+                  ? `${routingQ.data.notification.channels.length} 路推送 (${routingQ.data.notification.channels.slice(0, 2).map((i) => i.provider_name).join(", ")})`
+                  : "暂未绑定告警群"}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className="mt-6 flex flex-wrap items-center gap-3">
         <RubberSegment
           items={CONNECTION_GROUPS.map((item) => {
@@ -100,7 +229,9 @@ export default function ConnectionsPage() {
           value={group}
           onChange={(id) => {
             setQuery("");
-            setParams({ group: id }, { replace: true });
+            const next = new URLSearchParams(params);
+            next.set("group", id);
+            setParams(next, { replace: true });
           }}
           size="sm"
           trackColor="#121620"
@@ -108,13 +239,99 @@ export default function ConnectionsPage() {
           textColor="#949ba6"
           activeTextColor="#08090c"
         />
-        <input
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="筛选名称"
-          className="ml-auto w-[190px] rounded-lg border border-border bg-surface px-3 py-1.5 font-mono text-[12px] text-text outline-none focus:border-accent/60"
-        />
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <VoltButton
+            size="sm"
+            variant="secondary"
+            icon={<Cpu />}
+            disabled={detectLocal.isPending}
+            onClick={() => {
+              detectLocal.mutate(undefined, {
+                onSuccess: (res) => {
+                  if (res.total === 0) {
+                    setBannerMsg("未检测到本机运行中的 Ollama / 本地 AI 网关 / Freqtrade 服务。");
+                  } else {
+                    setBannerMsg(`检测到 ${res.total} 个本机运行服务，可直接点击绑定。`);
+                  }
+                },
+                onError: (err) => setBannerMsg(explain(err)),
+              });
+            }}
+          >
+            {detectLocal.isPending ? "探测中…" : "探测本机服务"}
+          </VoltButton>
+          <VoltButton
+            size="sm"
+            variant="secondary"
+            icon={<FileCode2 />}
+            onClick={() => setShowBulkModal(true)}
+          >
+            批量导入 .env
+          </VoltButton>
+          <input
+            type="search"
+            name="provider-filter"
+            autoComplete="off"
+            data-lpignore="true"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="筛选名称"
+            className="w-[170px] rounded-lg border border-border bg-surface px-3 py-1.5 font-mono text-[12px] text-text outline-none focus:border-accent/60"
+          />
+        </div>
       </div>
+
+      {(bannerMsg || (detectLocal.data?.detected?.length ?? 0) > 0) && (
+        <div className="mt-4 rounded-xl border border-border bg-surface px-4 py-3 text-[12px]">
+          {bannerMsg && <p className="font-mono text-text-2">{bannerMsg}</p>}
+          {(detectLocal.data?.detected?.length ?? 0) > 0 && (
+            <div className="mt-2 flex flex-wrap gap-2">
+              {detectLocal.data!.detected.map((item) => (
+                <div
+                  key={`${item.provider_name}:${item.endpoint}`}
+                  className="flex items-center gap-2.5 rounded-lg border border-border bg-card px-3 py-1.5"
+                >
+                  <span className="size-1.5 rounded-full bg-bull" />
+                  <span className="font-mono text-[11.5px] font-semibold text-text">{item.label}</span>
+                  <span className="font-mono text-[11px] text-text-3">{item.endpoint}</span>
+                  {(item.category === "llm" || item.provider_name === "qmt_bridge") && (
+                    <VoltButton
+                      size="sm"
+                      variant="primary"
+                      disabled={createProvider.isPending}
+                      onClick={() => {
+                        createProvider.mutate(
+                          {
+                            category: item.category,
+                            provider_name: item.provider_name,
+                            ...(item.category === "llm" ? { instance_name: item.provider_name } : {}),
+                            enabled: true,
+                            config:
+                              item.category === "llm"
+                                ? { base_url: item.endpoint, model: item.suggested_model || "default" }
+                                : { base_url: item.endpoint },
+                          },
+                          {
+                            onSuccess: () =>
+                              setBannerMsg(
+                                item.category === "llm"
+                                  ? `已自动绑定 ${item.label} (${item.suggested_model || "default"})。`
+                                  : `已自动绑定 ${item.label} (${item.endpoint})。`,
+                              ),
+                            onError: (err) => setBannerMsg(explain(err)),
+                          },
+                        );
+                      }}
+                    >
+                      一键绑定
+                    </VoltButton>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {group === "dex" && (
         <p className="mt-4 rounded border border-warn/40 bg-warn/10 px-3 py-2 font-mono text-[12px] text-warn">
@@ -132,35 +349,60 @@ export default function ConnectionsPage() {
         {visible.length === 0 && (
           <p className="font-mono text-[12px] text-text-3">这一组没有匹配的连接。</p>
         )}
-        {visible.map((schema) => (
-          <ConnectionCard key={`${schema.category}/${schema.name}`} schema={schema} providers={rows} />
-        ))}
+        {visible.map((schema) => {
+          const key = `${schema.category}/${schema.name}`;
+          return (
+            <ConnectionCard
+              key={key}
+              schema={schema}
+              providers={rows}
+              notice={cardNotice[key] ?? ""}
+              onNotice={(msg) => setCardNotice((prev) => ({ ...prev, [key]: msg }))}
+              onOpen={() => setEditingSchema(schema)}
+            />
+          );
+        })}
       </div>
+
+      {editingSchema && (
+        <ProviderConfigModal
+          key={`${editingSchema.category}/${editingSchema.name}`}
+          schema={editingSchema}
+          providers={rows}
+          onClose={() => setEditingSchema(null)}
+          onNotice={(key, msg) => setCardNotice((prev) => ({ ...prev, [key]: msg }))}
+        />
+      )}
+
+      {showBulkModal && (
+        <BulkImportModal
+          onClose={() => setShowBulkModal(false)}
+          onImported={(msg) => setBannerMsg(msg)}
+        />
+      )}
     </div>
   );
 }
 
-function ConnectionCard({ schema, providers }: { schema: ProviderSchema; providers: AdminProvider[] }) {
-  const create = useCreateProvider();
-  const update = useUpdateProvider();
-  const remove = useDeleteProvider();
+function ConnectionCard({
+  schema,
+  providers,
+  notice,
+  onNotice,
+  onOpen,
+}: {
+  schema: ProviderSchema;
+  providers: AdminProvider[];
+  notice: string;
+  onNotice: (msg: string) => void;
+  onOpen: () => void;
+}) {
   const test = useTestProvider();
-  const toggle = useToggleProvider();
+  const setPrimary = useSetPrimaryProvider();
   const matches = rowsFor(schema, providers);
-  const [open, setOpen] = useState(false);
-  const [instanceDraft, setInstanceDraft] = useState<string | null>(null);
-  const [mode, setMode] = useState<"demo" | "live" | null>(null);
-  const [values, setValues] = useState<Record<string, string>>({});
-  const [message, setMessage] = useState("");
-  const [confirmDelete, setConfirmDelete] = useState(false);
-
-  const instanceName = instanceDraft ?? String(matches[0]?.instance_name ?? schema.name);
-  const resolvedName = instanceName.trim() || schema.name;
-  const existing = schema.category === "llm"
-    ? matches.find((row) => String(row.instance_name) === resolvedName)
-    : matches[0];
+  const existing = matches[0];
   const prior = configOf(existing);
-  const modeValue: "demo" | "live" = mode ?? (prior.mode === "live" ? "live" : "demo");
+  const modeValue: "demo" | "live" = prior.mode === "live" ? "live" : "demo";
   const binance = schema.category === "cex" && schema.name === "binance";
   const meta = CONNECTION_META[`${schema.category}/${schema.name}`];
   const href = binance
@@ -176,22 +418,200 @@ function ConnectionCard({ schema, providers }: { schema: ProviderSchema; provide
   const purpose = meta?.purpose ?? FALLBACK_PURPOSE[schema.category] ?? "保存后供对应模块读取。";
   const badge = statusBadge(schema, existing, matches.length);
   const chip = summaryChip(schema, existing);
-  const busy = create.isPending || update.isPending || remove.isPending || test.isPending || toggle.isPending;
+  const configured = badge.text === "已配置";
 
-  function openForm() {
-    const next: Record<string, string> = {};
-    for (const field of schema.configFields) {
-      const current = prior[field.key];
-      next[field.key] = current != null && current !== "" ? String(current) : (field.defaultValue ?? "");
+  async function runTest() {
+    if (existing?.id == null) return;
+    try {
+      const result = await test.mutateAsync(Number(existing.id)) as {
+        success?: boolean;
+        error?: string | null;
+        status?: string;
+        latency_ms?: number | null;
+      };
+      onNotice(
+        result.success
+          ? `连接可用${result.latency_ms != null ? `，${result.latency_ms} ms` : ""}。`
+          : `测试没通过：${result.error || result.status || "未知原因"}`,
+      );
+    } catch (err) {
+      onNotice(explain(err));
     }
-    setValues(next);
-    setOpen(true);
-    setMessage("");
-    setConfirmDelete(false);
   }
 
+  return (
+    <article
+      className={cn(
+        "obsidian-hairline flex h-full w-full flex-col justify-between gap-3 rounded-[12px] border bg-card px-4 py-4 shadow-card transition hover:border-border-hover",
+        configured ? "border-bull/35" : "border-border",
+      )}
+    >
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-2">
+          <StatusMark
+            status={configured ? "done" : existing?.enabled === false ? "cancelled" : "running"}
+            size={14}
+            color={configured ? "#14c878" : "#e5a93c"}
+          />
+          <h3 className="text-[15px] font-semibold text-text">{schema.label}</h3>
+          <span className="font-mono text-[10px] tracking-wide text-text-3">
+            {CATEGORY_LABELS[schema.category] ?? schema.category}
+          </span>
+          {existing?.is_active && (
+            <span className="rounded border border-accent/40 bg-accent-soft px-1.5 py-0.5 font-mono text-[10px] font-semibold text-accent-text">
+              主力
+            </span>
+          )}
+          {existing != null && Number(existing.priority ?? 0) > 0 && (
+            <span className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] text-text-2">
+              P{Number(existing.priority)}
+            </span>
+          )}
+          <span className={cn("ml-auto font-mono text-[10px] tracking-wide", badge.className)}>{badge.text}</span>
+        </div>
+        {chip && (
+          <div className="mt-1.5">
+            <span className="inline-block max-w-full truncate rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] text-text-2">
+              {chip}
+            </span>
+          </div>
+        )}
+        <p className="mt-2 text-[13px] leading-5 text-text-2">{purpose}</p>
+        {existing?.last_error != null && String(existing.last_error) !== "" && (
+          <p className="mt-1 font-mono text-[11px] text-bear">{String(existing.last_error)}</p>
+        )}
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+        <div>
+          {href && hrefLabel ? (
+            <a
+              href={href}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 rounded-lg border border-border bg-surface px-2.5 py-1.5 font-mono text-[11.5px] text-text-2 transition hover:border-border-hover hover:text-text"
+            >
+              {hrefLabel}
+              <ExternalLink className="size-3" />
+            </a>
+          ) : (
+            <span className="font-mono text-[10.5px] text-text-3">本地加密凭据托管</span>
+          )}
+        </div>
+        <div className="flex items-center gap-2">
+          {existing?.id != null && existing.enabled !== false && !existing.is_active && (
+            <VoltButton
+              size="sm"
+              variant="secondary"
+              disabled={setPrimary.isPending}
+              onClick={() => {
+                setPrimary.mutate(Number(existing.id), {
+                  onSuccess: () => onNotice("已设为该类别主力通道。"),
+                  onError: (err) => onNotice(explain(err)),
+                });
+              }}
+            >
+              设为主力
+            </VoltButton>
+          )}
+          {existing?.id != null && (
+            <VoltButton
+              size="sm"
+              variant="secondary"
+              disabled={test.isPending}
+              onClick={() => void runTest()}
+            >
+              测试
+            </VoltButton>
+          )}
+          <VoltButton size="sm" variant="primary" onClick={onOpen}>
+            {existing ? "更换" : "填入"}
+          </VoltButton>
+        </div>
+      </div>
+      {notice && <p className="mt-1 font-mono text-[12px] text-text-2">{notice}</p>}
+    </article>
+  );
+}
+
+function ProviderConfigModal({
+  schema,
+  providers,
+  onClose,
+  onNotice,
+}: {
+  schema: ProviderSchema;
+  providers: AdminProvider[];
+  onClose: () => void;
+  onNotice: (key: string, msg: string) => void;
+}) {
+  const create = useCreateProvider();
+  const update = useUpdateProvider();
+  const remove = useDeleteProvider();
+  const toggle = useToggleProvider();
+  const schemaKey = `${schema.category}/${schema.name}`;
+  const matches = rowsFor(schema, providers);
+  const initialDraft = loadDraft(schemaKey);
+  const [instanceDraft, setInstanceDraft] = useState<string | null>(() => initialDraft?.instanceDraft ?? null);
+  const [mode, setMode] = useState<"demo" | "live" | null>(() => initialDraft?.mode ?? null);
+  const [message, setMessage] = useState(() => (initialDraft ? "已恢复上次未保存的输入草稿（不含密钥原文）。" : ""));
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const defaultInstance = String(matches[0]?.instance_name ?? schema.name);
+  const instanceName = instanceDraft ?? defaultInstance;
+  const resolvedName = instanceName.trim() || schema.name;
+  const existing = schema.category === "llm"
+    ? matches.find((row) => String(row.instance_name) === resolvedName)
+    : matches[0];
+  const prior = configOf(existing);
+  const [priorityDraft, setPriorityDraft] = useState<string>(() =>
+    existing?.priority != null ? String(existing.priority) : "0",
+  );
+  const [routingRole, setRoutingRole] = useState<string>(() =>
+    typeof prior.routing_role === "string" && prior.routing_role ? prior.routing_role : "default",
+  );
+
+  const initialDefaults = useMemo(() => {
+    const d: Record<string, string> = {};
+    for (const field of schema.configFields) {
+      const current = prior[field.key];
+      d[field.key] = current != null && current !== "" ? String(current) : (field.defaultValue ?? "");
+    }
+    return d;
+  }, [schema.configFields, prior]);
+
+  const [values, setValues] = useState<Record<string, string>>(() => {
+    const next: Record<string, string> = {};
+    for (const field of schema.configFields) {
+      const drafted = initialDraft?.values?.[field.key];
+      next[field.key] = drafted != null && drafted !== "" ? drafted : (initialDefaults[field.key] ?? "");
+    }
+    return next;
+  });
+
+  useEffect(() => {
+    const changed =
+      instanceDraft !== null ||
+      mode !== null ||
+      schema.configFields.some((f) => (values[f.key] ?? "") !== (initialDefaults[f.key] ?? ""));
+    if (!changed) return;
+    const nonSecret: Record<string, string> = {};
+    for (const field of schema.configFields) {
+      if (values[field.key] != null) nonSecret[field.key] = values[field.key];
+    }
+    saveDraft(schemaKey, { values: nonSecret, instanceDraft, mode });
+  }, [schemaKey, schema.configFields, values, instanceDraft, mode, initialDefaults]);
+
+  const modeValue: "demo" | "live" = mode ?? (prior.mode === "live" ? "live" : "demo");
+  const binance = schema.category === "cex" && schema.name === "binance";
+  const alpaca = schema.category === "cex" && schema.name === "alpaca";
+  const busy = create.isPending || update.isPending || remove.isPending || toggle.isPending;
+
   async function save() {
-    const config = buildConfig(schema, values, prior, binance ? modeValue : null);
+    const modeArg = binance ? modeValue : alpaca ? (modeValue === "live" ? "live" : "demo") : null;
+    const config = buildConfig(schema, values, prior, modeArg);
+    if (alpaca) {
+      config.mode = modeValue === "live" ? "live" : "paper";
+    }
     const creds = buildCredentials(schema, values);
     const missingCreds = schema.credentialFields.filter((field) => field.required && !creds?.[field.key]);
     const missingConfig = schema.configFields.filter(
@@ -209,10 +629,15 @@ function ConnectionCard({ schema, providers }: { schema: ProviderSchema; provide
       setMessage("更换密钥时，必填项要一起填。留空则保持原密钥。");
       return;
     }
+    if (schema.category === "llm") {
+      config.routing_role = routingRole;
+    }
+    const parsedPriority = Number.parseInt(priorityDraft, 10);
     const body: Record<string, unknown> = {
       category: schema.category,
       provider_name: schema.name,
       enabled: true,
+      priority: Number.isFinite(parsedPriority) ? Math.min(Math.max(parsedPriority, 0), 10000) : 0,
       config,
     };
     if (schema.category === "llm") body.instance_name = resolvedName;
@@ -228,242 +653,234 @@ function ConnectionCard({ schema, providers }: { schema: ProviderSchema; provide
         for (const field of schema.credentialFields) delete cleared[field.key];
         return cleared;
       });
-      setOpen(false);
-      setMessage("已保存。密钥不会再显示。");
+      clearDraft(schemaKey);
+      onNotice(schemaKey, "已保存。密钥不会再显示。");
+      onClose();
     } catch (err) {
       setMessage(explain(err));
     }
   }
-
-  async function runTest() {
-    if (existing?.id == null) return;
-    try {
-      const result = await test.mutateAsync(Number(existing.id)) as {
-        success?: boolean;
-        error?: string | null;
-        status?: string;
-        latency_ms?: number | null;
-      };
-      setMessage(
-        result.success
-          ? `连接可用${result.latency_ms != null ? `，${result.latency_ms} ms` : ""}。`
-          : `测试没通过：${result.error || result.status || "未知原因"}`,
-      );
-    } catch (err) {
-      setMessage(explain(err));
-    }
-  }
-
-  const configured = badge.text === "已配置";
 
   return (
-    <GlareHover
-      width="100%"
-      height="100%"
-      borderRadius="12px"
-      background="#0f1218"
-      borderColor={configured ? "rgba(20,200,120,0.28)" : "rgba(255,255,255,0.08)"}
-      glareColor="#e5a93c"
-      glareOpacity={0.12}
-    >
-      <article className="obsidian-hairline flex h-full w-full flex-col justify-between gap-3 px-4 py-4">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <StatusMark
-              status={configured ? "done" : existing?.enabled === false ? "cancelled" : "running"}
-              size={14}
-              color={configured ? "#14c878" : "#e5a93c"}
-            />
-            <h3 className="text-[15px] font-semibold text-text">{schema.label}</h3>
-            <span className="font-mono text-[10px] tracking-wide text-text-3">
-              {CATEGORY_LABELS[schema.category] ?? schema.category}
-            </span>
-            <span className={cn("ml-auto font-mono text-[10px] tracking-wide", badge.className)}>{badge.text}</span>
-          </div>
-          {chip && (
-            <div className="mt-1.5">
-              <span className="inline-block max-w-full truncate rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] text-text-2">
-                {chip}
-              </span>
-            </div>
-          )}
-          <p className="mt-2 text-[13px] leading-5 text-text-2">{purpose}</p>
-          {existing?.last_error != null && String(existing.last_error) !== "" && (
-            <p className="mt-1 font-mono text-[11px] text-bear">{String(existing.last_error)}</p>
-          )}
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
-          <div>
-            {href && hrefLabel ? (
-              <a
-                href={href}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1 rounded-lg border border-border bg-surface px-2.5 py-1.5 font-mono text-[11.5px] text-text-2 transition hover:border-border-hover hover:text-text"
-              >
-                {hrefLabel}
-                <ExternalLink className="size-3" />
-              </a>
-            ) : (
-              <span className="font-mono text-[10.5px] text-text-3">本地加密凭据托管</span>
-            )}
-          </div>
+    <ObsidianModal
+      open
+      onClose={() => {
+        setConfirmDelete(false);
+        onClose();
+      }}
+      tone="amber"
+      maxWidth="max-w-[500px]"
+      eyebrow={`PROVIDER CONFIG · ${CATEGORY_LABELS[schema.category] ?? schema.category}`}
+      title={`${schema.label} 凭据与接入参数`}
+      subtitle="密钥仅在保存时提交后端加密落盘，页面不再回显原文。"
+      footer={
+        <div className="flex w-full flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             {existing?.id != null && (
               <VoltButton
                 size="sm"
                 variant="secondary"
                 disabled={busy}
-                onClick={() => void runTest()}
+                onClick={() => toggle.mutate({ id: Number(existing.id), enable: existing.enabled === false })}
               >
-                测试
+                {existing.enabled === false ? "启用" : "停用"}
               </VoltButton>
             )}
-            <SpecularButton
-              size="sm"
-              tint="#e5a93c"
-              tintOpacity={0.28}
-              onClick={openForm}
-            >
-              {existing ? "更换" : "填入"}
-            </SpecularButton>
+            {existing?.id != null && !confirmDelete && (
+              <VoltButton size="sm" variant="ghost" onClick={() => setConfirmDelete(true)}>
+                删除
+              </VoltButton>
+            )}
+            {existing?.id != null && confirmDelete && (
+              <VoltButton
+                size="sm"
+                variant="danger"
+                disabled={busy}
+                onClick={async () => {
+                  try {
+                    await remove.mutateAsync(Number(existing.id));
+                    onNotice(schemaKey, "已删除。");
+                    setConfirmDelete(false);
+                    onClose();
+                  } catch (err) {
+                    setMessage(explain(err));
+                  }
+                }}
+              >
+                确认删除
+              </VoltButton>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            <VoltButton size="sm" variant="secondary" onClick={onClose}>
+              取消
+            </VoltButton>
+            <VoltButton size="sm" variant="primary" disabled={busy} onClick={() => void save()}>
+              {busy ? "保存中" : "保存配置"}
+            </VoltButton>
           </div>
         </div>
-
-        {open && (
-          <ObsidianModal
-            open
-            onClose={() => {
-              setOpen(false);
-              setConfirmDelete(false);
-            }}
-            tone="amber"
-            maxWidth="max-w-[500px]"
-            eyebrow={`PROVIDER CONFIG · ${CATEGORY_LABELS[schema.category] ?? schema.category}`}
-            title={`${schema.label} 凭据与接入参数`}
-            subtitle="密钥仅在保存时提交后端加密落盘，页面不再回显原文。"
-            footer={
-              <div className="flex w-full flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  {existing?.id != null && (
-                    <VoltButton
-                      size="sm"
-                      variant="secondary"
-                      disabled={busy}
-                      onClick={() => toggle.mutate({ id: Number(existing.id), enable: existing.enabled === false })}
-                    >
-                      {existing.enabled === false ? "启用" : "停用"}
-                    </VoltButton>
-                  )}
-                  {existing?.id != null && !confirmDelete && (
-                    <VoltButton size="sm" variant="ghost" onClick={() => setConfirmDelete(true)}>
-                      删除
-                    </VoltButton>
-                  )}
-                  {existing?.id != null && confirmDelete && (
-                    <VoltButton
-                      size="sm"
-                      variant="danger"
-                      disabled={busy}
-                      onClick={async () => {
-                        try {
-                          await remove.mutateAsync(Number(existing.id));
-                          setOpen(false);
-                          setConfirmDelete(false);
-                          setMessage("已删除。");
-                        } catch (err) {
-                          setMessage(explain(err));
-                        }
-                      }}
-                    >
-                      确认删除
-                    </VoltButton>
-                  )}
-                </div>
-                <div className="flex items-center gap-2">
-                  <VoltButton variant="secondary" onClick={() => setOpen(false)}>取消</VoltButton>
-                  <SpecularButton
-                    size="sm"
-                    tint="#e5a93c"
-                    tintOpacity={0.32}
-                    disabled={busy}
-                    onClick={() => void save()}
-                  >
-                    {busy ? "保存中" : "保存配置"}
-                  </SpecularButton>
-                </div>
-              </div>
-            }
-          >
-            <div className="grid gap-3.5">
-              {schema.category === "llm" && (
-                <label className="block">
-                  <span className="font-mono text-[11px] text-text-3">实例名</span>
-                  <input
-                    value={instanceName}
-                    onChange={(e) => setInstanceDraft(e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2 font-mono text-[13px] text-text outline-none focus:border-accent/60"
-                  />
-                  {matches.length > 1 && (
-                    <div className="mt-2 flex flex-wrap gap-2">
-                      {matches.map((row) => (
-                        <button
-                          key={String(row.id)}
-                          type="button"
-                          onClick={() => setInstanceDraft(String(row.instance_name ?? resolvedName))}
-                          className="rounded border border-border px-2 py-1 font-mono text-[11px] text-text-2"
-                        >
-                          {String(row.instance_name ?? schema.name)}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </label>
-              )}
-              {binance && (
-                <div>
-                  <span className="mb-1.5 block font-mono text-[11px] text-text-3">接入环境</span>
-                  <RubberSegment
-                    items={[
-                      { value: "demo", label: "Demo 模拟" },
-                      { value: "live", label: "主站实盘" },
-                    ]}
-                    value={modeValue}
-                    onChange={(v) => setMode(v as "demo" | "live")}
-                    size="sm"
-                    trackColor="#141821"
-                    thumbColor="#e5a93c"
-                    textColor="#949ba6"
-                    activeTextColor="#08090c"
-                  />
-                </div>
-              )}
-              {schema.configFields.filter((field) => !(binance && field.key === "base_url")).map((field) => (
-                <FieldInput
-                  key={field.key}
-                  field={field}
-                  value={values[field.key] ?? ""}
-                  onChange={(value) => setValues((prev) => ({ ...prev, [field.key]: value }))}
-                />
-              ))}
-              {schema.credentialFields.map((field) => (
-                <FieldInput
-                  key={field.key}
-                  field={field}
-                  value={values[field.key] ?? ""}
-                  onChange={(value) => setValues((prev) => ({ ...prev, [field.key]: value }))}
-                />
-              ))}
-              {existing && schema.credentialFields.length > 0 && (
-                <p className="font-mono text-[11px] text-text-3">密钥留空则保持原值。更换时必填项要一起填。</p>
-              )}
-              {message && <p className="font-mono text-[12px] text-accent-text">{message}</p>}
-            </div>
-          </ObsidianModal>
+      }
+    >
+      <div className="grid gap-3.5">
+        {schema.category === "llm" && schema.name === "openrouter" && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-accent/30 bg-accent-soft/50 px-3 py-2.5">
+            <span className="text-[12px] text-accent-text">免手动复制 Key：直接跳转 OpenRouter 授权并自动回填</span>
+            <VoltButton size="sm" variant="primary" icon={<KeyRound />} onClick={() => void startOpenRouterOAuth()}>
+              一键授权登录 OpenRouter
+            </VoltButton>
+          </div>
         )}
-        {message && !open && <p className="mt-3 font-mono text-[12px] text-text-2">{message}</p>}
-      </article>
-    </GlareHover>
+        {schema.category === "llm" && (
+          <label className="block">
+            <span className="font-mono text-[11px] text-text-3">实例名</span>
+            <input
+              value={instanceName}
+              onChange={(e) => setInstanceDraft(e.target.value)}
+              className="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2 font-mono text-[13px] text-text outline-none focus:border-accent/60"
+            />
+            {matches.length > 1 && (
+              <div className="mt-2 flex flex-wrap gap-2">
+                {matches.map((row) => (
+                  <button
+                    key={String(row.id)}
+                    type="button"
+                    onClick={() => setInstanceDraft(String(row.instance_name ?? resolvedName))}
+                    className="rounded border border-border px-2 py-1 font-mono text-[11px] text-text-2"
+                  >
+                    {String(row.instance_name ?? schema.name)}
+                  </button>
+                ))}
+              </div>
+            )}
+          </label>
+        )}
+        {(binance || alpaca) && (
+          <div>
+            <span className="mb-1.5 block font-mono text-[11px] text-text-3">接入环境</span>
+            <RubberSegment
+              items={[
+                { value: "demo", label: alpaca ? "Paper 美股模拟" : "Demo 模拟" },
+                { value: "live", label: "主站实盘" },
+              ]}
+              value={modeValue}
+              onChange={(v) => setMode(v as "demo" | "live")}
+              size="sm"
+              trackColor="#141821"
+              thumbColor="#e5a93c"
+              textColor="#949ba6"
+              activeTextColor="#08090c"
+            />
+          </div>
+        )}
+        {schema.configFields.filter((field) => !(binance && field.key === "base_url")).map((field) => (
+          <FieldInput
+            key={field.key}
+            field={field}
+            value={values[field.key] ?? ""}
+            onChange={(value) => setValues((prev) => ({ ...prev, [field.key]: value }))}
+          />
+        ))}
+        {schema.credentialFields.map((field) => (
+          <FieldInput
+            key={field.key}
+            field={field}
+            value={values[field.key] ?? ""}
+            onChange={(value) => setValues((prev) => ({ ...prev, [field.key]: value }))}
+          />
+        ))}
+        <div className="grid grid-cols-1 gap-3 border-t border-border/70 pt-3 sm:grid-cols-2">
+          <label className="block">
+            <span className="font-mono text-[11px] text-text-3">路由权重 Priority（越高越优先，0~10000）</span>
+            <input
+              type="number"
+              min={0}
+              max={10000}
+              value={priorityDraft}
+              onChange={(e) => setPriorityDraft(e.target.value)}
+              className="mt-1 w-full rounded border border-border bg-bg px-3 py-2 font-mono text-[13px] text-text outline-none focus:border-accent-text"
+            />
+          </label>
+          {schema.category === "llm" && (
+            <label className="block">
+              <span className="font-mono text-[11px] text-text-3">模型调度角色</span>
+              <select
+                value={routingRole}
+                onChange={(e) => setRoutingRole(e.target.value)}
+                className="mt-1 w-full rounded border border-border bg-bg px-3 py-2 font-mono text-[13px] text-text outline-none focus:border-accent-text"
+              >
+                <option value="default">default · 主力默认</option>
+                <option value="fast">fast · 快扫 / 舆情摘要</option>
+                <option value="reasoning">reasoning · 深度辩论推理</option>
+                <option value="fallback">fallback · 自动故障备胎</option>
+              </select>
+            </label>
+          )}
+        </div>
+        {existing && schema.credentialFields.length > 0 && (
+          <p className="font-mono text-[11px] text-text-3">密钥留空则保持原值。更换时必填项要一起填。</p>
+        )}
+        {message && <p className="font-mono text-[12px] text-accent-text">{message}</p>}
+      </div>
+    </ObsidianModal>
+  );
+}
+
+function BulkImportModal({
+  onClose,
+  onImported,
+}: {
+  onClose: () => void;
+  onImported: (msg: string) => void;
+}) {
+  const bulkMut = useBulkImportProviders();
+  const [rawText, setRawText] = useState("");
+  const [err, setErr] = useState("");
+
+  const submit = async () => {
+    if (!rawText.trim()) return;
+    setErr("");
+    try {
+      const res = await bulkMut.mutateAsync(rawText);
+      onImported(
+        `批量导入完成：成功配置 ${res.imported_count} 个连接（${res.imported.map((i) => i.provider_name).join(" / ") || "无"}）` +
+          (res.skipped_keys.length ? `；跳过未识别键 ${res.skipped_keys.join(", ")}` : ""),
+      );
+      onClose();
+    } catch (e) {
+      setErr(explain(e));
+    }
+  };
+
+  return (
+    <ObsidianModal
+      open
+      onClose={onClose}
+      tone="amber"
+      maxWidth="max-w-[540px]"
+      eyebrow="BULK IMPORT · 批量导入"
+      title="粘贴 .env 或 JSON 一次配齐数据源"
+      subtitle="支持 DEEPSEEK_API_KEY、OPENAI_API_KEY、XAI_API_KEY、OPENROUTER_API_KEY、DINGTALK_WEBHOOK、WECOM_WEBHOOK、BINANCE_API_KEY 等环境变量，提交后按加密规范落库。"
+      footer={
+        <>
+          <VoltButton size="sm" variant="secondary" onClick={onClose}>取消</VoltButton>
+          <VoltButton size="sm" variant="primary" disabled={bulkMut.isPending || !rawText.trim()} onClick={() => void submit()}>
+            {bulkMut.isPending ? "导入中…" : "解析并批量导入"}
+          </VoltButton>
+        </>
+      }
+    >
+      <div className="space-y-3">
+        <textarea
+          rows={8}
+          value={rawText}
+          onChange={(e) => setRawText(e.target.value)}
+          placeholder={"DEEPSEEK_API_KEY=sk-...\nXAI_API_KEY=xai-...\nWECOM_WEBHOOK=https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=..."}
+          className="w-full rounded-lg border border-border bg-surface px-3 py-2 font-mono text-[12px] text-text outline-none focus:border-accent/60"
+        />
+        {err && <p className="font-mono text-[12px] text-bear">{err}</p>}
+      </div>
+    </ObsidianModal>
   );
 }
 
@@ -538,6 +955,9 @@ function summaryChip(schema: ProviderSchema, row?: AdminProvider): string | null
   if (schema.category === "cex" && schema.name === "binance" && row) {
     return config.mode === "live" ? "主站" : "Demo";
   }
+  if (schema.category === "cex" && schema.name === "alpaca" && row) {
+    return config.mode === "live" ? "实盘" : "Paper 模拟";
+  }
   const raw = config.model ?? config.deployment ?? config.symbols ?? config.host;
   if (typeof raw !== "string" || raw.trim() === "") return null;
   return raw.length > 48 ? `${raw.slice(0, 48)}…` : raw;
@@ -571,7 +991,9 @@ function buildConfig(
   }
   if (mode) {
     config.mode = mode;
-    config.base_url = mode === "demo" ? "https://demo-api.binance.com/api" : "https://api.binance.com/api";
+    if (schema.name === "binance") {
+      config.base_url = mode === "demo" ? "https://demo-api.binance.com/api" : "https://api.binance.com/api";
+    }
   }
   return config;
 }

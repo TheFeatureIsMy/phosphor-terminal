@@ -15,6 +15,7 @@ import {
   useStartPaper,
 } from "@/lib/hooks";
 import { defaultExchangeForMarket, useMarketScope } from "@/lib/market";
+import { useThesisStore } from "@/lib/thesisStore";
 import { useTheme } from "@/theme/ThemeProvider";
 import { useToast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
@@ -39,7 +40,9 @@ export function LiveIgnitionDrawer({
   const { notify } = useToast();
   const { isDark } = useTheme();
   const { market, meta } = useMarketScope();
-  const watchSymbols = meta.watchSymbols;
+  const { excludedSymbols } = useThesisStore();
+  const cleanWatch = meta.watchSymbols.filter((s) => !excludedSymbols.includes(s));
+  const watchSymbols = cleanWatch.length > 0 ? cleanWatch : meta.watchSymbols;
   const { data: readiness } = useLiveReadiness();
   const { data: exec } = useExecutionCenter();
   const startPaper = useStartPaper();

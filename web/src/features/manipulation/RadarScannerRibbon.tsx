@@ -67,12 +67,16 @@ export function RadarScannerRibbon({
     const map = new Map<string, RibbonSlot>();
 
     for (const h of hits) {
+      const rawScore = Number(
+        h.score ?? Math.min(96, Math.max(40, 52 + ((h.volume_ratio ?? 1) - 1) * 14))
+      );
+      const dir = h.direction ?? (Number(h.change_24h_pct ?? 0) >= 0 ? "long" : "short");
       map.set(h.symbol, {
         label: shortTicker(h.symbol),
         symbol: h.symbol,
-        score: Math.min(100, Math.max(0, Math.round(h.score))),
+        score: Math.min(100, Math.max(0, Math.round(rawScore))),
         hasSignal: true,
-        direction: h.direction,
+        direction: dir,
       });
     }
     for (const s of scores) {

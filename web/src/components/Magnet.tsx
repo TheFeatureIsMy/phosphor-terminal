@@ -145,8 +145,9 @@ const Magnet = ({
   const settings: Settings = {
     padding: Math.max(0, padding),
     disabled,
-    strength: Math.max(0.1, magnetStrength),
-    maxOffset,
+    // magnetStrength acts as a divisor in (dx / strength); clamp >= 1.5 and default maxOffset to 6px so buttons never flee the cursor
+    strength: Math.max(1.5, magnetStrength),
+    maxOffset: maxOffset ?? 6,
     exclusive,
     axis,
     tilt,

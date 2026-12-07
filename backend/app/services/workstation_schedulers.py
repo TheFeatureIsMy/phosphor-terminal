@@ -54,6 +54,19 @@ class ManipulationWatcherScheduler:
             except asyncio.TimeoutError:
                 pass
 
+    def _resolve_symbols(self, db) -> list[str]:
+        from app.services.system_settings import SystemSettingsService
+
+        try:
+            row = SystemSettingsService().get(db, "manipulation.watch_symbols")
+            if row and isinstance(row.value, dict):
+                raw = row.value.get("symbols")
+                if isinstance(raw, list) and raw:
+                    return [str(s).strip() for s in raw if str(s).strip()]
+        except Exception:
+            pass
+        return list(self._symbols)
+
     def run_once(self) -> int:
         from app.routers.manipulation import _sync_case_from_scan
         from app.services.manipulation.radar_service import build_live_radar_service
@@ -61,7 +74,7 @@ class ManipulationWatcherScheduler:
         scanned = 0
         with self._session_factory() as db:
             svc = build_live_radar_service(db, tenant_id=None)
-            for sym in self._symbols:
+            for sym in self._resolve_symbols(db):
                 try:
                     res = svc.scan_symbol(sym, "1h")
                     _sync_case_from_scan(db, None, sym, res)
@@ -221,3 +234,114 @@ class MarketScannerScheduler:
                     logger.debug("Scanner profile %s skipped: %s", prof.id, exc)
             db.commit()
         return executed
+
+
+class PaperSignalMarkToMarketScheduler:
+    """Periodically marks open PaperSignalPosition rows to live market prices & triggers SL/TP exits."""
+
+    def __init__(self, interval_s: int = 15, session_factory: Callable | None = None) -> None:
+        self._interval = interval_s
+        self._session_factory = session_factory or WorkerSessionLocal
+        self._stop = asyncio.Event()
+        self._task: asyncio.Task | None = None
+
+    async def start(self) -> None:
+        if self._interval <= 0 or self._task is not None:
+            return
+        self._task = asyncio.create_task(self._loop(), name="paper-signal-mtm")
+        logger.info("PaperSignalMarkToMarketScheduler started (interval=%ds)", self._interval)
+
+    async def stop(self) -> None:
+        if self._task is None:
+            return
+        self._stop.set()
+        try:
+            await asyncio.wait_for(self._task, timeout=10.0)
+        except asyncio.TimeoutError:
+            self._task.cancel()
+        self._task = None
+
+    async def _loop(self) -> None:
+        from app.routers.websocket import manager
+
+        while not self._stop.is_set():
+            try:
+                res = await asyncio.to_thread(self.run_once)
+                if (res.get("updated", 0) > 0 or res.get("closed", 0) > 0) and manager.subscriber_count("paper_positions") > 0:
+                    await manager.broadcast("paper_positions", res)
+            except Exception as exc:
+                logger.warning("PaperSignalMarkToMarket tick failed: %s", exc)
+            try:
+                await asyncio.wait_for(self._stop.wait(), timeout=float(self._interval))
+                return
+            except asyncio.TimeoutError:
+                pass
+
+    def run_once(self) -> dict[str, int]:
+        from sqlalchemy import inspect
+        from app.services.paper_signal_service import PaperSignalService
+
+        with self._session_factory() as db:
+            if not inspect(db.get_bind()).has_table("paper_signal_positions"):
+                return {"open": 0, "updated": 0, "closed": 0}
+            res = PaperSignalService(db).refresh_open_positions()
+            db.commit()
+            return res
+
+
+def ensure_default_scanner_profiles(
+    db,
+    *,
+    tenant_id: int | None = None,
+    auto_paper: bool = True,
+) -> list[dict]:
+    """Create default 24/7 scanner profiles for Crypto & Equities if none exist for this scope."""
+    from app.models.scanner import MarketScannerProfile
+
+    q = db.query(MarketScannerProfile)
+    if tenant_id is not None:
+        q = q.filter(MarketScannerProfile.tenant_id == tenant_id)
+    else:
+        q = q.filter(MarketScannerProfile.tenant_id.is_(None))
+    existing = q.all()
+    if existing:
+        return [{"id": str(p.id), "name": p.name, "market_id": p.market_id, "enabled": p.enabled} for p in existing]
+
+    defaults = [
+        MarketScannerProfile(
+            tenant_id=tenant_id,
+            name="Crypto 24/7 放量异动巡检",
+            preset_id="volume_surge",
+            market_id="crypto",
+            exchange="binance",
+            quote_asset="USDT",
+            min_24h_volume=10_000_000.0,
+            max_spread_bps=35.0,
+            exclude_stables=True,
+            top_k=5,
+            cooldown_minutes=60,
+            auto_signal=True,
+            auto_paper=auto_paper,
+            enabled=True,
+        ),
+        MarketScannerProfile(
+            tenant_id=tenant_id,
+            name="全市场权益相对强弱巡检",
+            preset_id="rs_leaders",
+            market_id="all",
+            exchange="binance",
+            quote_asset="USDT",
+            min_24h_volume=10_000_000.0,
+            max_spread_bps=50.0,
+            exclude_stables=True,
+            top_k=5,
+            cooldown_minutes=120,
+            auto_signal=True,
+            auto_paper=auto_paper,
+            enabled=True,
+        ),
+    ]
+    for p in defaults:
+        db.add(p)
+    db.flush()
+    return [{"id": str(p.id), "name": p.name, "market_id": p.market_id, "enabled": p.enabled} for p in defaults]

@@ -12,11 +12,15 @@ from app.services.providers.categories.llm.moonshot import MoonshotProvider
 from app.services.providers.categories.llm.gemini import GeminiProvider
 from app.services.providers.categories.llm.groq import GroqProvider
 from app.services.providers.categories.llm.azure_openai import AzureOpenAIProvider
+from app.services.providers.categories.llm.xai_grok import XAIGrokProvider
+from app.services.providers.categories.llm.openrouter import OpenRouterProvider
+from app.services.providers.categories.llm.local_bridge import LocalBridgeProvider
 
 
 for _cls in (
     OpenAIProvider, AnthropicProvider, OllamaProvider,
     DeepSeekProvider, QwenProvider, ZhipuProvider, MoonshotProvider,
     GeminiProvider, GroqProvider, AzureOpenAIProvider,
+    XAIGrokProvider, OpenRouterProvider, LocalBridgeProvider,
 ):
     registry.register(_cls)

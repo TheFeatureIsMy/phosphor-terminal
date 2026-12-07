@@ -33,9 +33,10 @@ class LiveMarketDataAdapter(MarketDataAdapter):
     def get_ohlcv(self, symbol: str, timeframe: str, limit: int = 100) -> list[dict[str, Any]]:
         import asyncio
         import concurrent.futures
+        from app.services.equity_market_data import is_equity_symbol
 
         market = self._get_market()
-        if not market.available:
+        if not is_equity_symbol(symbol) and not market.available:
             raise RuntimeError("ccxt not installed — live market data unavailable")
 
         def _fetch() -> list[dict[str, Any]]:

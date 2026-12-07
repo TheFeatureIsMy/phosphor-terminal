@@ -302,7 +302,7 @@ def build_offline_benchmark_universe(
 class MarketSnapshotService:
     """Ingests, caches, and serves normalized whole-market snapshots."""
 
-    def __init__(self, cache_ttl_s: float = 45.0) -> None:
+    def __init__(self, cache_ttl_s: float = 20.0) -> None:
         self._ttl_s = cache_ttl_s
 
     @staticmethod
@@ -400,6 +400,12 @@ class MarketSnapshotService:
             funding_rates=funding_map,
         )
 
+    def fetch_live_equity_tickers(self, market_id: str = "all") -> list[dict[str, Any]]:
+        """Fetch real-time/latest equity snapshots (A-share, HK, US) from public endpoints."""
+        from app.services.equity_market_data import fetch_equity_batch_snapshots
+
+        return fetch_equity_batch_snapshots(market_id=market_id)
+
     def get_or_refresh_snapshot(
         self,
         *,
@@ -416,32 +422,50 @@ class MarketSnapshotService:
         cache_k = self.cache_key(market_id, exchange)
         now_ts = time.time()
         skip_live = (not force_refresh) and (_FAILED_FETCH_UNTIL.get(cache_k, 0.0) > now_ts)
+        in_pytest = bool(os.environ.get("PYTEST_CURRENT_TEST"))
 
-        if (not items or force_refresh) and market_id in ("crypto", "all") and not skip_live:
-            import os
-            exchanges_to_try = [exchange]
-            if exchange.lower() == "binance" and not os.environ.get("PYTEST_CURRENT_TEST"):
-                exchanges_to_try.extend(["okx", "bitget"])
+        if (not items or force_refresh) and not skip_live:
+            live_parts: list[dict[str, Any]] = []
             used_exchange = exchange
-            for cand_ex in exchanges_to_try:
+
+            if market_id in ("crypto", "all"):
+                exchanges_to_try = [exchange]
+                if exchange.lower() == "binance" and not in_pytest:
+                    exchanges_to_try.extend(["okx", "bitget"])
+                for cand_ex in exchanges_to_try:
+                    try:
+                        live_crypto = self.fetch_live_crypto_tickers(exchange_id=cand_ex)
+                        if live_crypto:
+                            live_parts.extend(live_crypto)
+                            used_exchange = cand_ex
+                            self.set_cached_snapshot(live_crypto, market_id="crypto", exchange=exchange, source_mode="live_exchange")
+                            break
+                    except Exception as exc:
+                        logger.info("Full-market live fetch unavailable (%s/%s): %s", market_id, cand_ex, exc)
+
+            if market_id in ("a_share", "us_stock", "hk_stock", "all") and not in_pytest:
                 try:
-                    live_items = self.fetch_live_crypto_tickers(exchange_id=cand_ex)
-                    if live_items:
-                        items = live_items
-                        used_exchange = cand_ex
-                        mode = "live_exchange"
-                        ts = time.time()
-                        _FAILED_FETCH_UNTIL.pop(cache_k, None)
-                        self.set_cached_snapshot(items, market_id="crypto", exchange=exchange, source_mode=mode)
-                        if db is not None and persist_top_n > 0:
-                            self.persist_snapshot(db, items, limit=persist_top_n)
-                        break
+                    live_equities = self.fetch_live_equity_tickers(market_id=market_id)
+                    if live_equities:
+                        live_parts.extend(live_equities)
+                        for eq_mkt in ("a_share", "us_stock", "hk_stock"):
+                            sub = [r for r in live_equities if r.get("market_id") == eq_mkt]
+                            if sub:
+                                self.set_cached_snapshot(sub, market_id=eq_mkt, exchange=exchange, source_mode="live_exchange")
                 except Exception as exc:
-                    logger.info("Full-market live fetch unavailable (%s/%s): %s", market_id, cand_ex, exc)
-            if not items:
-                _FAILED_FETCH_UNTIL[cache_k] = time.time() + 45.0
-            else:
+                    logger.info("Equity live snapshot unavailable (%s): %s", market_id, exc)
+
+            if live_parts:
+                items = live_parts
+                mode = "live_exchange"
+                ts = time.time()
                 exchange = used_exchange
+                _FAILED_FETCH_UNTIL.pop(cache_k, None)
+                self.set_cached_snapshot(items, market_id=market_id, exchange=exchange, source_mode=mode)
+                if db is not None and persist_top_n > 0:
+                    self.persist_snapshot(db, items, limit=persist_top_n)
+            else:
+                _FAILED_FETCH_UNTIL[cache_k] = time.time() + 45.0
 
         # Fallback to latest DB snapshot before checking offline benchmark
         if not items and db is not None:
@@ -507,29 +531,39 @@ class MarketSnapshotService:
         exchange: str = "binance",
         limit: int = 200,
     ) -> list[dict[str, Any]]:
-        latest_ts = (
-            db.query(MarketUniverseSnapshot.captured_at)
-            .filter(
-                MarketUniverseSnapshot.market_id == market_id,
-                MarketUniverseSnapshot.exchange == exchange,
+        if market_id == "all":
+            rows = (
+                db.query(MarketUniverseSnapshot)
+                .order_by(MarketUniverseSnapshot.captured_at.desc(), MarketUniverseSnapshot.quote_volume_24h.desc())
+                .limit(limit)
+                .all()
             )
-            .order_by(MarketUniverseSnapshot.captured_at.desc())
-            .limit(1)
-            .scalar()
-        )
-        if latest_ts is None:
-            return []
-        rows = (
-            db.query(MarketUniverseSnapshot)
-            .filter(
+            seen_syms: set[str] = set()
+            deduped = []
+            for r in rows:
+                if r.symbol not in seen_syms:
+                    seen_syms.add(r.symbol)
+                    deduped.append(r)
+            rows = deduped
+            latest_ts = rows[0].captured_at if rows else None
+        else:
+            q = db.query(MarketUniverseSnapshot.captured_at).filter(
                 MarketUniverseSnapshot.market_id == market_id,
-                MarketUniverseSnapshot.exchange == exchange,
+            )
+            if market_id == "crypto":
+                q = q.filter(MarketUniverseSnapshot.exchange == exchange)
+            latest_ts = q.order_by(MarketUniverseSnapshot.captured_at.desc()).limit(1).scalar()
+            if latest_ts is None:
+                return []
+            rows_q = db.query(MarketUniverseSnapshot).filter(
+                MarketUniverseSnapshot.market_id == market_id,
                 MarketUniverseSnapshot.captured_at == latest_ts,
             )
-            .order_by(MarketUniverseSnapshot.quote_volume_24h.desc())
-            .limit(limit)
-            .all()
-        )
+            if market_id == "crypto":
+                rows_q = rows_q.filter(MarketUniverseSnapshot.exchange == exchange)
+            rows = rows_q.order_by(MarketUniverseSnapshot.quote_volume_24h.desc()).limit(limit).all()
+        if not rows:
+            return []
         return [
             {
                 "market_id": r.market_id,

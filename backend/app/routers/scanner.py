@@ -365,6 +365,42 @@ def create_scanner_profile(
     return {"id": str(prof.id), "name": prof.name, "preset_id": prof.preset_id, "enabled": prof.enabled}
 
 
+@router.post("/profiles/bootstrap")
+def bootstrap_scanner_profiles(
+    auto_paper: bool = Query(default=True),
+    run_now: bool = Query(default=False),
+    db: Session = Depends(get_db),
+    tenant_raw: str | None = Depends(get_current_tenant_id),
+):
+    from app.services.workstation_schedulers import ensure_default_scanner_profiles
+
+    tid = _tenant_int(tenant_raw)
+    profiles = ensure_default_scanner_profiles(db, tenant_id=tid, auto_paper=auto_paper)
+    scans_executed = 0
+    if run_now:
+        svc = MarketScannerService()
+        for p in profiles:
+            if not p.get("enabled"):
+                continue
+            try:
+                svc.run_scan(
+                    db,
+                    tenant_id=tid,
+                    profile_id=uuid.UUID(p["id"]),
+                    preset_id="volume_surge" if p["market_id"] == "crypto" else "rs_leaders",
+                    market_id=p["market_id"],
+                    top_k=5,
+                    cooldown_minutes=60,
+                    auto_signal=True,
+                    auto_paper=auto_paper,
+                )
+                scans_executed += 1
+            except Exception:
+                pass
+    db.commit()
+    return {"profiles": profiles, "scans_executed": scans_executed}
+
+
 @router.delete("/profiles/{profile_id}")
 def delete_scanner_profile(
     profile_id: uuid.UUID,

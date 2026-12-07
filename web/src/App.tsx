@@ -1,6 +1,5 @@
 import { lazy, Suspense, useEffect, useState, type ComponentType } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
-import AnimatedContent from "@/components/AnimatedContent";
 import GradualBlur from "@/components/GradualBlur";
 import LatticeLoader from "@/components/LatticeLoader";
 import LightRays from "@/components/LightRays";
@@ -15,6 +14,7 @@ import { InviteAcceptPage, LoginPage } from "@/features/auth";
 import { getAuthToken } from "@/lib/api";
 import { MarketScopeProvider } from "@/lib/market";
 import { ALL_ROUTES } from "@/lib/nav";
+import { ThesisProvider } from "@/lib/thesisStore";
 import { ToastProvider } from "@/lib/toast";
 import { useZenMode, ZenProvider } from "@/lib/zen";
 import { LandingPage } from "@/pages/Landing/LandingPage";
@@ -153,14 +153,7 @@ function ShellFrame({
       <main className={`relative z-10 flex min-h-0 flex-1 flex-col overflow-y-auto ${zenMode ? "pb-[24px]" : "pb-[116px]"}`}>
         <ErrorBoundary resetKey={pathname}>
           <Suspense fallback={<PageLoader />}>
-            <AnimatedContent
-              key={pathname}
-              trigger="mount"
-              distance={6}
-              duration={0.2}
-              blur={0}
-              className="flex min-h-0 w-full flex-1 flex-col"
-            >
+            <div key={pathname} className="flex min-h-0 w-full flex-1 flex-col">
               <Routes>
                 <Route path="/" element={<CombatTerminalPage />} />
                 {ALL_ROUTES.filter((r) => r.id !== "dashboard").map((r) => {
@@ -177,7 +170,7 @@ function ShellFrame({
                   <Route key={from} path={from} element={<Navigate to={to} replace />} />
                 ))}
               </Routes>
-            </AnimatedContent>
+            </div>
           </Suspense>
         </ErrorBoundary>
       </main>
@@ -233,14 +226,16 @@ function Shell() {
   return (
     <ToastProvider>
       <MarketScopeProvider>
-        <ZenProvider>
-          <ShellFrame
-            paletteOpen={paletteOpen}
-            setPaletteOpen={setPaletteOpen}
-            ignitionOpen={ignitionOpen}
-            setIgnitionOpen={setIgnitionOpen}
-          />
-        </ZenProvider>
+        <ThesisProvider>
+          <ZenProvider>
+            <ShellFrame
+              paletteOpen={paletteOpen}
+              setPaletteOpen={setPaletteOpen}
+              ignitionOpen={ignitionOpen}
+              setIgnitionOpen={setIgnitionOpen}
+            />
+          </ZenProvider>
+        </ThesisProvider>
       </MarketScopeProvider>
     </ToastProvider>
   );

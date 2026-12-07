@@ -101,3 +101,62 @@ class OpenAICompatibleChatMixin:
             temperature=temperature,
             max_tokens=max_tokens,
         )
+
+
+class OpenAICompatibleProviderBase(OpenAICompatibleChatMixin):
+    """Shared base for OpenAI-compatible LLM adapters (/models health check + chat)."""
+
+    requires_api_key: bool = True
+
+    async def test_connection(self, credentials: dict, config: dict):
+        from app.services.providers.base import HealthCheckResult, ProviderStatus
+        from app.services.providers.runtime import RateLimitParser
+
+        api_key = str(credentials.get("api_key") or "").strip()
+        if self.requires_api_key and not api_key:
+            return HealthCheckResult(
+                success=False,
+                status=ProviderStatus.ERROR,
+                error="api_key required",
+                latency_ms=None,
+                rate_limit=None,
+            )
+        cfg = self.config_schema.model_validate(config or {})
+        url = f"{cfg.base_url.rstrip('/')}/models"
+        headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+        timeout = aiohttp.ClientTimeout(total=float(getattr(cfg, "timeout_s", 10.0) or 10.0))
+        connector = aiohttp.TCPConnector(ssl=client_ssl_context())
+        start = time.monotonic()
+        try:
+            async with aiohttp.ClientSession(timeout=timeout, connector=connector) as session:
+                async with session.get(url, headers=headers) as resp:
+                    latency = int((time.monotonic() - start) * 1000)
+                    rl = RateLimitParser.parse(dict(resp.headers))
+                    if resp.status == 200:
+                        return HealthCheckResult(
+                            success=True,
+                            status=ProviderStatus.ACTIVE,
+                            latency_ms=latency,
+                            rate_limit=rl,
+                        )
+                    body = await resp.text()
+                    status = ProviderStatus.INACTIVE if resp.status in (401, 403) else ProviderStatus.ERROR
+                    return HealthCheckResult(
+                        success=False,
+                        status=status,
+                        latency_ms=latency,
+                        error=f"HTTP {resp.status}: {body[:120]}",
+                    )
+        except Exception as exc:
+            return HealthCheckResult(
+                success=False,
+                status=ProviderStatus.ERROR,
+                latency_ms=None,
+                error=str(exc)[:200],
+            )
+
+    async def fetch_rate_limit(self, credentials: dict, config: dict):
+        return None
+
+    def mask_config(self, config: dict) -> dict:
+        return dict(config)

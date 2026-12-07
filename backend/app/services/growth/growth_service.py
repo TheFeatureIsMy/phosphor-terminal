@@ -263,5 +263,40 @@ class GrowthService:
             .where(ExecutionTrade.closed_at >= start)
             .where(ExecutionTrade.closed_at <= end)
             .where(ExecutionTrade.status == "closed")
-         )
-        return list(self._db.scalars(stmt).all())
+        )
+        trades = list(self._db.scalars(stmt).all())
+        if trades:
+            return trades
+
+        # Fallback: include closed PaperSignalPosition records so Paper signals feed Growth Evolution
+        from types import SimpleNamespace
+        from app.domain.paper_signal import PaperSignalPosition
+
+        start_naive = start.replace(tzinfo=None) if start.tzinfo else start
+        end_naive = end.replace(tzinfo=None) if end.tzinfo else end
+        paper_rows = (
+            self._db.query(PaperSignalPosition)
+            .filter(
+                PaperSignalPosition.status == "closed",
+                PaperSignalPosition.closed_at.isnot(None),
+            )
+            .all()
+        )
+        projected: list[Any] = []
+        for p in paper_rows:
+            c_at = p.closed_at.replace(tzinfo=None) if p.closed_at and p.closed_at.tzinfo else p.closed_at
+            o_at = p.opened_at.replace(tzinfo=None) if p.opened_at and p.opened_at.tzinfo else p.opened_at
+            if c_at is None or not (start_naive <= c_at <= end_naive):
+                continue
+            projected.append(
+                SimpleNamespace(
+                    symbol=p.symbol,
+                    profit_pct=float(p.pnl_pct or 0.0) / 100.0,
+                    profit_abs=float(p.pnl_usdt or 0.0),
+                    opened_at=o_at,
+                    closed_at=c_at,
+                    status="closed",
+                    strategy_run_id=None,
+                )
+            )
+        return projected

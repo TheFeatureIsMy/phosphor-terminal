@@ -167,6 +167,12 @@ def client(test_engine, monkeypatch):
     # steal a command before the test polls it. Disable them for this fixture.
     import asyncio
 
+    from app.services.workstation_schedulers import (
+        ManipulationWatcherScheduler,
+        MarketScannerScheduler,
+        PaperSignalMarkToMarketScheduler,
+        ScheduledAgentRunner,
+    )
     from app.workers.trade_sync_loop import TradeSyncLoop
     from app.workers.worker_loop import CommandWorkerLoop
 
@@ -178,6 +184,10 @@ def client(test_engine, monkeypatch):
 
     monkeypatch.setattr(CommandWorkerLoop, "start", _noop_start)
     monkeypatch.setattr(TradeSyncLoop, "start", _noop_start)
+    monkeypatch.setattr(ManipulationWatcherScheduler, "start", _noop_start)
+    monkeypatch.setattr(ScheduledAgentRunner, "start", _noop_start)
+    monkeypatch.setattr(MarketScannerScheduler, "start", _noop_start)
+    monkeypatch.setattr(PaperSignalMarkToMarketScheduler, "start", _noop_start)
     monkeypatch.setattr("app.main.run_binance_ticker_stream", _noop_ticker)
     # BackgroundLoops imported the function into its own module namespace.
     monkeypatch.setattr("app.runtime_loops.run_binance_ticker_stream", _noop_ticker)

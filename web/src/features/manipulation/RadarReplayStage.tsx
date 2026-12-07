@@ -87,7 +87,7 @@ export function RadarReplayStage({
         `/api/v2/trace/candles?symbol=${encodeURIComponent(symbol)}&timeframe=${encodeURIComponent(timeframe)}`
       ),
     retry: false,
-    refetchInterval: 30_000,
+    refetchInterval: 12_000,
   });
 
   const candles = candlesQ.data?.candles ?? [];

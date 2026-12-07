@@ -310,138 +310,27 @@ def live() -> dict:
     }
 
 
-_EASTMONEY_KLT = {
-    "1m": "1",
-    "5m": "5",
-    "15m": "15",
-    "30m": "30",
-    "1h": "60",
-    "4h": "60",
-    "12h": "101",
-    "1d": "101",
-}
-
-
-def _parse_em_time(raw_dt: str) -> int:
-    from datetime import datetime, timezone
-    s = raw_dt.strip()
-    fmt = "%Y-%m-%d %H:%M" if " " in s else "%Y-%m-%d"
-    # Eastmoney timestamps are Beijing/exchange string wall-clock times; parse deterministically as UTC epoch for charting
-    return int(datetime.strptime(s, fmt).replace(tzinfo=timezone.utc).timestamp())
-
-
 def _is_equity_symbol(sym_upper: str) -> bool:
-    return (
-        sym_upper.endswith(".SH")
-        or sym_upper.endswith(".SZ")
-        or sym_upper.endswith(".HK")
-        or ("/" not in sym_upper and not sym_upper.endswith(("USDT", "USDC", "BUSD", "BTC")))
-    )
+    from app.services.equity_market_data import is_equity_symbol
 
-
-def _fetch_tencent_klines(sym_upper: str) -> list[dict]:
-    """Fast free fallback klines via Tencent Finance (supports A-share, HK, US tickers)."""
-    if sym_upper.endswith(".SH"):
-        codes = [f"sh{sym_upper[:-3]}"]
-    elif sym_upper.endswith(".SZ"):
-        codes = [f"sz{sym_upper[:-3]}"]
-    elif sym_upper.endswith(".HK"):
-        codes = [f"hk{sym_upper[:-3].zfill(5)}"]
-    else:
-        ticker = sym_upper.split(".")[0]
-        codes = [f"us{ticker}.OQ", f"us{ticker}.N", f"us{ticker}"]
-
-    for code in codes:
-        try:
-            url = f"https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={code},day,,,160,qfq"
-            payload = _curl_json(url, timeout=2.5)
-            item = ((payload or {}).get("data") or {}).get(code)
-            if not isinstance(item, dict):
-                continue
-            rows = item.get("qfqday") or item.get("day") or []
-            bars: list[dict] = []
-            for row in rows:
-                if not isinstance(row, list) or len(row) < 5:
-                    continue
-                bars.append(
-                    {
-                        "time": _parse_em_time(str(row[0])),
-                        "open": float(row[1]),
-                        "close": float(row[2]),
-                        "high": float(row[3]),
-                        "low": float(row[4]),
-                        "volume": float(row[5]) if len(row) > 5 and row[5] is not None else 0.0,
-                    }
-                )
-            if bars:
-                return bars
-        except Exception:
-            continue
-    return []
+    return is_equity_symbol(sym_upper)
 
 
 def _fetch_equity_klines(sym_upper: str, timeframe: str) -> list[dict]:
-    import urllib.parse
-    is_cn_hk = sym_upper.endswith((".SH", ".SZ", ".HK"))
-    # For US equities, Tencent Finance resolves reliably in <0.4s; try it first, then Eastmoney.
-    if not is_cn_hk:
-        bars = _fetch_tencent_klines(sym_upper)
-        if bars:
-            return bars
+    from app.services.equity_market_data import fetch_equity_klines
 
-    klt = _EASTMONEY_KLT.get(timeframe, "15")
-    if sym_upper.endswith(".SH"):
-        secids = [f"1.{sym_upper[:-3]}"]
-    elif sym_upper.endswith(".SZ"):
-        secids = [f"0.{sym_upper[:-3]}"]
-    elif sym_upper.endswith(".HK"):
-        code = sym_upper[:-3].zfill(5)
-        secids = [f"116.{code}"]
-    else:
-        ticker = sym_upper.split(".")[0]
-        secids = [f"105.{ticker}", f"106.{ticker}", f"107.{ticker}"]
-
-    for secid in secids:
-        try:
-            url = (
-                "https://push2his.eastmoney.com/api/qt/stock/kline/get?"
-                + urllib.parse.urlencode(
-                    {
-                        "secid": secid,
-                        "fields1": "f1,f2,f3,f4,f5,f6",
-                        "fields2": "f51,f52,f53,f54,f55,f56",
-                        "klt": klt,
-                        "fqt": "1",
-                        "end": "20500101",
-                        "lmt": "240",
-                    }
-                )
-            )
-            payload = _curl_json(url, timeout=2.0)
-            klines = ((payload or {}).get("data") or {}).get("klines")
-            if isinstance(klines, list) and klines:
-                bars = []
-                for line in klines:
-                    parts = str(line).split(",")
-                    if len(parts) < 6:
-                        continue
-                    bars.append(
-                        {
-                            "time": _parse_em_time(parts[0]),
-                            "open": float(parts[1]),
-                            "close": float(parts[2]),
-                            "high": float(parts[3]),
-                            "low": float(parts[4]),
-                            "volume": float(parts[5]),
-                        }
-                    )
-                if bars:
-                    return bars
-        except Exception:
-            if not is_cn_hk:
-                break
-            continue
-    return _fetch_tencent_klines(sym_upper) if is_cn_hk else []
+    bars = fetch_equity_klines(sym_upper, timeframe=timeframe, limit=240)
+    return [
+        {
+            "time": b["time"],
+            "open": b["open"],
+            "close": b["close"],
+            "high": b["high"],
+            "low": b["low"],
+            "volume": b["volume"],
+        }
+        for b in bars
+    ]
 
 
 @router.get("/candles")
@@ -503,7 +392,27 @@ def candles(timeframe: str = "5m", symbol: str = "BTC/USDT") -> dict:
                     key=lambda r: r["time"],
                 )
         except Exception as exc:
-            raise HTTPException(status_code=503, detail="klines unavailable") from exc
+            parsed = []
+    if not parsed:
+        # Fallback to MarketDataService (OKX / Bitget / SQLite cache)
+        try:
+            from app.services.market_data import market_data_service
+
+            bars = market_data_service.get_ohlcv_sync(symbol, timeframe, limit=200)
+            if bars:
+                parsed = [
+                    {
+                        "time": int(int(b["timestamp"]) // 1000) if int(b["timestamp"]) > 10_000_000_000 else int(b["timestamp"]),
+                        "open": float(b["open"]),
+                        "high": float(b["high"]),
+                        "low": float(b["low"]),
+                        "close": float(b["close"]),
+                        "volume": float(b["volume"]),
+                    }
+                    for b in bars
+                ]
+        except Exception:
+            parsed = []
     if not parsed:
         raise HTTPException(status_code=503, detail="klines unavailable")
     _kline_cache[cache_key] = (time.time(), parsed)

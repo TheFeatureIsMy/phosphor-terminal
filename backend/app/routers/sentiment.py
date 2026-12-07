@@ -134,7 +134,7 @@ def summary(db: Session = Depends(get_db)):
     records = db.query(SentimentData).order_by(SentimentData.timestamp.desc()).limit(100).all()
     if not records:
         result = get_sentiment_summary()
-        result["data_source"] = freqtrade_db.source_status(simulated=True)
+        result["data_source"] = freqtrade_db.source_status(simulated=bool(result.get("simulated", True)))
         return result
     symbols = list(set(r.symbol for r in records))
     by_symbol: dict[str, list[float]] = {s: [] for s in symbols}

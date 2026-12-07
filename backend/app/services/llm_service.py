@@ -67,23 +67,27 @@ class LLMService:
     def get_usage_stats(self) -> dict[str, Any]:
         return {"calls": 0, "tokens": 0, "providers": {}}
 
-    def select_provider(
+    def select_candidates(
         self,
         db,
         instance_name: str | None = None,
         provider_name: str | None = None,
-    ) -> ProviderConfig | None:
+        role: str | None = None,
+    ) -> list[ProviderConfig]:
         rows = self._config_service.list(
             db,
             category=ProviderCategory.LLM.value,
             enabled_only=True,
             tenant_id=self._tenant_id,
         )
-        candidates = [r for r in rows if r.enabled and r.credential_status == "configured"]
+        candidates = [
+            r for r in rows
+            if r.enabled and (r.credential_status == "configured" or r.provider_name in ("ollama", "local_bridge"))
+        ]
         if instance_name:
             matched = [r for r in candidates if r.instance_name == instance_name]
             if matched:
-                candidates = matched
+                return matched
         elif provider_name:
             matched = [
                 r for r in candidates
@@ -92,9 +96,26 @@ class LLMService:
             if matched:
                 candidates = matched
         if not candidates:
-            return None
-        candidates.sort(key=lambda r: r.priority)
-        return candidates[0]
+            return []
+
+        def _score(r: ProviderConfig) -> tuple[int, int, int]:
+            cfg = r.config or {}
+            role_match = 1 if (role and str(cfg.get("routing_role") or "").lower() == role.lower()) else 0
+            active_score = 1 if r.is_active else 0
+            return (role_match, active_score, int(r.priority or 0))
+
+        candidates.sort(key=_score, reverse=True)
+        return candidates
+
+    def select_provider(
+        self,
+        db,
+        instance_name: str | None = None,
+        provider_name: str | None = None,
+        role: str | None = None,
+    ) -> ProviderConfig | None:
+        cands = self.select_candidates(db, instance_name=instance_name, provider_name=provider_name, role=role)
+        return cands[0] if cands else None
 
     async def chat(
         self,
@@ -103,50 +124,53 @@ class LLMService:
         max_tokens: int = 4096,
         instance_name: str | None = None,
         provider_name: str | None = None,
+        role: str | None = None,
     ) -> LLMResponse:
-        """Send chat messages to the selected LLM provider and return response.
-
-        Selects the requested or highest-priority enabled+configured LLM provider from DB.
-        Raises RuntimeError if no configured provider or adapter cannot chat.
-        """
+        """Send chat messages to the selected LLM provider with automatic fallback to backup models."""
         from app.database import SessionLocal
 
         with SessionLocal() as db:
-            provider_config = self.select_provider(
-                db, instance_name=instance_name, provider_name=provider_name,
+            candidates = self.select_candidates(
+                db, instance_name=instance_name, provider_name=provider_name, role=role,
             )
 
-        if provider_config is None:
+        if not candidates:
             raise RuntimeError("No LLM provider configured. Add one via Settings > LLM Providers.")
 
-        # Get the adapter from registry
-        adapter = registry.get(ProviderCategory.LLM, provider_config.provider_name)
-        if adapter is None or not hasattr(adapter, "chat"):
-            raise RuntimeError(f"Provider {provider_config.provider_name} does not support chat")
-
-        # Decrypt with the row's tenant key (legacy rows fall back to master).
-        try:
-            credentials = self._config_service.decrypt_credentials(provider_config) or {}
-        except Exception:
-            credentials = {}
-
-        config = provider_config.config or {}
-
-        result = await adapter.chat(
-            messages=messages,
-            credentials=credentials,
-            config=config,
-            temperature=temperature,
-            max_tokens=max_tokens,
-        )
-
-        return LLMResponse(
-            content=result["content"],
-            model=result.get("model", ""),
-            provider=provider_config.provider_name,
-            tokens_used=result.get("tokens_used", 0),
-            latency_ms=result.get("latency_ms", 0),
-        )
+        last_exc: Exception | None = None
+        for provider_config in candidates:
+            adapter = registry.get(ProviderCategory.LLM, provider_config.provider_name)
+            if adapter is None or not hasattr(adapter, "chat"):
+                continue
+            try:
+                credentials = self._config_service.decrypt_credentials(provider_config) or {}
+            except Exception:
+                credentials = {}
+            config = provider_config.config or {}
+            try:
+                result = await adapter.chat(
+                    messages=messages,
+                    credentials=credentials,
+                    config=config,
+                    temperature=temperature,
+                    max_tokens=max_tokens,
+                )
+                return LLMResponse(
+                    content=result["content"],
+                    model=result.get("model", ""),
+                    provider=provider_config.provider_name,
+                    tokens_used=result.get("tokens_used", 0),
+                    latency_ms=result.get("latency_ms", 0),
+                )
+            except Exception as exc:
+                last_exc = exc
+                logger.warning(
+                    "LLM failover triggered after %s/%s error: %s",
+                    provider_config.provider_name,
+                    provider_config.instance_name,
+                    exc,
+                )
+        raise last_exc or RuntimeError("All configured LLM providers failed")
 
     def providers(self) -> list[Any]:
         return [

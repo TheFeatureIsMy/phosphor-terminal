@@ -18,7 +18,6 @@ import Counter from "@/components/Counter";
 import CountUp from "@/components/CountUp";
 import FuseButton from "@/components/FuseButton";
 import LatticeLoader from "@/components/LatticeLoader";
-import Magnet from "@/components/Magnet";
 import RubberSegment from "@/components/RubberSegment";
 import SpecularButton from "@/components/SpecularButton";
 import SpotlightCard from "@/components/SpotlightCard";
@@ -30,7 +29,9 @@ import { VoltButton } from "@/components/shell/VoltButton";
 import { VoltCard } from "@/components/shell/VoltCard";
 import { WorkbenchEmbedProvider } from "@/components/shell/WorkbenchSection";
 import { api } from "@/lib/api";
+import { useMarketTickStream } from "@/lib/useMarketStream";
 import {
+  useBootstrapScannerProfiles,
   useClosePaperSignal,
   useDashboard,
   useDashboardKPIs,
@@ -42,6 +43,7 @@ import {
   useOrdersPositions,
   usePaperSignalPositions,
   usePromoteScannerHit,
+  useRefreshPaperPositions,
   useRunMarketScan,
   useScannerHits,
   useScannerPresets,
@@ -50,6 +52,7 @@ import {
   useSignalTransition,
 } from "@/lib/hooks";
 import { currencyPrefixForSymbol, getSectorMeta, symbolMatchesMarket, useMarketScope } from "@/lib/market";
+import { useThesisStore } from "@/lib/thesisStore";
 import { useToast } from "@/lib/toast";
 import type { MarketBreadthSummary, MarketScanResponse, ScannerHitItem, SectorHeatmapEntry } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -97,6 +100,7 @@ export default function CombatTerminalPage() {
   const { zenMode } = useZenMode();
   const { isDark } = useTheme();
   const { market, meta } = useMarketScope();
+  const { demoMode, setDemoMode, excludedSymbols, setBasketSymbols } = useThesisStore();
 
   const [tab, setTab] = useUrlTab("combat", TABS);
   const [scanPreset, setScanPreset] = useState<string>("volume_surge");
@@ -132,10 +136,13 @@ export default function CombatTerminalPage() {
   const { data: hotspots } = useHotspotsFeed(undefined, undefined);
   const { data: structure } = useMarketStructure(symbol, timeframe);
   const { data: signals } = useSignals();
-  const { data: paperResp } = usePaperSignalPositions("open", false);
+  const { data: paperResp } = usePaperSignalPositions("open", true);
   const { data: book } = useOrdersPositions();
+  const marketStream = useMarketTickStream(true);
 
   const marketScanMut = useRunMarketScan();
+  const bootstrapScannerMut = useBootstrapScannerProfiles();
+  const refreshPaperMut = useRefreshPaperPositions();
   const promoteHitMut = usePromoteScannerHit();
   const { data: scannerPresetsResp } = useScannerPresets();
   const { data: scannerHitsResp } = useScannerHits(scanPreset, 30, market, localSector);
@@ -144,12 +151,12 @@ export default function CombatTerminalPage() {
   const closePaperMut = useClosePaperSignal();
 
   const snapshotQ = useQuery({
-    queryKey: ["combat", "universe-snapshot", market, localSector],
+    queryKey: ["combat", "universe-snapshot", market, localSector, demoMode],
     queryFn: () => {
       const qs = new URLSearchParams({
         market_id: market,
         sector_id: localSector,
-        allow_offline_benchmark: "true",
+        allow_offline_benchmark: String(demoMode),
         limit: "50",
       });
       if (meta.quoteAsset !== "*") qs.set("quote_asset", meta.quoteAsset);
@@ -164,11 +171,11 @@ export default function CombatTerminalPage() {
         items: ScannerHitItem[];
       }>(`/api/v2/scanner/snapshot?${qs.toString()}`);
     },
-    staleTime: 25_000,
-    refetchInterval: 45_000,
+    staleTime: 5_000,
+    refetchInterval: 10_000,
   });
 
-  const triggerFullMarketScan = (allowOffline = true) => {
+  const triggerFullMarketScan = (allowOffline = demoMode) => {
     marketScanMut.mutate(
       {
         preset_id: scanPreset,
@@ -231,14 +238,19 @@ export default function CombatTerminalPage() {
       if (!mktOk || !secOk || !queryOk || seen.has(item.symbol)) continue;
       seen.add(item.symbol);
       const persisted = hitBySym.get(item.symbol);
+      const wsTick = marketStream.ticksBySymbol[item.symbol];
+      const livePrice = wsTick && wsTick.price > 0 ? wsTick.price : item.price;
+      const liveChg = wsTick && Number.isFinite(wsTick.change_24h_pct) ? wsTick.change_24h_pct : item.change_24h_pct;
       out.push({
         ...item,
         id: item.id ?? persisted?.id,
+        price: livePrice,
+        change_24h_pct: liveChg,
         score: item.score ?? persisted?.score ?? Math.min(96, Math.max(45, 52 + (item.volume_ratio - 1) * 14)),
       });
     }
     return out;
-  }, [lastScan, scanPreset, snapshotQ.data, scannerHitsResp, market, localSector, customPair]);
+  }, [lastScan, scanPreset, snapshotQ.data, scannerHitsResp, market, localSector, customPair, marketStream.ticksBySymbol]);
 
   const candlesQ = useQuery({
     queryKey: ["combat", "candles", symbol, timeframe],
@@ -247,10 +259,21 @@ export default function CombatTerminalPage() {
         `/api/v2/trace/candles?symbol=${encodeURIComponent(symbol)}&timeframe=${encodeURIComponent(timeframe)}`
       ),
     retry: false,
-    refetchInterval: 30_000,
+    refetchInterval: 10_000,
   });
 
-  const candles = candlesQ.data?.candles ?? [];
+  const candles = useMemo(() => {
+    const base = candlesQ.data?.candles ?? [];
+    const tick = marketStream.ticksBySymbol[symbol];
+    if (!tick || tick.price <= 0 || base.length === 0) return base;
+    const next = base.slice();
+    const tail = { ...next[next.length - 1] };
+    tail.close = tick.price;
+    tail.high = Math.max(tail.high, tick.price);
+    tail.low = Math.min(tail.low, tick.price);
+    next[next.length - 1] = tail;
+    return next;
+  }, [candlesQ.data?.candles, marketStream.ticksBySymbol, symbol]);
   const lastBar = candles.length > 0 ? candles[candles.length - 1] : null;
   const firstBar = candles.length > 0 ? candles[0] : null;
   const rangePct =
@@ -356,17 +379,25 @@ export default function CombatTerminalPage() {
   };
 
   const launchUniverseBacktest = () => {
+    const cleanRows = screenerRows
+      .map((r) => r.symbol)
+      .filter((s) => !excludedSymbols.includes(s));
+    if (cleanRows.length > 0) {
+      setBasketSymbols(cleanRows.slice(0, 8));
+    }
     const qs = new URLSearchParams({
       tab: "backtest",
       universe: "1",
       market,
       sector: localSector,
     });
-    if (screenerRows.length > 0) {
-      qs.set("symbols", screenerRows.slice(0, 8).map((r) => r.symbol).join(","));
+    if (cleanRows.length > 0) {
+      qs.set("symbols", cleanRows.slice(0, 8).join(","));
     }
     navigate(`/factory?${qs.toString()}`);
   };
+
+  const activeSourceMode = lastScan?.source_mode ?? snapshotQ.data?.source_mode ?? "unavailable";
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -382,21 +413,92 @@ export default function CombatTerminalPage() {
         ]}
         trailing={
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setDemoMode(!demoMode)}
+              title="默认严格使用真实行情；如网络受限可开启离线演练基准"
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 font-mono text-[10.5px] font-semibold transition",
+                activeSourceMode === "offline_benchmark" || demoMode
+                  ? "border-warn/50 bg-warn/10 text-warn"
+                  : activeSourceMode === "live_exchange"
+                  ? "border-bull/40 bg-bull-soft text-bull"
+                  : "border-border bg-surface text-text-3"
+              )}
+            >
+              <span
+                className={cn(
+                  "size-1.5 rounded-full",
+                  activeSourceMode === "offline_benchmark" || demoMode
+                    ? "bg-warn"
+                    : activeSourceMode === "live_exchange"
+                    ? "bg-bull"
+                    : "bg-text-3"
+                )}
+              />
+              {activeSourceMode === "offline_benchmark"
+                ? "离线演练基准"
+                : activeSourceMode === "live_exchange"
+                ? marketStream.connected
+                  ? "WS 秒级实时"
+                  : "LIVE 实时源"
+                : demoMode
+                ? "演练模式 ON"
+                : "仅真实行情"}
+              {(marketStream.lastTickAt > 0 || snapshotQ.dataUpdatedAt > 0) && (
+                <span className="ml-1 opacity-75">
+                  · {new Date(Math.max(marketStream.lastTickAt, snapshotQ.dataUpdatedAt)).toLocaleTimeString([], { hour12: false })}
+                </span>
+              )}
+            </button>
+            <VoltButton
+              size="sm"
+              variant="secondary"
+              disabled={bootstrapScannerMut.isPending}
+              onClick={() =>
+                bootstrapScannerMut.mutate(
+                  { autoPaper: true, runNow: true },
+                  {
+                    onSuccess: (r) =>
+                      notify(
+                        "24/7 自动巡检已激活",
+                        `已启用 ${r.profiles.length} 条巡检计划 · 立即扫描 ${r.scans_executed} 轮并开启 Paper 盯盘`,
+                        "bull"
+                      ),
+                    onError: (e) => notify("激活巡检失败", e instanceof Error ? e.message : "请重试", "bear"),
+                  }
+                )
+              }
+            >
+              <Play className="size-3.5" />
+              {bootstrapScannerMut.isPending ? "启动中…" : "激活 24/7 自动巡检"}
+            </VoltButton>
             <VoltButton
               size="sm"
               variant="secondary"
               disabled={marketScanMut.isPending}
-              onClick={() => triggerFullMarketScan(true)}
+              onClick={() => triggerFullMarketScan(demoMode)}
             >
               <Radar className="size-3.5" />
               {marketScanMut.isPending ? "扫描中…" : "扫描更新全市场"}
             </VoltButton>
-            <Magnet padding={24} magnetStrength={0.22}>
-              <SpecularButton size="sm" tint="#e5a93c" tintOpacity={0.32} onClick={launchUniverseBacktest}>
-                <Layers className="size-3.5" />
-                <span>组合回测当前机会池</span>
-              </SpecularButton>
-            </Magnet>
+            <VoltButton
+              size="sm"
+              variant="ghost"
+              disabled={refreshPaperMut.isPending}
+              onClick={() =>
+                refreshPaperMut.mutate(undefined, {
+                  onSuccess: (r) =>
+                    notify("Paper 盯盘已刷新", `在跑 ${r.open} · 更新 ${r.updated} · 触发止盈止损 ${r.closed}`, "bull"),
+                })
+              }
+            >
+              盯盘刷新
+            </VoltButton>
+            <SpecularButton size="sm" tint="#e5a93c" tintOpacity={0.32} onClick={launchUniverseBacktest}>
+              <Layers className="size-3.5" />
+              <span>组合回测当前机会池</span>
+            </SpecularButton>
           </div>
         }
       />

@@ -7,10 +7,14 @@ from app.services.providers.categories.cex.freqtrade import FreqtradeProvider
 from app.services.providers.categories.cex.okx import OKXProvider
 from app.services.providers.categories.cex.bybit import BybitProvider
 from app.services.providers.categories.cex.bitget import BitgetProvider
+from app.services.providers.categories.cex.alpaca import AlpacaProvider
+from app.services.providers.categories.cex.longport import LongPortProvider
+from app.services.providers.categories.cex.qmt_bridge import QMTBridgeProvider
 
 
 for _cls in (
     BinanceProvider, FreqtradeProvider,
     OKXProvider, BybitProvider, BitgetProvider,
+    AlpacaProvider, LongPortProvider, QMTBridgeProvider,
 ):
     registry.register(_cls)

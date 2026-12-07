@@ -55,6 +55,16 @@ def list_paper_positions(
     return {"positions": positions, "total": len(positions)}
 
 
+@router.post("/paper-positions/refresh")
+def refresh_paper_positions(
+    db: Session = Depends(get_db),
+    tenant_raw: str | None = Depends(get_current_tenant_id),
+):
+    summary = PaperSignalService(db).refresh_open_positions(tenant_id=_tenant_int(tenant_raw))
+    db.commit()
+    return summary
+
+
 @router.get("/source-stats")
 def get_signal_source_stats(
     db: Session = Depends(get_db),
@@ -171,7 +181,6 @@ def close_paper_position(
         raise HTTPException(status_code=404, detail=str(e))
     db.commit()
     return PaperSignalService.to_dict(pos)
-    return signal
 
 
 @router.post("/conflict-check", response_model=SignalConflictCheckResponse)

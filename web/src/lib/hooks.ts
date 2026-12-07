@@ -69,14 +69,17 @@ import type {
 
 export function useDashboard() {
   return useQuery({
-    placeholderData: keepPreviousData,    queryKey: ["overview", "dashboard"],
+    placeholderData: keepPreviousData,
+    queryKey: ["overview", "dashboard"],
     queryFn: () => api.get<DashboardResponse>("/api/overview/dashboard"),
+    refetchInterval: 10_000,
   });
 }
 
 export function useGlobalStatus() {
   return useQuery({
-    placeholderData: keepPreviousData,    queryKey: ["overview", "global-status"],
+    placeholderData: keepPreviousData,
+    queryKey: ["overview", "global-status"],
     queryFn: () => api.get<GlobalStatusResponse>("/api/overview/global-status"),
     refetchInterval: 10_000,
   });
@@ -84,32 +87,39 @@ export function useGlobalStatus() {
 
 export function useLiveReadiness() {
   return useQuery({
-    placeholderData: keepPreviousData,    queryKey: ["overview", "live-readiness"],
+    placeholderData: keepPreviousData,
+    queryKey: ["overview", "live-readiness"],
     queryFn: () => api.get<LiveReadinessResponse>("/api/overview/live-readiness"),
+    refetchInterval: 15_000,
   });
 }
 
 export function useDashboardKPIs() {
   return useQuery({
-    placeholderData: keepPreviousData,    queryKey: ["dashboard", "kpis"],
+    placeholderData: keepPreviousData,
+    queryKey: ["dashboard", "kpis"],
     queryFn: () => api.get<DashboardKPIs>("/api/dashboard/kpis"),
+    refetchInterval: 10_000,
   });
 }
 
 export function useEquityCurve() {
   return useQuery({
-    placeholderData: keepPreviousData,    queryKey: ["dashboard", "equity-curve"],
+    placeholderData: keepPreviousData,
+    queryKey: ["dashboard", "equity-curve"],
     queryFn: () => api.get<EquityPoint[]>("/api/dashboard/equity-curve"),
-    staleTime: 60_000,
-    refetchInterval: 60_000,
+    staleTime: 30_000,
+    refetchInterval: 30_000,
   });
 }
 
 export function useSignals() {
   return useQuery({
-    placeholderData: keepPreviousData,    queryKey: ["signals", "list"],
+    placeholderData: keepPreviousData,
+    queryKey: ["signals", "list"],
     queryFn: () => api.get<SignalSummary[]>("/api/v2/signals"),
-     select: (d) => unwrapList<SignalSummary>(d),
+    select: (d) => unwrapList<SignalSummary>(d),
+    refetchInterval: 10_000,
   });
 }
 
@@ -124,7 +134,7 @@ export function useHotspotsFeed(symbol?: string, source?: string) {
       const q = sp.toString();
       return api.get<HotspotsFeedResponse>(`/api/v2/hotspots/feed${q ? `?${q}` : ""}`);
     },
-    refetchInterval: 60_000,
+    refetchInterval: 25_000,
   });
 }
 
@@ -141,6 +151,7 @@ export function usePaperSignalPositions(status?: string, refresh = false) {
         `/api/v2/signals/paper-positions${q ? `?${q}` : ""}`,
       );
     },
+    refetchInterval: 10_000,
   });
 }
 
@@ -164,74 +175,101 @@ export function useSignalSourceStats() {
     placeholderData: keepPreviousData,
     queryKey: ["signals", "source-stats"],
     queryFn: () => api.get<SignalSourceStatsResponse>("/api/v2/signals/source-stats"),
+    refetchInterval: 15_000,
   });
 }
 
 export function useExecutionCenter() {
   return useQuery({
-    placeholderData: keepPreviousData,    queryKey: ["execution", "center"],
+    placeholderData: keepPreviousData,
+    queryKey: ["execution", "center"],
     queryFn: () => api.get<ExecutionCenterResponse>("/api/execution/center"),
+    retry: false,
+    refetchInterval: (q) =>
+      q.state.error && typeof q.state.error === "object" && "status" in q.state.error && q.state.error.status === 403
+        ? false
+        : 8_000,
   });
 }
 
 export function useOrdersPositions() {
   return useQuery({
-    placeholderData: keepPreviousData,    queryKey: ["execution", "orders-positions"],
+    placeholderData: keepPreviousData,
+    queryKey: ["execution", "orders-positions"],
     queryFn: () => api.get<OrdersPositionsResponse>("/api/execution/positions"),
+    retry: false,
+    refetchInterval: (q) =>
+      q.state.error && typeof q.state.error === "object" && "status" in q.state.error && q.state.error.status === 403
+        ? false
+        : 8_000,
   });
 }
 
 export function useReconciliationBus() {
   return useQuery({
-    placeholderData: keepPreviousData,    queryKey: ["reconciliation", "bus"],
+    placeholderData: keepPreviousData,
+    queryKey: ["reconciliation", "bus"],
     queryFn: () => api.get<ReconciliationBusResponse>("/api/reconciliation/bus"),
+    refetchInterval: 15_000,
   });
 }
 
 export function useRiskOverview() {
   return useQuery({
-    placeholderData: keepPreviousData,    queryKey: ["risk", "overview"],
+    placeholderData: keepPreviousData,
+    queryKey: ["risk", "overview"],
     queryFn: () => api.get<RiskOverviewResponse>("/api/risk/overview"),
+    refetchInterval: 10_000,
   });
 }
 
 export function useStopProtection() {
   return useQuery({
-    placeholderData: keepPreviousData,    queryKey: ["risk", "stop-protection"],
+    placeholderData: keepPreviousData,
+    queryKey: ["risk", "stop-protection"],
     queryFn: () => api.get<StopProtectionResponse>("/api/risk/stop-protection"),
+    refetchInterval: 10_000,
   });
 }
 
 export function useCircuitBreakers() {
   return useQuery({
-    placeholderData: keepPreviousData,    queryKey: ["risk", "circuit-breakers"],
+    placeholderData: keepPreviousData,
+    queryKey: ["risk", "circuit-breakers"],
     queryFn: () => api.get<CircuitBreakersResponse>("/api/risk/circuit-breakers"),
+    refetchInterval: 10_000,
   });
 }
 
 export function useMarketStructure(symbol = "BTC/USDT", timeframe = "5m") {
   return useQuery({
-    placeholderData: keepPreviousData,    queryKey: ["structure", "market-view", symbol, timeframe],
+    placeholderData: keepPreviousData,
+    queryKey: ["structure", "market-view", symbol, timeframe],
     queryFn: () =>
       api.get<MarketStructureResponse>(
         `/api/structure/market-view?symbol=${encodeURIComponent(symbol)}&timeframe=${timeframe}`
       ),
+    refetchInterval: 15_000,
   });
 }
 
 export function useStructureMatrix(symbol = "BTC/USDT") {
   return useQuery({
-    placeholderData: keepPreviousData,    queryKey: ["structure", "matrix", symbol],
+    placeholderData: keepPreviousData,
+    queryKey: ["structure", "matrix", symbol],
     queryFn: () =>
       api.get<StructureMatrixResponse>(`/api/structure/matrix?symbol=${encodeURIComponent(symbol)}`),
+    refetchInterval: 15_000,
   });
 }
 
 export function useManipulationScores() {
   return useQuery({
-    placeholderData: keepPreviousData,    queryKey: ["manipulation", "scores"],
+    placeholderData: keepPreviousData,
+    queryKey: ["manipulation", "scores"],
     queryFn: () => api.get<ManipulationScore[]>("/api/v2/manipulation/scores"),
-     select: (d) => unwrapList<ManipulationScore>(d),
+    select: (d) => unwrapList<ManipulationScore>(d),
+    refetchInterval: 12_000,
   });
 }
 
@@ -242,6 +280,7 @@ export function useManipulationCases(activeOnly = true) {
     queryFn: () =>
       api.get<ManipulationCaseSummary[]>(`/api/v2/manipulation/cases?active_only=${activeOnly}`),
     select: (d) => unwrapList<ManipulationCaseSummary>(d),
+    refetchInterval: 15_000,
   });
 }
 
@@ -473,17 +512,25 @@ export function useStrategyRuns() {
 
 export function useAdminProviders() {
   return useQuery({
-    placeholderData: keepPreviousData,    queryKey: ["admin", "providers"],
+    placeholderData: keepPreviousData,
+    queryKey: ["admin", "providers"],
     queryFn: () => api.get<AdminProvider[]>("/api/admin/providers"),
-     select: (d) => unwrapList<AdminProvider>(d),
+    select: (d) => unwrapList<AdminProvider>(d),
+    staleTime: 30_000,
+    refetchInterval: false,
+    refetchOnWindowFocus: false,
   });
 }
 
 export function useSystemSettings() {
   return useQuery({
-    placeholderData: keepPreviousData,    queryKey: ["admin", "system-settings"],
+    placeholderData: keepPreviousData,
+    queryKey: ["admin", "system-settings"],
     queryFn: () => api.get<SystemSettingView[]>("/api/admin/system-settings"),
-     select: (d) => unwrapList<SystemSettingView>(d),
+    select: (d) => unwrapList<SystemSettingView>(d),
+    staleTime: 30_000,
+    refetchInterval: false,
+    refetchOnWindowFocus: false,
   });
 }
 
@@ -493,7 +540,10 @@ export function useCreateProvider() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (body: Record<string, unknown>) => api.post<AdminProvider>("/api/admin/providers", body),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin", "providers"] }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["admin", "providers"] });
+      void qc.invalidateQueries({ queryKey: ["admin", "providers-routing"] });
+    },
   });
 }
 
@@ -502,7 +552,10 @@ export function useUpdateProvider() {
   return useMutation({
     mutationFn: ({ id, ...body }: { id: number } & Record<string, unknown>) =>
       api.put<AdminProvider>(`/api/admin/providers/${id}`, body),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin", "providers"] }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["admin", "providers"] });
+      void qc.invalidateQueries({ queryKey: ["admin", "providers-routing"] });
+    },
   });
 }
 
@@ -510,7 +563,10 @@ export function useDeleteProvider() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: number) => api.del(`/api/admin/providers/${id}`),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin", "providers"] }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["admin", "providers"] });
+      void qc.invalidateQueries({ queryKey: ["admin", "providers-routing"] });
+    },
   });
 }
 
@@ -518,7 +574,10 @@ export function useTestProvider() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: number) => api.post(`/api/admin/providers/${id}/test`),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin", "providers"] }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["admin", "providers"] });
+      void qc.invalidateQueries({ queryKey: ["admin", "providers-routing"] });
+    },
   });
 }
 
@@ -527,7 +586,156 @@ export function useToggleProvider() {
   return useMutation({
     mutationFn: ({ id, enable }: { id: number; enable: boolean }) =>
       api.post(`/api/admin/providers/${id}/${enable ? "enable" : "disable"}`),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["admin", "providers"] });
+      void qc.invalidateQueries({ queryKey: ["admin", "providers-routing"] });
+    },
+  });
+}
+
+export function useDetectLocalRuntimes() {
+  return useMutation({
+    mutationFn: () =>
+      api.post<{
+        detected: Array<{
+          kind: string;
+          category: string;
+          provider_name: string;
+          label: string;
+          endpoint: string;
+          models: string[];
+          suggested_model?: string;
+          ready: boolean;
+        }>;
+        total: number;
+      }>("/api/admin/providers/detect-local"),
+  });
+}
+
+export function useBulkImportProviders() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (rawText: string) =>
+      api.post<{
+        imported: Array<{ category: string; provider_name: string; action: string }>;
+        imported_count: number;
+        skipped_keys: string[];
+      }>("/api/admin/providers/bulk-import", { raw_text: rawText }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["admin", "providers"] }),
+  });
+}
+
+export function useOpenRouterOAuthExchange() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { code: string; code_verifier: string; model?: string; instance_name?: string }) =>
+      api.post<AdminProvider>("/api/admin/providers/openrouter/oauth-exchange", body),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["admin", "providers"] });
+      void qc.invalidateQueries({ queryKey: ["admin", "providers-routing"] });
+    },
+  });
+}
+
+export function useProviderRoutingSummary() {
+  return useQuery({
+    placeholderData: keepPreviousData,
+    queryKey: ["admin", "providers-routing"],
+    queryFn: () => api.get<import("./types").ProviderRoutingSummary>("/api/admin/providers/routing-summary"),
+    refetchInterval: false,
+    refetchOnWindowFocus: false,
+  });
+}
+
+export function useSetPrimaryProvider() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => api.post<AdminProvider>(`/api/admin/providers/${id}/set-primary`),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["admin", "providers"] });
+      void qc.invalidateQueries({ queryKey: ["admin", "providers-routing"] });
+    },
+  });
+}
+
+export function useUpdateProviderRouting() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...body }: { id: number; priority?: number; is_active?: boolean; routing_role?: string; market_scope?: string }) =>
+      api.patch<AdminProvider>(`/api/admin/providers/${id}/routing`, body),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["admin", "providers"] });
+      void qc.invalidateQueries({ queryKey: ["admin", "providers-routing"] });
+    },
+  });
+}
+
+export function useManipulationWatchlist() {
+  return useQuery({
+    placeholderData: keepPreviousData,
+    queryKey: ["manipulation", "watchlist"],
+    queryFn: () => api.get<import("./types").RadarWatchlistResponse>("/api/v2/manipulation/watchlist"),
+    refetchInterval: false,
+    refetchOnWindowFocus: false,
+  });
+}
+
+export function useUpdateManipulationWatchlist() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { symbols: string[]; run_now?: boolean }) =>
+      api.put<import("./types").RadarWatchlistResponse>("/api/v2/manipulation/watchlist", body),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["manipulation"] });
+    },
+  });
+}
+
+export function useBrokerStatus() {
+  return useQuery({
+    placeholderData: keepPreviousData,
+    queryKey: ["brokers", "status"],
+    queryFn: () => api.get<import("./types").BrokerStatusResponse>("/api/v2/brokers/status"),
+    refetchInterval: 15_000,
+  });
+}
+
+export function useBrokerOverview(enabled = true) {
+  return useQuery({
+    placeholderData: keepPreviousData,
+    queryKey: ["brokers", "overview"],
+    queryFn: () => api.get<import("./types").BrokerOverviewResponse>("/api/v2/brokers/overview"),
+    enabled,
+    refetchInterval: 12_000,
+  });
+}
+
+export function useSubmitBrokerOrder() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: {
+      symbol: string;
+      side: "buy" | "sell";
+      qty: number;
+      order_type?: "market" | "limit";
+      limit_price?: number;
+      time_in_force?: "day" | "gtc";
+      provider_name?: string;
+    }) => api.post("/api/v2/brokers/orders", body),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["brokers"] });
+    },
+  });
+}
+
+export function useCancelBrokerOrder() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ provider_name, order_id }: { provider_name: string; order_id: string }) =>
+      api.del(`/api/v2/brokers/orders/${encodeURIComponent(provider_name)}/${encodeURIComponent(order_id)}`),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["brokers"] });
+    },
   });
 }
 
@@ -931,7 +1139,7 @@ export function useManipulationRadar() {
   return useQuery({
     queryKey: ["manipulation", "radar"],
     queryFn: () => api.get<ManipulationRadarOverview>("/api/v2/manipulation/radar"),
-    refetchInterval: 15_000,
+    refetchInterval: 12_000,
   });
 }
 
@@ -955,7 +1163,7 @@ export function useManipulationAlerts() {
   return useQuery({
     queryKey: ["manipulation", "alerts"],
     queryFn: async () => unwrapList<ManipulationAlertItem>(await api.get("/api/v2/manipulation/alerts?limit=20")),
-    refetchInterval: 20_000,
+    refetchInterval: 12_000,
   });
 }
 
@@ -963,7 +1171,7 @@ export function useManipulationSignals(profile: "conservative" | "aggressive" = 
   return useQuery({
     queryKey: ["manipulation", "signals", profile],
     queryFn: () => api.get<{ signals: ManipulationSignalItem[]; total: number; state?: string }>(`/api/v2/manipulation/signals?user_profile=${profile}`),
-    refetchInterval: 20_000,
+    refetchInterval: 15_000,
   });
 }
 
@@ -1376,7 +1584,7 @@ export function useScannerHits(presetId?: string, limit = 30, marketId?: string,
   return useQuery({
     queryKey: ["scanner", "hits", presetId ?? "all", marketId ?? "all", sectorId ?? "all", limit],
     queryFn: () => api.get<{ items: import("./types").ScannerHitItem[] }>(`/api/v2/scanner/hits?${qs.toString()}`),
-    refetchInterval: 20_000,
+    refetchInterval: 10_000,
   });
 }
 
@@ -1434,6 +1642,33 @@ export function useCreateScannerProfile() {
     mutationFn: (body: Record<string, unknown>) =>
       api.post<{ id: string; name: string }>("/api/v2/scanner/profiles", body),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["scanner", "profiles"] }),
+  });
+}
+
+export function useBootstrapScannerProfiles() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ autoPaper = true, runNow = true }: { autoPaper?: boolean; runNow?: boolean } = {}) =>
+      api.post<{ profiles: Array<{ id: string; name: string; market_id: string }>; scans_executed: number }>(
+        `/api/v2/scanner/profiles/bootstrap?auto_paper=${autoPaper}&run_now=${runNow}`,
+      ),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["scanner"] });
+      qc.invalidateQueries({ queryKey: ["signals"] });
+      qc.invalidateQueries({ queryKey: ["paper-signals"] });
+    },
+  });
+}
+
+export function useRefreshPaperPositions() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () =>
+      api.post<{ open: number; updated: number; closed: number }>("/api/v2/signals/paper-positions/refresh"),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["paper-signals"] });
+      qc.invalidateQueries({ queryKey: ["signals"] });
+    },
   });
 }
 

@@ -217,16 +217,26 @@ class LiveOrderbookAdapter(OrderbookAdapter):
         return [item[0] for item in list(ring)[-limit:]]
 
     def _fetch_ccxt_orderbook(self, symbol: str) -> dict[str, Any] | None:
-        try:
-            import ccxt
-            cls = getattr(ccxt, self._exchange_id, None)
-            if cls is None:
-                return None
-            ex = cls({"enableRateLimit": True, "timeout": 10000})
-            return ex.fetch_order_book(symbol, limit=20)
-        except Exception as exc:
-            logger.debug("LiveOrderbookAdapter(%s) fetch failed: %s", symbol, exc)
+        from app.services.equity_market_data import is_equity_symbol
+
+        if is_equity_symbol(symbol):
             return None
+        candidates = [self._exchange_id]
+        if self._exchange_id.lower() == "binance":
+            candidates.extend(["okx", "bitget"])
+        for ex_id in candidates:
+            try:
+                import ccxt
+                cls = getattr(ccxt, ex_id, None)
+                if cls is None:
+                    continue
+                ex = cls({"enableRateLimit": True, "timeout": 6000})
+                ob = ex.fetch_order_book(symbol, limit=20)
+                if ob:
+                    return ob
+            except Exception as exc:
+                logger.debug("LiveOrderbookAdapter(%s/%s) fetch failed: %s", symbol, ex_id, exc)
+        return None
 
 
 class LiveCrossMarketAdapter(CrossMarketAdapter):
@@ -242,6 +252,10 @@ class LiveCrossMarketAdapter(CrossMarketAdapter):
         return CrossMarketSnapshot(timestamp=datetime.now(timezone.utc).isoformat(), data_quality=0.0)
 
     def get_history(self, symbol: str, limit: int = 30) -> list[CrossMarketSnapshot]:
+        from app.services.equity_market_data import is_equity_symbol
+
+        if is_equity_symbol(symbol):
+            return []
         snapshots = _run_sync(self._fetch_history_async(symbol, limit=limit))
         if snapshots:
             ring = _CROSS_MARKET_RING.setdefault(symbol, deque(maxlen=60))
@@ -434,7 +448,11 @@ class LiveOnchainAdapter(OnchainAdapter):
         return list(ring)[-limit:] if ring else []
 
     async def _fetch_snapshot_async(self, symbol: str) -> OnchainSnapshot:
+        from app.services.equity_market_data import is_equity_symbol
+
         now = datetime.now(timezone.utc).isoformat()
+        if is_equity_symbol(symbol):
+            return OnchainSnapshot(timestamp=now, data_quality=0.0)
         asset = base_asset(symbol)
         metrics: dict[str, Any] = {
             "top_10_holder_pct": 0.0,

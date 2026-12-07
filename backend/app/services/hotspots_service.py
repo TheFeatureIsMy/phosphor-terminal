@@ -19,16 +19,32 @@ logger = logging.getLogger(__name__)
 _CACHE: dict[tuple[int | None, str], tuple[float, dict[str, Any]]] = {}
 _CACHE_TTL_S = 60.0
 
+
+def _hotspots_redis():
+    import os
+    if os.environ.get("PYTEST_CURRENT_TEST"):
+        return None
+    try:
+        import redis
+        from app.config import settings
+        return redis.Redis.from_url(settings.redis_url, decode_responses=True, socket_connect_timeout=0.5, socket_timeout=0.5)
+    except Exception:
+        return None
+
 _TICKER_SET = {
     "BTC", "ETH", "SOL", "BNB", "XRP", "DOGE", "PEPE", "SHIB",
     "AVAX", "SUI", "ARB", "OP", "UNI", "LINK", "AAVE", "ENA",
     "ONDO", "LDO", "WLD", "TON", "ADA", "DOT", "NEAR", "APT",
+    "NVDA", "AAPL", "MSFT", "TSLA", "AMZN", "META", "GOOGL", "AMD",
+    "SMH", "SPY", "QQQ", "TSM", "AVGO", "MSTR", "COIN", "BABA",
 }
 
 _CATALYST_WORDS = (
     "etf", "sec", "hack", "exploit", "listing", "binance", "coinbase",
     "upgrade", "mainnet", "airdrop", "burn", "unlock", "liquidation",
     "surge", "dump", "whale", "fed", "rate", "halving", "breaking",
+    "earnings", "guidance", "buyback", "tariff", "cpi", "fomc",
+    "涨停", "算力", "芯片", "回购", "预增", "分红", "降息", "美联储", "突破",
 )
 
 
@@ -84,6 +100,20 @@ class HotspotsService:
             payload = dict(cached[1])
             payload["items"] = payload["items"][:limit]
             return payload
+        redis_key = f"alphaloop:hotspots:feed:{tenant_id or 0}:{(symbol or 'ALL').upper()}"
+        r = _hotspots_redis() if not source else None
+        if r is not None:
+            try:
+                import json
+                raw_redis = r.get(redis_key)
+                if raw_redis:
+                    payload = json.loads(raw_redis)
+                    _CACHE[cache_key] = (now, payload)
+                    out_cached = dict(payload)
+                    out_cached["items"] = (out_cached.get("items") or [])[:limit]
+                    return out_cached
+            except Exception:
+                pass
 
         raw_items: list[dict[str, Any]] = []
         active_sources: list[str] = []
@@ -163,9 +193,17 @@ class HotspotsService:
         }
         if not source:
             _CACHE[cache_key] = (now, out)
+            if r is not None:
+                try:
+                    import json
+                    r.setex(redis_key, int(_CACHE_TTL_S), json.dumps(out))
+                except Exception:
+                    pass
         return out
 
     async def _fetch_public_hotspots(self, symbol: str | None) -> tuple[list[dict[str, Any]], list[str]]:
+        from app.services.providers.categories.news.cls_cn import CLSNewsProvider
+
         cp_params: dict[str, Any] = {"filter": "rising", "public": "true"}
         if symbol:
             cp_params["currencies"] = base_asset(symbol)
@@ -173,13 +211,24 @@ class HotspotsService:
         if symbol:
             cc_params["categories"] = base_asset(symbol)
 
-        (cp_st, cp_data), (cc_st, cc_data) = await asyncio.gather(
-            fetch_json("https://cryptopanic.com/api/v1/posts/", params=cp_params, timeout_s=6.0),
-            fetch_json("https://min-api.cryptocompare.com/data/v2/news/", params=cc_params, timeout_s=6.0),
+        (cp_st, cp_data), (cc_st, cc_data), cls_res = await asyncio.gather(
+            fetch_json("https://cryptopanic.com/api/v1/posts/", params=cp_params, timeout_s=3.5),
+            fetch_json("https://min-api.cryptocompare.com/data/v2/news/", params=cc_params, timeout_s=3.5),
+            CLSNewsProvider().fetch_symbol_sentiment_feed({}, {"timeout_s": 3.5}, symbol or ""),
+            return_exceptions=True,
+        ) if not isinstance(symbol, str) or "/" not in symbol else (
+            *(await asyncio.gather(
+                fetch_json("https://cryptopanic.com/api/v1/posts/", params=cp_params, timeout_s=3.5),
+                fetch_json("https://min-api.cryptocompare.com/data/v2/news/", params=cc_params, timeout_s=3.5),
+            )),
+            None,
         )
 
         items: list[dict[str, Any]] = []
         sources: list[str] = []
+        if isinstance(cls_res, dict) and cls_res.get("items"):
+            sources.append("cls_cn")
+            items.extend(cls_res["items"][:10])
         if cp_st == 200 and isinstance(cp_data, dict):
             posts = cp_data.get("results") or []
             if posts:

@@ -6,6 +6,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -662,4 +663,70 @@ async def train_manipulation_model(request: Request, db: Session = Depends(get_d
     return {
         **result,
         "state": "healthy",
+    }
+
+
+class RadarWatchlistUpdateRequest(BaseModel):
+    symbols: list[str] = Field(min_length=1, max_length=30)
+    run_now: bool = False
+
+
+@router.get("/watchlist")
+def get_radar_watchlist(db: Session = Depends(get_db)):
+    """Return configured background deep-surveillance watchlist symbols (Crypto + Equities)."""
+    from app.config import settings
+    from app.services.system_settings import SystemSettingsService
+
+    row = SystemSettingsService().get(db, "manipulation.watch_symbols")
+    symbols = (
+        [str(s).strip() for s in row.value.get("symbols", []) if str(s).strip()]
+        if row and isinstance(row.value, dict) and isinstance(row.value.get("symbols"), list)
+        else list(settings.manipulation_watch_symbols)
+    )
+    return {
+        "symbols": symbols or list(settings.manipulation_watch_symbols),
+        "interval_s": int(settings.manipulation_scan_interval_s or 0),
+    }
+
+
+@router.put("/watchlist")
+def update_radar_watchlist(
+    body: RadarWatchlistUpdateRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    """Persist background deep-surveillance watchlist and optionally trigger an immediate sweep."""
+    from app.config import settings
+    from app.services.manipulation.radar_service import build_live_radar_service
+    from app.services.system_settings import SystemSettingsService
+
+    clean = list(dict.fromkeys(s.strip().upper() for s in body.symbols if s.strip()))
+    if not clean:
+        raise HTTPException(status_code=400, detail="symbols must not be empty")
+    SystemSettingsService().upsert(
+        db,
+        key="manipulation.watch_symbols",
+        value={"symbols": clean},
+        category="manipulation",
+        updated_by=f"tenant:{parse_tenant_int(get_current_tenant_id(request)) or 'default'}",
+    )
+    db.commit()
+
+    scanned: list[str] = []
+    if body.run_now:
+        tenant_id = _tenant_id_from_request(request)
+        svc = build_live_radar_service(db, tenant_id=tenant_id)
+        for sym in clean:
+            try:
+                res = svc.scan_symbol(sym, "1h")
+                _sync_case_from_scan(db, tenant_id, sym, res)
+                scanned.append(sym)
+            except Exception as exc:
+                logger.debug("Watchlist immediate scan skipped (%s): %s", sym, exc)
+        db.commit()
+
+    return {
+        "symbols": clean,
+        "interval_s": int(settings.manipulation_scan_interval_s or 0),
+        "scanned": scanned,
     }

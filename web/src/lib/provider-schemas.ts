@@ -122,6 +122,36 @@ const LLM_PROVIDERS: ProviderSchema[] = [
       { key: "api_key", label: "API Key", type: "password", required: true },
     ],
   },
+  {
+    category: "llm", name: "xai_grok", label: "Grok (xAI)",
+    configFields: [
+      { key: "base_url", label: "Base URL", type: "url", defaultValue: "https://api.x.ai/v1", hint: "xAI API 端点" },
+      { key: "model", label: "模型", type: "text", defaultValue: "grok-3-mini", placeholder: "grok-3 / grok-3-mini" },
+    ],
+    credentialFields: [
+      { key: "api_key", label: "API Key", type: "password", required: true, placeholder: "xai-..." },
+    ],
+  },
+  {
+    category: "llm", name: "openrouter", label: "OpenRouter (一键聚合)",
+    configFields: [
+      { key: "base_url", label: "Base URL", type: "url", defaultValue: "https://openrouter.ai/api/v1", hint: "一次授权使用全模型" },
+      { key: "model", label: "模型", type: "text", defaultValue: "anthropic/claude-sonnet-4", placeholder: "openai/gpt-4o / x-ai/grok-3" },
+    ],
+    credentialFields: [
+      { key: "api_key", label: "API Key（或用下方 OAuth 一键登录）", type: "password", required: true, placeholder: "sk-or-v1-..." },
+    ],
+  },
+  {
+    category: "llm", name: "local_bridge", label: "本地 CLI / AI 网关",
+    configFields: [
+      { key: "base_url", label: "网关地址", type: "url", defaultValue: "http://127.0.0.1:4000/v1", hint: "LiteLLM / OneAPI / 本机兼容端口" },
+      { key: "model", label: "模型名", type: "text", defaultValue: "default", placeholder: "default / qwen2.5" },
+    ],
+    credentialFields: [
+      { key: "api_key", label: "Bearer Key（无鉴权留空）", type: "password", placeholder: "可选" },
+    ],
+  },
 ];
 
 /* ---------- CEX ---------- */
@@ -169,6 +199,38 @@ const CEX_PROVIDERS: ProviderSchema[] = [
       { key: "passphrase", label: "Passphrase", type: "password", required: true },
     ],
   },
+  {
+    category: "cex", name: "alpaca", label: "Alpaca 美股",
+    configFields: [
+      { key: "base_url", label: "自定义 Base URL（可选）", type: "url", placeholder: "留空自动按模拟/实盘切换" },
+    ],
+    credentialFields: [
+      { key: "api_key", label: "API Key ID", type: "password", required: true, placeholder: "PK..." },
+      { key: "api_secret", label: "API Secret Key", type: "password", required: true },
+    ],
+  },
+  {
+    category: "cex", name: "longport", label: "LongPort 长桥（港/美股）",
+    configFields: [
+      { key: "base_url", label: "OpenAPI URL", type: "url", defaultValue: "https://openapi.longportapp.com" },
+      { key: "region", label: "区域", type: "text", defaultValue: "hk", placeholder: "hk / sg" },
+    ],
+    credentialFields: [
+      { key: "app_key", label: "App Key", type: "password", required: true },
+      { key: "app_secret", label: "App Secret", type: "password", required: true },
+      { key: "access_token", label: "Access Token", type: "password", required: true },
+    ],
+  },
+  {
+    category: "cex", name: "qmt_bridge", label: "miniQMT A 股本地桥",
+    configFields: [
+      { key: "base_url", label: "Bridge URL", type: "url", defaultValue: "http://127.0.0.1:18810", required: true },
+      { key: "account_id", label: "资金账号（可选）", type: "text", placeholder: "默认使用桥接端当前账户" },
+    ],
+    credentialFields: [
+      { key: "bridge_token", label: "Bridge Token（可选）", type: "password", placeholder: "与本地桥接器一致的签名口令" },
+    ],
+  },
 ];
 
 /* ---------- Notification ---------- */
@@ -209,6 +271,33 @@ const NOTIFICATION_PROVIDERS: ProviderSchema[] = [
     credentialFields: [
       { key: "username", label: "用户名", type: "text", required: true },
       { key: "password", label: "密码", type: "password", required: true },
+    ],
+  },
+  {
+    category: "notification", name: "dingtalk", label: "钉钉群机器人",
+    configFields: [
+      { key: "msg_type", label: "消息格式", type: "text", defaultValue: "markdown", placeholder: "markdown / text" },
+    ],
+    credentialFields: [
+      { key: "webhook_url", label: "Webhook URL", type: "url", required: true, placeholder: "https://oapi.dingtalk.com/robot/send?access_token=..." },
+      { key: "secret", label: "加签密钥（推荐）", type: "password", placeholder: "SEC..." },
+    ],
+  },
+  {
+    category: "notification", name: "wecom", label: "企业微信 (微信实时收)",
+    configFields: [
+      { key: "msg_type", label: "消息格式", type: "text", defaultValue: "markdown", placeholder: "markdown / text" },
+    ],
+    credentialFields: [
+      { key: "webhook_url", label: "Webhook URL", type: "url", required: true, placeholder: "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=..." },
+    ],
+  },
+  {
+    category: "notification", name: "wxpusher", label: "个人微信 (WxPusher)",
+    configFields: [],
+    credentialFields: [
+      { key: "app_token", label: "App Token", type: "password", required: true, placeholder: "AT_..." },
+      { key: "uid", label: "微信 UID（多个逗号分隔）", type: "text", required: true, placeholder: "UID_..." },
     ],
   },
 ];
@@ -300,6 +389,27 @@ const ONCHAIN_PROVIDERS: ProviderSchema[] = [
 /* ---------- News ---------- */
 
 const NEWS_PROVIDERS: ProviderSchema[] = [
+  {
+    category: "news", name: "cls_cn", label: "财联社 7×24 电报",
+    configFields: [
+      { key: "limit", label: "每次拉取条数", type: "number", defaultValue: "25", placeholder: "25" },
+    ],
+    credentialFields: [],
+  },
+  {
+    category: "news", name: "finnhub", label: "Finnhub 美股新闻",
+    configFields: [],
+    credentialFields: [
+      { key: "api_key", label: "API Key", type: "password", required: true, placeholder: "Finnhub Free 60/min Token" },
+    ],
+  },
+  {
+    category: "news", name: "tiingo", label: "Tiingo News",
+    configFields: [],
+    credentialFields: [
+      { key: "api_key", label: "API Token", type: "password", required: true },
+    ],
+  },
   {
     category: "news", name: "cryptocompare_news", label: "CryptoCompare News",
     configFields: [],
@@ -441,6 +551,19 @@ export const CONNECTION_META: Record<string, ConnectionMeta> = {
     href: "https://www.bitget.com/account/newapi",
     hrefLabel: "去 Bitget 创建密钥",
   },
+  "cex/alpaca": {
+    purpose: "云端美股与 ETF 免费实时模拟盘（Paper）及实盘通道，0 佣金自动化下单与持仓同步。",
+    href: "https://app.alpaca.markets/paper/dashboard/overview",
+    hrefLabel: "去 Alpaca 免费开模拟盘",
+  },
+  "cex/longport": {
+    purpose: "长桥证券 OpenAPI，支持港股（.HK）、美股与中华通实时报单与持仓对账。",
+    href: "https://open.longportapp.com/",
+    hrefLabel: "去 LongPort 开发者后台",
+  },
+  "cex/qmt_bridge": {
+    purpose: "对接本机或内网 Windows 运行的 miniQMT / xtquant 本地桥接服务，合规执行沪深 A 股实盘/模拟盘委托。",
+  },
   "dex/hyperliquid": {
     purpose: "Hyperliquid 钱包私钥。拿到私钥就能动这笔钱。",
     href: "https://app.hyperliquid.xyz/API",
@@ -470,6 +593,21 @@ export const CONNECTION_META: Record<string, ConnectionMeta> = {
     purpose: "CryptoCompare 社交统计。",
     href: "https://www.cryptocompare.com/cryptopian/api-keys",
     hrefLabel: "去 CryptoCompare 取 Key",
+  },
+  "news/cls_cn": {
+    purpose: "财联社 7×24 A 股/港股宏观电报快讯，免密钥零配置即开即用。",
+    href: "https://www.cls.cn/telegraph",
+    hrefLabel: "查看财联社电报",
+  },
+  "news/finnhub": {
+    purpose: "Finnhub 美股公司公告与财经新闻流（免费档 60 次/分钟）。",
+    href: "https://finnhub.io/dashboard",
+    hrefLabel: "去 Finnhub 免费拿 Key",
+  },
+  "news/tiingo": {
+    purpose: "Tiingo 美股新闻聚合与情绪情报。",
+    href: "https://www.tiingo.com/account/api/token",
+    hrefLabel: "去 Tiingo 取 Token",
   },
   "news/cryptocompare_news": {
     purpose: "CryptoCompare 新闻。",
@@ -511,6 +649,21 @@ export const CONNECTION_META: Record<string, ConnectionMeta> = {
   },
   "notification/email": {
     purpose: "用 SMTP 发告警邮件。",
+  },
+  "notification/dingtalk": {
+    purpose: "把策略命中与熔断通知推到钉钉群，支持 SEC 加签。",
+    href: "https://open.dingtalk.com/document/robots/custom-robot-access",
+    hrefLabel: "查看钉钉机器人文档",
+  },
+  "notification/wecom": {
+    purpose: "企业微信群机器人（个人普通微信可直接实时收群提醒）。",
+    href: "https://developer.work.weixin.qq.com/document/path/91770",
+    hrefLabel: "查看企业微信文档",
+  },
+  "notification/wxpusher": {
+    purpose: "个人微信服务号推送通道，关注后用 UID 即可接收提醒。",
+    href: "https://wxpusher.zjiecode.com/admin/",
+    hrefLabel: "打开 WxPusher 控制台",
   },
   "llm/openai": {
     purpose: "研究用的模型。",
@@ -561,6 +714,19 @@ export const CONNECTION_META: Record<string, ConnectionMeta> = {
     purpose: "Azure 上的 OpenAI 部署。Endpoint 和部署名都要填。",
     href: "https://portal.azure.com/",
     hrefLabel: "打开 Azure 门户",
+  },
+  "llm/xai_grok": {
+    purpose: "xAI 官方 Grok API（支持 grok-3 / grok-3-mini），与 OpenAI 协议兼容。",
+    href: "https://console.x.ai/",
+    hrefLabel: "去 xAI Console 取 Key",
+  },
+  "llm/openrouter": {
+    purpose: "支持 OAuth 一键登录授权，单个连接解锁 OpenAI / Claude / Gemini / Grok / DeepSeek 全模型。",
+    href: "https://openrouter.ai/keys",
+    hrefLabel: "打开 OpenRouter",
+  },
+  "llm/local_bridge": {
+    purpose: "桥接本机已登录运行的兼容网关或代理（LiteLLM / OneAPI / 本地端口），支持免密钥。",
   },
   "market_data/kline": { purpose: "配置 Crypto K线采集池；健康检查探测公开交易所行情接口。" },
   "market_data/orderbook": { purpose: "订阅实时订单簿深度；解锁操纵雷达 L1 盘口异动校验。" },

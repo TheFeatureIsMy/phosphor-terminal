@@ -721,7 +721,131 @@ export interface AdminProvider {
   kind?: string;
   status?: string;
   enabled?: boolean;
+  is_active?: boolean;
+  priority?: number;
+  latency_ms?: number | null;
+  category?: string;
+  provider_name?: string;
+  instance_name?: string;
+  credential_status?: string;
+  config?: Record<string, unknown>;
   [key: string]: unknown;
+}
+
+export interface ProviderRoutingItem {
+  id: number;
+  category: string;
+  provider_name: string;
+  instance_name: string;
+  is_active: boolean;
+  priority: number;
+  status: string;
+  latency_ms?: number | null;
+  routing_role: string;
+  market_scope: string;
+  model?: string | null;
+}
+
+export interface ProviderRoutingSummary {
+  execution: {
+    strategy: string;
+    primary: ProviderRoutingItem | null;
+    backups: ProviderRoutingItem[];
+  };
+  market_data: {
+    strategy: string;
+    chain: ProviderRoutingItem[];
+  };
+  intelligence: {
+    strategy: string;
+    sources: ProviderRoutingItem[];
+  };
+  llm: {
+    strategy: string;
+    routes: {
+      primary: ProviderRoutingItem | null;
+      fast: ProviderRoutingItem | null;
+      reasoning: ProviderRoutingItem | null;
+      fallback: ProviderRoutingItem | null;
+    };
+    all: ProviderRoutingItem[];
+  };
+  notification: {
+    strategy: string;
+    channels: ProviderRoutingItem[];
+  };
+}
+
+export interface RadarWatchlistResponse {
+  symbols: string[];
+  interval_s: number;
+  sweep_triggered?: boolean;
+  swept?: number;
+}
+
+export interface BrokerRouteEntry {
+  provider_name: string;
+  priority: number;
+  is_active: boolean;
+  mode: string;
+}
+
+export interface BrokerStatusItem {
+  id: number;
+  provider_name: string;
+  markets: string[];
+  configured: boolean;
+  is_active: boolean;
+  priority: number;
+  status: string;
+  mode: string;
+}
+
+export interface BrokerStatusResponse {
+  brokers: BrokerStatusItem[];
+  market_routes: Record<string, BrokerRouteEntry | null>;
+}
+
+export interface BrokerAccountSummary {
+  provider: string;
+  mode: string;
+  account_id: string;
+  currency: string;
+  equity: number;
+  cash: number;
+  buying_power: number;
+  status: string;
+}
+
+export interface BrokerPositionSummary {
+  provider: string;
+  symbol: string;
+  side: string;
+  qty: number;
+  avg_entry_price: number;
+  current_price: number;
+  unrealized_pnl: number;
+  market_value: number;
+}
+
+export interface BrokerOrderSummary {
+  provider: string;
+  order_id: string;
+  symbol: string;
+  side: string;
+  order_type: string;
+  qty: number;
+  filled_qty: number;
+  limit_price?: number | null;
+  status: string;
+  submitted_at?: string;
+}
+
+export interface BrokerOverviewResponse {
+  accounts: BrokerAccountSummary[];
+  positions: BrokerPositionSummary[];
+  orders: BrokerOrderSummary[];
+  errors: Array<{ provider: string; error: string }>;
 }
 
 export interface SystemSettingView {

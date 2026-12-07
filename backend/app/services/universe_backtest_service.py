@@ -200,34 +200,35 @@ class UniverseBacktestService:
         if not candidate_symbols:
             return {}, "unavailable"
 
-        # Try MarketDataService cached/live OHLCV first
+        # Try MarketDataService cached/live OHLCV in parallel (supports Crypto CCXT + Equity Eastmoney/Tencent)
         loaded: dict[str, pd.DataFrame] = {}
         try:
+            import concurrent.futures
             from app.services.market_data import MarketDataService
 
             mds = MarketDataService()
-            for sym in candidate_symbols:
-                cached = mds._get_cached_ohlcv(sym, timeframe, candles_limit)
-                if not cached and data_source_mode == "live_exchange":
-                    ex = mds._get_exchange()
-                    if ex is not None:
-                        try:
-                            raw = ex.fetch_ohlcv(sym, timeframe, None, candles_limit)
-                            if raw:
-                                mds._cache_ohlcv(sym, timeframe, raw)
-                                cached = mds._get_cached_ohlcv(sym, timeframe, candles_limit)
-                        except Exception:
-                            pass
+
+            def _load_one(sym: str) -> tuple[str, pd.DataFrame | None]:
+                cached = mds.get_ohlcv_sync(sym, timeframe, candles_limit)
                 if cached and len(cached) >= 40:
                     df = pd.DataFrame(cached)
                     ts_col = "timestamp" if "timestamp" in df.columns else df.columns[0]
-                    df.index = pd.to_datetime(df[ts_col], utc=True)
-                    loaded[sym] = df[["open", "high", "low", "close", "volume"]].astype(float)
+                    if pd.api.types.is_numeric_dtype(df[ts_col]):
+                        df.index = pd.to_datetime(df[ts_col], unit="ms", utc=True)
+                    else:
+                        df.index = pd.to_datetime(df[ts_col], utc=True)
+                    return sym, df[["open", "high", "low", "close", "volume"]].astype(float)
+                return sym, None
+
+            with concurrent.futures.ThreadPoolExecutor(max_workers=min(6, max(1, len(candidate_symbols)))) as pool:
+                for sym, df in pool.map(_load_one, candidate_symbols):
+                    if df is not None:
+                        loaded[sym] = df
         except Exception as exc:
-            logger.debug("MarketDataService OHLCV cache read skipped: %s", exc)
+            logger.debug("MarketDataService OHLCV load skipped: %s", exc)
 
         if len(loaded) >= 2:
-            return loaded, "cached_ohlcv" if data_source_mode != "live_exchange" else "live_exchange"
+            return loaded, "live_exchange" if data_source_mode == "live_exchange" else "cached_ohlcv"
 
         if allow_offline_benchmark:
             bench_syms = candidate_symbols if len(candidate_symbols) >= 2 else [

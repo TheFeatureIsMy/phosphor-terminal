@@ -33,12 +33,22 @@ class PaperSignalService:
 
     def _fetch_live_price(self, symbol: str) -> float | None:
         try:
+            from app.services.providers.realtime.ticker_cache import ticker_cache
+
+            cached = ticker_cache.get(symbol)
+            if isinstance(cached, dict) and float(cached.get("last") or 0) > 0:
+                return float(cached["last"])
+        except Exception:
+            pass
+        try:
+            from app.services.equity_market_data import is_equity_symbol
             import app.services.manipulation.data_adapter as da
 
+            tf = "1d" if is_equity_symbol(symbol) else "15m"
             adapter = da.LiveMarketDataAdapter()
-            candles = adapter.get_ohlcv(symbol, "15m", limit=2)
+            candles = adapter.get_ohlcv(symbol, tf, limit=2)
             if candles:
-                return float(candles[-1].close)
+                return float(candles[-1]["close"] if isinstance(candles[-1], dict) else candles[-1].close)
         except Exception as exc:
             logger.debug("Live price fetch skipped for %s: %s", symbol, exc)
         return None
@@ -200,15 +210,71 @@ class PaperSignalService:
         rows = q.order_by(PaperSignalPosition.opened_at.desc()).limit(limit).all()
 
         if refresh_prices:
-            price_cache: dict[str, float | None] = {}
+            price_cache = self._batch_fetch_prices([r.symbol for r in rows if r.status == "open"])
             for r in rows:
-                if r.status == "open":
-                    if r.symbol not in price_cache:
-                        price_cache[r.symbol] = self._fetch_live_price(r.symbol)
-                    if price_cache[r.symbol]:
-                        self.mark_to_market(r, float(price_cache[r.symbol]))
+                if r.status == "open" and price_cache.get(r.symbol):
+                    self.mark_to_market(r, float(price_cache[r.symbol]))
 
         return [self.to_dict(r) for r in rows]
+
+    def _batch_fetch_prices(self, symbols: list[str]) -> dict[str, float]:
+        from app.services.equity_market_data import fetch_equity_batch_snapshots, is_equity_symbol
+        from app.services.providers.realtime.ticker_cache import ticker_cache
+
+        unique_syms = list(dict.fromkeys(s for s in symbols if s))
+        price_map: dict[str, float] = {}
+        missing_equities: list[str] = []
+        missing_crypto: list[str] = []
+
+        for sym in unique_syms:
+            cached = ticker_cache.get(sym)
+            if isinstance(cached, dict) and float(cached.get("last") or 0) > 0:
+                price_map[sym] = float(cached["last"])
+            elif is_equity_symbol(sym):
+                missing_equities.append(sym)
+            else:
+                missing_crypto.append(sym)
+
+        if missing_equities:
+            try:
+                for row in fetch_equity_batch_snapshots(missing_equities):
+                    px = float(row.get("price") or 0)
+                    if px > 0:
+                        price_map[row["symbol"]] = px
+                        ticker_cache.set(row["symbol"], {"last": px, "ts": row.get("ts")})
+            except Exception as exc:
+                logger.debug("Batch equity price fetch skipped: %s", exc)
+
+        for sym in missing_crypto:
+            px = self._fetch_live_price(sym)
+            if px and px > 0:
+                price_map[sym] = float(px)
+
+        return price_map
+
+    def refresh_open_positions(self, *, tenant_id: int | None = None, limit: int = 200) -> dict[str, int]:
+        """Mark-to-market all open PaperSignalPosition rows using real prices and trigger SL/TP closes."""
+        q = self._db.query(PaperSignalPosition).filter(PaperSignalPosition.status == "open")
+        if tenant_id is not None:
+            q = q.filter(
+                (PaperSignalPosition.tenant_id == tenant_id)
+                | (PaperSignalPosition.tenant_id.is_(None))
+            )
+        rows = q.order_by(PaperSignalPosition.opened_at.desc()).limit(limit).all()
+        if not rows:
+            return {"open": 0, "updated": 0, "closed": 0}
+
+        price_map = self._batch_fetch_prices([r.symbol for r in rows])
+        updated = 0
+        closed = 0
+        for r in rows:
+            px = price_map.get(r.symbol)
+            if px and px > 0:
+                self.mark_to_market(r, px)
+                updated += 1
+                if r.status == "closed":
+                    closed += 1
+        return {"open": len(rows), "updated": updated, "closed": closed}
 
     def source_stats(self, *, tenant_id: int | None = None) -> dict[str, Any]:
         q = self._db.query(PaperSignalPosition)
