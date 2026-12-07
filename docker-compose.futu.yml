@@ -1,0 +1,22 @@
+# Standalone FutuOpenD local gateway service for Futu / moomoo OpenAPI.
+# Usage:
+#   docker compose -f docker-compose.futu.yml up -d
+# Or copy deploy env variables FUTU_LOGIN_ACCOUNT / FUTU_LOGIN_PWD_MD5 into .env.futu
+
+services:
+  futu-opend:
+    image: ostai/futuopend:latest
+    container_name: alphaloop-futu-opend
+    restart: unless-stopped
+    ports:
+      - "11111:11111"
+    environment:
+      FUTU_LOGIN_ACCOUNT: ${FUTU_LOGIN_ACCOUNT:-}
+      FUTU_LOGIN_PWD_MD5: ${FUTU_LOGIN_PWD_MD5:-}
+      FUTU_API_IP: 0.0.0.0
+      FUTU_API_PORT: "11111"
+    volumes:
+      - futu_opend_data:/home/futu/.com.futunn.FutuOpenD
+
+volumes:
+  futu_opend_data:

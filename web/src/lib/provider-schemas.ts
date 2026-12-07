@@ -231,6 +231,20 @@ const CEX_PROVIDERS: ProviderSchema[] = [
       { key: "bridge_token", label: "Bridge Token（可选）", type: "password", placeholder: "与本地桥接器一致的签名口令" },
     ],
   },
+  {
+    category: "cex", name: "futu", label: "富途牛牛 (Futu OpenAPI)",
+    configFields: [
+      { key: "opend_host", label: "OpenD Host", type: "text", defaultValue: "127.0.0.1", placeholder: "127.0.0.1" },
+      { key: "opend_port", label: "OpenD Port", type: "number", defaultValue: "11111", placeholder: "11111" },
+      { key: "trd_market", label: "默认交易市场", type: "text", defaultValue: "HK", placeholder: "HK / US / CN" },
+      { key: "rest_base_url", label: "REST 网关地址（可选）", type: "url", placeholder: "留空直连 OpenD，也可填 https://webapi.futunn.com" },
+    ],
+    credentialFields: [
+      { key: "login_account", label: "牛牛号 / 账号（可选）", type: "text", placeholder: "本机 OpenD 已登录时可留空" },
+      { key: "trd_pwd_md5", label: "交易解锁密码 MD5（实盘可选）", type: "password", placeholder: "32 位小写 MD5" },
+      { key: "api_token", label: "REST Bearer Token（可选）", type: "password", placeholder: "仅走 HTTP REST 网关时填写" },
+    ],
+  },
 ];
 
 /* ---------- Notification ---------- */
@@ -357,6 +371,15 @@ const MARKET_DATA_PROVIDERS: ProviderSchema[] = [
       { key: "symbols", label: "港股观察池", type: "text", defaultValue: "00700.HK,09988.HK,03690.HK,01810.HK", hint: "HKEX 代码 (.HK)" },
     ],
     credentialFields: [],
+  },
+  {
+    category: "market_data", name: "ths_ifind", label: "同花顺 iFinD 数据",
+    configFields: [
+      { key: "base_url", label: "iFinD HTTP Base URL", type: "url", defaultValue: "https://quantapi.51ifind.com" },
+    ],
+    credentialFields: [
+      { key: "refresh_token", label: "iFinD Refresh Token", type: "password", required: true, placeholder: "超级命令客户端获取的长期 refresh_token" },
+    ],
   },
 ];
 
@@ -562,7 +585,17 @@ export const CONNECTION_META: Record<string, ConnectionMeta> = {
     hrefLabel: "去 LongPort 开发者后台",
   },
   "cex/qmt_bridge": {
-    purpose: "对接本机或内网 Windows 运行的 miniQMT / xtquant 本地桥接服务，合规执行沪深 A 股实盘/模拟盘委托。",
+    purpose: "A 股个人实盘通常不对外部直接开放 API；仅在券商合规开通 miniQMT 后，通过本机 Bridge 桥接下单。",
+  },
+  "cex/futu": {
+    purpose: "富途牛牛 / moomoo OpenAPI，支持港股、美股与 A 股通免费模拟盘与实盘，支持 Docker 一键部署 FutuOpenD。",
+    href: "https://openapi.futunn.com/futu-api-doc/",
+    hrefLabel: "查看富途 OpenAPI 文档",
+  },
+  "market_data/ths_ifind": {
+    purpose: "同花顺 iFinD 官方 HTTP 数据接口（quantapi.51ifind.com）：提供 A 股高频分钟线、财务与 EDB 宏观数据（仅行情数据，不含下单）。",
+    href: "https://quantapi.51ifind.com/",
+    hrefLabel: "前往 iFinD 开发者后台",
   },
   "dex/hyperliquid": {
     purpose: "Hyperliquid 钱包私钥。拿到私钥就能动这笔钱。",

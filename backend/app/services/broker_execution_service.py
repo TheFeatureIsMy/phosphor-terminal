@@ -19,6 +19,7 @@ logger = logging.getLogger(__name__)
 BROKER_MARKETS: dict[str, tuple[str, ...]] = {
     "alpaca": ("us_stock",),
     "longport": ("hk_stock", "us_stock"),
+    "futu": ("hk_stock", "us_stock", "a_share"),
     "qmt_bridge": ("a_share",),
 }
 
@@ -43,7 +44,7 @@ class BrokerExecutionService:
 
     @staticmethod
     def _eligible(row: ProviderConfig) -> bool:
-        if row.provider_name == "qmt_bridge":
+        if row.provider_name in ("qmt_bridge", "futu"):
             return True
         return row.credential_status == "configured"
 

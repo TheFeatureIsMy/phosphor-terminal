@@ -739,6 +739,19 @@ export function useCancelBrokerOrder() {
   });
 }
 
+export function useDeployFutuOpenD() {
+  return useMutation({
+    mutationFn: (body?: { login_account?: string; login_pwd_md5?: string; port?: number; dry_run?: boolean }) =>
+      api.post<{
+        status: string;
+        reachable: boolean;
+        endpoint: string;
+        command: string;
+        message: string;
+      }>("/api/admin/providers/futu/deploy-opend", body ?? {}),
+  });
+}
+
 export function useSentimentMarket() {
   return useQuery({
     placeholderData: keepPreviousData,    queryKey: ["sentiment", "market"],

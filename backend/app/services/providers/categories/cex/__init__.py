@@ -10,11 +10,12 @@ from app.services.providers.categories.cex.bitget import BitgetProvider
 from app.services.providers.categories.cex.alpaca import AlpacaProvider
 from app.services.providers.categories.cex.longport import LongPortProvider
 from app.services.providers.categories.cex.qmt_bridge import QMTBridgeProvider
+from app.services.providers.categories.cex.futu import FutuProvider
 
 
 for _cls in (
     BinanceProvider, FreqtradeProvider,
     OKXProvider, BybitProvider, BitgetProvider,
-    AlpacaProvider, LongPortProvider, QMTBridgeProvider,
+    AlpacaProvider, LongPortProvider, QMTBridgeProvider, FutuProvider,
 ):
     registry.register(_cls)

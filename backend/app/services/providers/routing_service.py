@@ -12,7 +12,7 @@ from app.services.providers.config_service import ProviderConfigService
 def _is_usable(row: ProviderConfig) -> bool:
     if not row.enabled:
         return False
-    if row.category == "cex" and row.provider_name in ("freqtrade", "qmt_bridge"):
+    if row.category == "cex" and row.provider_name in ("freqtrade", "qmt_bridge", "futu"):
         return True
     if row.category == "llm" and row.provider_name in ("ollama", "local_bridge"):
         return True

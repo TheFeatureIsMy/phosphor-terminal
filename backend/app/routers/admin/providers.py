@@ -146,6 +146,7 @@ _ENV_PROVIDER_MAP: dict[str, tuple[str, str, str, dict[str, str]]] = {
     "CRYPTOPANIC_API_KEY": ("news", "cryptopanic", "api_key", {}),
     "FINNHUB_API_KEY": ("news", "finnhub", "api_key", {"base_url": "https://finnhub.io/api/v1"}),
     "TIINGO_API_KEY": ("news", "tiingo", "api_key", {"base_url": "https://api.tiingo.com"}),
+    "THS_IFIND_REFRESH_TOKEN": ("market_data", "ths_ifind", "refresh_token", {"base_url": "https://quantapi.51ifind.com"}),
     "WHALE_ALERT_API_KEY": ("onchain", "whale_alert", "api_key", {}),
 }
 
@@ -254,6 +255,28 @@ async def detect_local_runtimes():
         except Exception:
             pass
 
+        # 5) FutuOpenD TCP Gateway (127.0.0.1:11111)
+        try:
+            import asyncio
+
+            _, writer = await asyncio.wait_for(asyncio.open_connection("127.0.0.1", 11111), timeout=0.6)
+            writer.close()
+            try:
+                await writer.wait_closed()
+            except Exception:
+                pass
+            detected.append({
+                "kind": "execution",
+                "category": "cex",
+                "provider_name": "futu",
+                "label": "富途 FutuOpenD 网关",
+                "endpoint": "127.0.0.1:11111",
+                "models": [],
+                "ready": True,
+            })
+        except Exception:
+            pass
+
     return {"detected": detected, "total": len(detected)}
 
 
@@ -311,6 +334,15 @@ def bulk_import_providers(
             for k, env_k in (("bridge_token", "QMT_BRIDGE_TOKEN"),)
             if env_k in kv
         },
+        ("cex", "futu"): {
+            k: kv[env_k]
+            for k, env_k in (
+                ("login_account", "FUTU_LOGIN_ACCOUNT"),
+                ("trd_pwd_md5", "FUTU_TRD_PWD_MD5"),
+                ("api_token", "FUTU_API_TOKEN"),
+            )
+            if env_k in kv
+        },
     }
 
     handled_pairs: set[tuple[str, str]] = set()
@@ -357,6 +389,10 @@ def bulk_import_providers(
             continue
         if (cat, prov) == ("cex", "qmt_bridge") and not extra_creds.get("bridge_token"):
             continue
+        if (cat, prov) == ("cex", "futu") and not (
+            extra_creds.get("login_account") or extra_creds.get("api_token")
+        ):
+            continue
         if not registry.has(ProviderCategory(cat), prov):
             continue
         existing = svc.get_by_identity(db, cat, prov, None, tenant_id=tenant_id)
@@ -364,6 +400,8 @@ def bulk_import_providers(
             default_cfg = {"mode": "demo", "base_url": "https://demo-api.binance.com/api"}
         elif prov == "alpaca":
             default_cfg = {"mode": "paper"}
+        elif prov == "futu":
+            default_cfg = {"mode": "simulate", "opend_host": "127.0.0.1", "opend_port": 11111}
         else:
             default_cfg = {}
         if existing is not None:
@@ -384,6 +422,7 @@ def bulk_import_providers(
             "ALPACA_API_KEY", "ALPACA_API_SECRET",
             "LONGPORT_APP_KEY", "LONGPORT_APP_SECRET", "LONGPORT_ACCESS_TOKEN",
             "QMT_BRIDGE_TOKEN",
+            "FUTU_LOGIN_ACCOUNT", "FUTU_TRD_PWD_MD5", "FUTU_API_TOKEN",
         ):
             skipped.append(k)
 
@@ -452,6 +491,113 @@ async def openrouter_oauth_exchange(
     _record_audit(db, row.id, "oauth_create", after_hash=_hash_creds(row.credentials_ct), ip=_get_client_ip(request))
     db.commit()
     return svc.to_view(row)
+
+
+class FutuOpenDDeployRequest(BaseModel):
+    login_account: str = Field(default="", max_length=64)
+    login_pwd_md5: str = Field(default="", max_length=64)
+    port: int = Field(default=11111, ge=1, le=65535)
+    dry_run: bool = False
+
+
+@router.post("/futu/deploy-opend")
+async def deploy_futu_opend(body: FutuOpenDDeployRequest):
+    """Check or start the local FutuOpenD Docker gateway cleanly."""
+    import asyncio
+    import os
+    import shutil
+    from pathlib import Path
+
+    compose_path = Path(__file__).resolve().parents[4] / "docker-compose.futu.yml"
+    cmd_hint = "docker compose -f docker-compose.futu.yml up -d futu-opend"
+
+    async def _is_open() -> bool:
+        try:
+            _, writer = await asyncio.wait_for(asyncio.open_connection("127.0.0.1", body.port), timeout=0.6)
+            writer.close()
+            try:
+                await writer.wait_closed()
+            except Exception:
+                pass
+            return True
+        except Exception:
+            return False
+
+    if await _is_open():
+        return {
+            "status": "already_running",
+            "reachable": True,
+            "endpoint": f"127.0.0.1:{body.port}",
+            "command": cmd_hint,
+            "message": f"FutuOpenD 网关已在 127.0.0.1:{body.port} 运行中，可直接测试连接。",
+        }
+
+    if body.dry_run:
+        return {
+            "status": "ready",
+            "reachable": False,
+            "endpoint": f"127.0.0.1:{body.port}",
+            "command": cmd_hint,
+            "message": "可执行下方 Docker 命令或在装有 Docker 的主机点击部署。",
+        }
+
+    docker_bin = shutil.which("docker")
+    if not docker_bin:
+        return {
+            "status": "docker_missing",
+            "reachable": False,
+            "endpoint": f"127.0.0.1:{body.port}",
+            "command": cmd_hint,
+            "message": "本机未检测到 Docker，请先下载桌面版 FutuOpenD 客户端或在容器宿主机执行命令启动。",
+        }
+
+    if not compose_path.exists():
+        return {
+            "status": "compose_missing",
+            "reachable": False,
+            "endpoint": f"127.0.0.1:{body.port}",
+            "command": cmd_hint,
+            "message": "未找到 docker-compose.futu.yml。",
+        }
+
+    env = dict(os.environ)
+    if body.login_account.strip():
+        env["FUTU_LOGIN_ACCOUNT"] = body.login_account.strip()
+    if body.login_pwd_md5.strip():
+        env["FUTU_LOGIN_PWD_MD5"] = body.login_pwd_md5.strip()
+
+    proc = await asyncio.create_subprocess_exec(
+        docker_bin,
+        "compose",
+        "-f",
+        str(compose_path),
+        "up",
+        "-d",
+        "futu-opend",
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+        env=env,
+    )
+    stdout_b, stderr_b = await asyncio.wait_for(proc.communicate(), timeout=30.0)
+    if proc.returncode != 0:
+        err = (stderr_b or stdout_b).decode(errors="ignore").strip()[:220]
+        return {
+            "status": "deploy_failed",
+            "reachable": False,
+            "endpoint": f"127.0.0.1:{body.port}",
+            "command": cmd_hint,
+            "message": f"Docker 启动未成功：{err}",
+        }
+
+    await asyncio.sleep(1.0)
+    up = await _is_open()
+    return {
+        "status": "deployed",
+        "reachable": up,
+        "endpoint": f"127.0.0.1:{body.port}",
+        "command": cmd_hint,
+        "message": "FutuOpenD 容器已启动。" if up else "FutuOpenD 容器已启动，请稍候完成短信设备锁校验后点击测速。",
+    }
 
 
 class RoutingUpdateRequest(BaseModel):

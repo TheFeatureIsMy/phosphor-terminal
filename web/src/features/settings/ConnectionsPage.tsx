@@ -18,6 +18,7 @@ import {
   Newspaper,
   Search,
   Sparkles,
+  Terminal,
   Trash2,
   Zap,
 } from "lucide-react";
@@ -39,6 +40,7 @@ import {
   useBulkImportProviders,
   useCreateProvider,
   useDeleteProvider,
+  useDeployFutuOpenD,
   useDetectLocalRuntimes,
   useOpenRouterOAuthExchange,
   useProviderRoutingSummary,
@@ -393,7 +395,7 @@ export default function ConnectionsPage() {
                     <span className="size-2 rounded-full bg-bull" />
                     <span className="font-mono text-[11.5px] font-semibold text-text">{item.label}</span>
                     <span className="font-mono text-[11px] text-text-3">{item.endpoint}</span>
-                    {(item.category === "llm" || item.provider_name === "qmt_bridge") && (
+                    {(item.category === "llm" || item.provider_name === "qmt_bridge" || item.provider_name === "futu") && (
                       <VoltButton
                         size="sm"
                         variant="primary"
@@ -408,6 +410,8 @@ export default function ConnectionsPage() {
                               config:
                                 item.category === "llm"
                                   ? { base_url: item.endpoint, model: item.suggested_model || "default" }
+                                  : item.provider_name === "futu"
+                                  ? { mode: "simulate", opend_host: "127.0.0.1", opend_port: 11111 }
                                   : { base_url: item.endpoint },
                             },
                             {
@@ -878,6 +882,8 @@ function ProviderConfigDrawer({
   const toggle = useToggleProvider();
   const test = useTestProvider();
   const setPrimary = useSetPrimaryProvider();
+  const deployOpenD = useDeployFutuOpenD();
+  const [opendStatusMsg, setOpendStatusMsg] = useState("");
 
   const schemaKey = `${schema.category}/${schema.name}`;
   const matches = rowsFor(schema, providers);
@@ -934,15 +940,17 @@ function ProviderConfigDrawer({
     saveDraft(schemaKey, { values: nonSecret, instanceDraft, mode });
   }, [schemaKey, schema.configFields, values, instanceDraft, mode, initialDefaults]);
 
-  const modeValue: "demo" | "live" = mode ?? (prior.mode === "live" ? "live" : "demo");
+  const modeValue: "demo" | "live" = mode ?? (prior.mode === "live" || prior.mode === "real" ? "live" : "demo");
   const binance = schema.category === "cex" && schema.name === "binance";
   const alpaca = schema.category === "cex" && schema.name === "alpaca";
+  const futu = schema.category === "cex" && schema.name === "futu";
   const busy = create.isPending || update.isPending || remove.isPending || toggle.isPending || test.isPending;
 
   async function save() {
-    const modeArg = binance ? modeValue : alpaca ? (modeValue === "live" ? "live" : "demo") : null;
+    const modeArg = binance ? modeValue : alpaca || futu ? (modeValue === "live" ? "live" : "demo") : null;
     const config = buildConfig(schema, values, prior, modeArg);
     if (alpaca) config.mode = modeValue === "live" ? "live" : "paper";
+    if (futu) config.mode = modeValue === "live" ? "real" : "simulate";
     if (schema.category === "llm") config.routing_role = routingRole;
 
     const creds = buildCredentials(schema, values);
@@ -1152,13 +1160,16 @@ function ProviderConfigDrawer({
           </label>
         )}
 
-        {(binance || alpaca) && (
+        {(binance || alpaca || futu) && (
           <div>
             <span className="mb-1.5 block font-mono text-[11px] text-text-3">接入环境</span>
             <RubberSegment
               items={[
-                { value: "demo", label: alpaca ? "Paper 美股模拟" : "Demo 模拟" },
-                { value: "live", label: "主站实盘" },
+                {
+                  value: "demo",
+                  label: alpaca ? "Paper 美股模拟" : futu ? "模拟盘 (SIMULATE)" : "Demo 模拟",
+                },
+                { value: "live", label: futu ? "实盘 (REAL)" : "主站实盘" },
               ]}
               value={modeValue}
               onChange={(v) => setMode(v as "demo" | "live")}
@@ -1168,6 +1179,54 @@ function ProviderConfigDrawer({
               textColor="var(--text-2)"
               activeTextColor="var(--on-accent)"
             />
+          </div>
+        )}
+
+        {futu && (
+          <div className="space-y-2.5 rounded-xl border border-accent/35 bg-accent-soft/45 p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="flex items-center gap-1.5 font-mono text-[11.5px] font-semibold text-accent-text">
+                  <Terminal className="size-3.5" />
+                  <span>FutuOpenD 网关一键部署与探测</span>
+                </div>
+                <p className="mt-0.5 text-[11.5px] text-text-2">
+                  富途 OpenAPI 需在本地或 Docker 运行 FutuOpenD 守护进程（默认端口 11111）。
+                </p>
+              </div>
+              <VoltButton
+                size="sm"
+                variant="primary"
+                disabled={deployOpenD.isPending}
+                onClick={() => {
+                  setOpendStatusMsg("");
+                  deployOpenD.mutate(
+                    {
+                      login_account: values.login_account || "",
+                      login_pwd_md5: values.trd_pwd_md5 || "",
+                      port: Number(values.opend_port) || 11111,
+                    },
+                    {
+                      onSuccess: (res) => setOpendStatusMsg(res.message),
+                      onError: (err) => setOpendStatusMsg(explain(err)),
+                    },
+                  );
+                }}
+              >
+                {deployOpenD.isPending ? "检测/部署中…" : "一键部署 / 检测 OpenD"}
+              </VoltButton>
+            </div>
+            <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-card px-2.5 py-1.5 font-mono text-[10.5px] text-text-2">
+              <code className="truncate">docker compose -f docker-compose.futu.yml up -d futu-opend</code>
+              <button
+                type="button"
+                onClick={() => navigator.clipboard?.writeText("docker compose -f docker-compose.futu.yml up -d futu-opend")}
+                className="shrink-0 text-accent-text hover:underline"
+              >
+                复制命令
+              </button>
+            </div>
+            {opendStatusMsg && <p className="font-mono text-[11px] text-accent-text">{opendStatusMsg}</p>}
           </div>
         )}
 
@@ -1445,6 +1504,9 @@ function summaryChip(schema: ProviderSchema, row?: AdminProvider): string | null
   }
   if (schema.category === "cex" && schema.name === "alpaca" && row) {
     return config.mode === "live" ? "实盘" : "Paper 模拟";
+  }
+  if (schema.category === "cex" && schema.name === "futu" && row) {
+    return config.mode === "real" || config.mode === "live" ? "实盘" : "模拟盘";
   }
   const raw = config.model ?? config.deployment ?? config.symbols ?? config.host;
   if (typeof raw !== "string" || raw.trim() === "") return null;
