@@ -13,7 +13,7 @@ class StartBacktestRequest(BaseModel):
     timerange: str = Field(..., pattern=r"^\d{8}-\d{8}$", description="YYYYMMDD-YYYYMMDD")
     symbols: list[str] = Field(default=["BTC/USDT"], min_length=1)
     initial_capital: float = Field(default=10000, gt=0)
-    stake_amount: float = Field(default=100, gt=0)
+    stake_amount: Optional[float] = Field(default=None, gt=0)
     max_open_trades: int = Field(default=5, ge=1)
     exchange: str = Field(default="binance")
     fee: Optional[float] = Field(default=None, ge=0, le=0.1)

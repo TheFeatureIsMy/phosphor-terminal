@@ -67,13 +67,18 @@ def start_backtest(
         f":{dsl_hash}:{req.timerange}:{request_token}"
     )
 
+    effective_stake = (
+        float(req.stake_amount)
+        if req.stake_amount is not None
+        else round((float(req.initial_capital) * 0.99) / max(1, int(req.max_open_trades)), 2)
+    )
     payload = {
         "dsl": req.dsl,
         "dsl_hash": dsl_hash,
         "timerange": req.timerange,
         "symbols": req.symbols,
         "initial_capital": req.initial_capital,
-        "stake_amount": req.stake_amount,
+        "stake_amount": effective_stake,
         "max_open_trades": req.max_open_trades,
         "exchange": req.exchange,
         "fee": req.fee,

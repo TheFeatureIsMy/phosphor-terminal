@@ -97,7 +97,7 @@ class UniverseBacktestRequest(BaseModel):
     rebalance_interval: str = "4h"
     timeframe: str = "1h"
     initial_capital: float = Field(default=10_000.0, gt=0)
-    stake_amount: float = Field(default=1_000.0, gt=0)
+    stake_amount: Optional[float] = Field(default=None, gt=0)
     max_open_trades: int = Field(default=5, ge=1, le=30)
     fee: float = Field(default=0.001, ge=0, le=0.05)
     slippage_bps: float = Field(default=5.0, ge=0, le=100)
@@ -439,12 +439,17 @@ def run_universe_backtest(
         explicit_symbols=req.symbols or None,
         allow_offline_benchmark=req.allow_offline_benchmark,
     )
+    effective_stake = (
+        float(req.stake_amount)
+        if req.stake_amount is not None
+        else round((float(req.initial_capital) * 0.99) / max(1, int(req.max_open_trades)), 2)
+    )
     outcome = svc.run(
         dsl=dsl,
         mode=req.mode,
         candles_by_symbol=candles_map,
         initial_capital=req.initial_capital,
-        stake_amount=req.stake_amount,
+        stake_amount=effective_stake,
         max_open_trades=req.max_open_trades,
         fee=req.fee,
         slippage_bps=req.slippage_bps,
@@ -487,7 +492,7 @@ def run_universe_backtest(
                 "top_k": req.top_k,
                 "rebalance_interval": req.rebalance_interval,
                 "max_open_trades": req.max_open_trades,
-                "stake_amount": req.stake_amount,
+                "stake_amount": effective_stake,
                 "fee": req.fee,
                 "slippage_bps": req.slippage_bps,
             },

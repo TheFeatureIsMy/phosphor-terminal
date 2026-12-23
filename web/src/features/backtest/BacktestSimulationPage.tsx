@@ -366,6 +366,9 @@ function UniverseBacktestDialog({
         initialSymbols && initialSymbols.length >= 2 && targetSector === (initialSector || "all")
           ? initialSymbols.filter((s) => !excludedSymbols.includes(s))
           : undefined;
+      const effCapital = Math.max(100, parseFloat(capital) || 100000);
+      const effSlots = Math.max(1, parseInt(maxOpenTrades, 10) || 5);
+      const effStake = Math.round(((effCapital * 0.99) / effSlots) * 100) / 100;
       const res = await universeMut.mutateAsync({
         strategy_version_id: versionId,
         dsl,
@@ -377,8 +380,9 @@ function UniverseBacktestDialog({
         rank_by: rankBy,
         top_k: Math.max(1, parseInt(topK, 10) || 8),
         rebalance_interval: rebalance,
-        max_open_trades: Math.max(1, parseInt(maxOpenTrades, 10) || 5),
-        initial_capital: Math.max(100, parseFloat(capital) || 10000),
+        max_open_trades: effSlots,
+        initial_capital: effCapital,
+        stake_amount: effStake,
         allow_offline_benchmark: allowOffline,
         persist: true,
       });

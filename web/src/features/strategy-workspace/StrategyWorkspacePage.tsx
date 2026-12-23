@@ -1021,9 +1021,13 @@ function BacktestPanel({
     error?: string | null;
   } | null>(null);
   const univCfg = (dsl?.universe ?? {}) as Record<string, unknown>;
+  const riskCfg = (dsl?.risk ?? {}) as Record<string, unknown>;
   const symbols = Array.isArray(dsl?.symbols) && dsl.symbols.length > 0
     ? (dsl.symbols as unknown[]).map(String)
     : meta.watchSymbols.slice(0, 5);
+  const defaultCapital = 100000;
+  const defaultSlots = Math.max(1, Number(univCfg.max_open_trades ?? riskCfg.max_open_trades ?? 5));
+  const defaultStake = Math.round(((defaultCapital * 0.99) / defaultSlots) * 100) / 100;
 
   const refreshWorkspace = () => {
     void qc.invalidateQueries({ queryKey: ["strategies", strategyId, "workspace"] });
@@ -1078,6 +1082,9 @@ function BacktestPanel({
         dsl,
         strategyVersionId: latestVersionId,
         symbols: symbols.length > 0 ? symbols : [meta.defaultSymbol],
+        initialCapital: defaultCapital,
+        maxOpenTrades: defaultSlots,
+        stakeAmount: defaultStake,
       }));
       setActiveJob({ commandId: res.command_id, status: res.status });
       setMessage(`任务已入队 (${res.command_id.slice(0, 8)} · ${res.status})，正在实时追踪进度…`);
@@ -1108,7 +1115,9 @@ function BacktestPanel({
           rank_by: String(univCfg.rank_by ?? "volume_surge"),
           top_k: Number(univCfg.top_k ?? 6),
           rebalance_interval: String(univCfg.rebalance_interval ?? "4h"),
-          max_open_trades: Number(univCfg.max_open_trades ?? 4),
+          max_open_trades: defaultSlots,
+          initial_capital: defaultCapital,
+          stake_amount: defaultStake,
           allow_offline_benchmark: true,
           persist: true,
         },
@@ -1162,7 +1171,7 @@ function BacktestPanel({
           </div>
         </div>
         <div className="mt-2 text-[12.5px] text-text-2">
-          支持在多标的资产篮子 ({symbols.length} 只) 或全市场动态 Top-K 选股池上检验历史表现。
+          支持在多标的资产篮子 ({symbols.length} 只) 或全市场动态 Top-K 选股池上检验历史表现。默认本金 {defaultCapital.toLocaleString()} · {defaultSlots} 槽位 · 单笔 {defaultStake.toLocaleString()}（≈99% 满仓等权）。
         </div>
         {activeJob && (
           <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2 font-mono text-[11.5px]">

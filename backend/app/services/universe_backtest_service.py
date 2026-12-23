@@ -604,12 +604,14 @@ class UniverseBacktestService:
         benchmark_return_pct = ((btc_end - btc_start) / btc_start * 100.0) if btc_start > 0 else 0.0
         alpha_pct = total_return_pct - benchmark_return_pct
 
-        # Sharpe & drawdown
+        # Sharpe & drawdown (use 252 trading days for equities, 365 for crypto)
         eq_vals = np.array([p["equity"] for p in equity_curve], dtype=float)
         if len(eq_vals) >= 3:
             rets = np.diff(eq_vals) / np.maximum(eq_vals[:-1], 1e-6)
             std = float(np.std(rets))
-            sharpe = (float(np.mean(rets)) / std * math.sqrt(_timeframe_to_bars_per_day(timeframe) * 365)) if std > 1e-9 else 0.0
+            mkt_kind = str(univ.get("market_id") or "").lower()
+            ann_days = 252 if mkt_kind in ("a_share", "us_stock", "hk_stock") else 365
+            sharpe = (float(np.mean(rets)) / std * math.sqrt(_timeframe_to_bars_per_day(timeframe) * ann_days)) if std > 1e-9 else 0.0
         else:
             sharpe = 0.0
         max_dd_pct = max((p["drawdown"] * 100.0 for p in equity_curve), default=0.0)

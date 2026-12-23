@@ -36,9 +36,14 @@ class StartBacktestHandler(CommandHandler):
         dsl = payload["dsl"]
         timerange = payload["timerange"]
         symbols = payload.get("symbols", ["BTC/USDT"])
-        initial_capital = payload.get("initial_capital", 10000)
-        stake_amount = payload.get("stake_amount", 100)
-        max_open_trades = payload.get("max_open_trades", 5)
+        initial_capital = float(payload.get("initial_capital") or 10000)
+        max_open_trades = max(1, int(payload.get("max_open_trades") or 5))
+        raw_stake = payload.get("stake_amount")
+        stake_amount = (
+            float(raw_stake)
+            if raw_stake is not None and float(raw_stake) > 0
+            else round((initial_capital * 0.99) / max_open_trades, 2)
+        )
         exchange = payload.get("exchange", "binance")
         fee = payload.get("fee")
         timeout_sec = command.timeout_sec or 600
@@ -131,6 +136,9 @@ class StartBacktestHandler(CommandHandler):
             if outcome.success:
                 backtest_run.symbols = outcome.universe_symbols
                 backtest_run.data_source = {"mode": outcome.data_source_mode, "universe_mode": outcome.mode}
+                if outcome.equity_curve:
+                    backtest_run.start_date = str(outcome.equity_curve[0]["timestamp"])[:10]
+                    backtest_run.end_date = str(outcome.equity_curve[-1]["timestamp"])[:10]
                 m_dict = outcome.metrics
                 result = BacktestResult(
                     success=True,
