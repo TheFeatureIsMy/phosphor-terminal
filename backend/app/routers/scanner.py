@@ -90,6 +90,7 @@ class UniverseBacktestRequest(BaseModel):
         "funding_squeeze",
         "rs_leaders",
         "oversold_reversal",
+        "low_vol_quality_momentum",
         "composite",
     ] = "volume_surge"
     top_k: int = Field(default=8, ge=1, le=50)

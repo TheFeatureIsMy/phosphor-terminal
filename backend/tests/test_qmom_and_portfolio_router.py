@@ -123,3 +123,19 @@ def test_portfolio_merger_modes_and_netting():
     }
     assert sh_orders["600036.SH"].net_target_weight == 0.25
     assert "300750.SZ" not in sh_orders
+
+
+def test_universe_backtest_request_accepts_qmom_rank_by():
+    from app.routers.scanner import UniverseBacktestRequest
+
+    req = UniverseBacktestRequest(
+        mode="dynamic_screener",
+        market_id="a_share",
+        rank_by="low_vol_quality_momentum",
+        top_k=8,
+        rebalance_interval="1d",
+        max_open_trades=5,
+        initial_capital=100_000.0,
+        allow_offline_benchmark=True,
+    )
+    assert req.rank_by == "low_vol_quality_momentum"
