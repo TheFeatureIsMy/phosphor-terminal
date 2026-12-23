@@ -74,6 +74,7 @@ async def lifespan(app: FastAPI):
     import app.models.research_v2  # noqa: F401
     import app.models.dryrun  # noqa: F401
     import app.models.provider_config  # noqa: F401
+    import app.domain.strategy_group  # noqa: F401
     import app.domain.shadow_strategy  # noqa: F401
     import app.domain.archive  # noqa: F401
     import app.domain.feature  # noqa: F401  # feature_snapshots
@@ -214,6 +215,10 @@ app.include_router(agents_router_module.router)
 
 # Strategy workspace (7 endpoints, spec §6.1)
 app.include_router(strategy_workspace_router)
+
+# Multi-strategy portfolio groups & optional Meta-Router
+from app.routers import strategy_groups as strategy_groups_router_module
+app.include_router(strategy_groups_router_module.router)
 
 # Whole-market scanner & dynamic universe backtests
 from app.routers import scanner as scanner_router_module

@@ -1712,3 +1712,105 @@ export function useRunUniverseBacktest() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["backtest"] }),
   });
 }
+
+/* ── StrategyGroup & Optional Meta-Router Hooks ────────────────────────── */
+
+export function useStrategyGroups() {
+  return useQuery({
+    queryKey: ["strategy-groups"],
+    queryFn: () => api.get<import("./types").StrategyGroup[]>("/api/v2/strategy-groups"),
+  });
+}
+
+export function useCreateStrategyGroup() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: {
+      name: string;
+      description?: string;
+      allocation_mode: import("./types").StrategyGroupAllocationMode;
+      benchmark_symbol?: string | null;
+      max_gross_exposure?: number;
+      max_symbol_weight?: number;
+      min_rebalance_delta?: number;
+      router_config?: import("./types").StrategyGroupRouterConfig;
+    }) => api.post<import("./types").StrategyGroup>("/api/v2/strategy-groups", body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["strategy-groups"] }),
+  });
+}
+
+export function useUpdateStrategyGroup(groupId: string | null) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Record<string, unknown>) =>
+      api.patch<import("./types").StrategyGroup>(`/api/v2/strategy-groups/${groupId}`, body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["strategy-groups"] }),
+  });
+}
+
+export function useDeleteStrategyGroup() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (groupId: string) => api.del<void>(`/api/v2/strategy-groups/${groupId}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["strategy-groups"] }),
+  });
+}
+
+export function useAddStrategyGroupMember(groupId: string | null) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: {
+      strategy_id: string;
+      role_key: import("./types").StrategyGroupRoleKey;
+      enabled?: boolean;
+      base_weight?: number;
+      max_weight_cap?: number;
+    }) => api.post<import("./types").StrategyGroupMember>(`/api/v2/strategy-groups/${groupId}/members`, body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["strategy-groups"] }),
+  });
+}
+
+export function useUpdateStrategyGroupMember(groupId: string | null) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ memberId, body }: { memberId: string; body: Record<string, unknown> }) =>
+      api.patch<import("./types").StrategyGroupMember>(`/api/v2/strategy-groups/${groupId}/members/${memberId}`, body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["strategy-groups"] }),
+  });
+}
+
+export function useDeleteStrategyGroupMember(groupId: string | null) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (memberId: string) =>
+      api.del<void>(`/api/v2/strategy-groups/${groupId}/members/${memberId}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["strategy-groups"] }),
+  });
+}
+
+export function useRebalancePreview(groupId: string | null) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: {
+      allocation_mode?: import("./types").StrategyGroupAllocationMode;
+      macro_regime?: import("./types").StrategyGroupRegime;
+      current_weights?: Record<string, number>;
+      slot_scale?: number;
+      persist?: boolean;
+    }) => api.post<import("./types").RebalancePreviewResponse>(`/api/v2/strategy-groups/${groupId}/rebalance-preview`, body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["strategy-groups"] }),
+  });
+}
+
+export function useCompareStrategyGroup(groupId: string | null) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: {
+      macro_regime?: import("./types").StrategyGroupRegime;
+      current_weights?: Record<string, number>;
+      slot_scale?: number;
+      persist?: boolean;
+    }) => api.post<import("./types").CompareModesResponse>(`/api/v2/strategy-groups/${groupId}/compare`, body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["strategy-groups"] }),
+  });
+}

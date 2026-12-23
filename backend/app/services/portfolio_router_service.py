@@ -18,7 +18,7 @@ import numpy as np
 import pandas as pd
 
 RegimeLabel = Literal["BULL", "RANGE", "BEAR"]
-AllocationMode = Literal["equal_weight", "soft_router", "shared_slot"]
+AllocationMode = Literal["equal_weight", "soft_router", "shared_slot", "custom_weight"]
 
 # Default non-overfit soft weight matrix (sum = max invested gross exposure)
 SOFT_WEIGHT_MATRIX: dict[RegimeLabel, dict[str, float]] = {
@@ -173,18 +173,26 @@ class PortfolioMerger:
         *,
         mode: AllocationMode = "shared_slot",
         regime_weights: dict[str, float] | None = None,
+        custom_weights: dict[str, float] | None = None,
         current_weights: dict[str, float] | None = None,
         slot_scale: float = 1.0,
         max_symbol_weight: float = 0.25,
+        max_gross_exposure: float = 1.0,
         bear_weight_cap: float = 0.5,
         min_delta: float = 0.005,
         include_strategies: set[str] | None = None,
     ) -> list[MergedOrder]:
         cur_map = current_weights or {}
         if mode == "equal_weight":
-            w_map = dict(EQUAL_WEIGHT_MAP)
+            if include_strategies:
+                n = max(1, len(include_strategies))
+                w_map = {k: 1.0 / n for k in include_strategies}
+            else:
+                w_map = dict(EQUAL_WEIGHT_MAP)
         elif mode == "soft_router":
             w_map = dict(regime_weights or SOFT_WEIGHT_MATRIX["RANGE"])
+        elif mode == "custom_weight":
+            w_map = dict(custom_weights or {})
         else:  # shared_slot: mutually-exclusive legs share full symbol slot (avoid 1/3 cash lockup)
             w_map = {"bull": 1.0, "range": 1.0, "bear": bear_weight_cap}
 
@@ -192,17 +200,39 @@ class PortfolioMerger:
         for it in intents:
             if include_strategies is not None and it.strategy_id not in include_strategies:
                 continue
-            leg_w = w_map.get(it.strategy_id, 0.0)
+            if mode == "shared_slot" and it.strategy_id not in w_map:
+                leg_w = 1.0
+            else:
+                leg_w = w_map.get(it.strategy_id, 0.0)
             contrib = float(it.target_weight) * leg_w * slot_scale
             by_sym.setdefault(it.symbol, {})[it.strategy_id] = contrib
 
         all_syms = sorted(set(by_sym.keys()) | set(cur_map.keys()))
-        orders: list[MergedOrder] = []
+        raw_targets: dict[str, float] = {}
+        raw_nets: dict[str, float] = {}
+        gross_map: dict[str, float] = {}
+        contribs_map: dict[str, dict[str, float]] = {}
         for sym in all_syms:
             contribs = by_sym.get(sym, {})
             gross = sum(abs(v) for v in contribs.values())
             raw_net = sum(contribs.values())
-            net_tgt = max(0.0, min(max_symbol_weight, raw_net))
+            raw_targets[sym] = max(0.0, min(max_symbol_weight, raw_net))
+            raw_nets[sym] = raw_net
+            gross_map[sym] = gross
+            contribs_map[sym] = contribs
+
+        # Portfolio-level gross exposure scaling (preserves relative weights)
+        total_target = sum(raw_targets.values())
+        gross_scale = 1.0
+        if max_gross_exposure > 0 and total_target > max_gross_exposure:
+            gross_scale = max_gross_exposure / total_target
+
+        orders: list[MergedOrder] = []
+        for sym in all_syms:
+            contribs = {k: v * gross_scale for k, v in contribs_map[sym].items()}
+            gross = gross_map[sym]
+            raw_net = raw_nets[sym]
+            net_tgt = raw_targets[sym] * gross_scale
             cur_w = float(cur_map.get(sym, 0.0))
             delta = net_tgt - cur_w
             saved = max(0.0, gross - abs(raw_net))

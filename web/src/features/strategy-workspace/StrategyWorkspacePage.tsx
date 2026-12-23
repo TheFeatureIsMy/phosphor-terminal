@@ -43,6 +43,7 @@ import { AIStrategyBuilderModal } from "./AIStrategyBuilderModal";
 import { StrategyCardGrid, type StrategyCardBrief, type WorkspaceTab } from "./StrategyCardGrid";
 import { VersionTimeline, type VersionItem } from "./VersionTimeline";
 import { PublishFlow } from "./PublishFlow";
+import { StrategyGroupPanel } from "./StrategyGroupPanel";
 
 interface StrategyBrief {
   id: string;
@@ -240,6 +241,7 @@ export default function StrategyWorkspacePage() {
   const [selectedId, setSelectedId] = useState<string | null>(strategyIdHint);
   const [tab, setTab] = useState<TabId>(openTabHint ?? "canvas");
   const [view, setView] = useState<"grid" | "detail">(strategyIdHint ? "detail" : "grid");
+  const [listMode, setListMode] = useState<"strategies" | "groups">("strategies");
   const [poolMode, setPoolMode] = useState<"universe" | "basket">("universe");
 
   useEffect(() => {
@@ -379,6 +381,19 @@ export default function StrategyWorkspacePage() {
             subtitle="支持从闭环流程一键落成合规策略、AI 对话生成规则、画布可视化编排、回测与发布"
             trailing={
               <div className="flex flex-wrap items-center gap-2">
+                <RubberSegment
+                  items={[
+                    { value: "strategies", label: "单策略库" },
+                    { value: "groups", label: "多策略组合" },
+                  ]}
+                  value={listMode}
+                  onChange={(v) => setListMode(v as "strategies" | "groups")}
+                  size="sm"
+                  trackColor="#121620"
+                  thumbColor="#e5a93c"
+                  textColor="#949ba6"
+                  activeTextColor="#08090c"
+                />
                 <SpecularButton
                   size="sm"
                   tint="#e5a93c"
@@ -394,7 +409,9 @@ export default function StrategyWorkspacePage() {
               </div>
             }
           />
-          {(strategies ?? []).length === 0 ? (
+          {listMode === "groups" ? (
+            <StrategyGroupPanel strategies={strategies} />
+          ) : (strategies ?? []).length === 0 ? (
             <div className="mt-4 space-y-4">
               <div className="obsidian-hairline flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-card px-5 py-4">
                 <div className="flex items-center gap-3.5">

@@ -1215,3 +1215,137 @@ export interface UniverseBacktestResponse {
     rebalance_windows: number;
   };
 }
+
+/* ── StrategyGroup & Optional Meta-Router ──────────────────────────────── */
+
+export type StrategyGroupAllocationMode = "shared_slot" | "equal_weight" | "soft_router" | "custom_weight";
+export type StrategyGroupRoleKey = "bull" | "range" | "bear" | "core" | "satellite" | "custom";
+export type StrategyGroupRegime = "BULL" | "RANGE" | "BEAR";
+
+export interface StrategyGroupRouterConfig {
+  confirm_weeks: number;
+  weight_matrix?: Record<StrategyGroupRegime, Record<string, number>> | null;
+  bear_weight_cap: number;
+}
+
+export interface StrategyGroupMember {
+  id: string;
+  group_id: string;
+  strategy_id: string;
+  strategy_name: string;
+  strategy_status: string;
+  strategy_version_id?: string | null;
+  version_no?: number | null;
+  role_key: StrategyGroupRoleKey;
+  enabled: boolean;
+  base_weight: number;
+  max_weight_cap: number;
+  priority: number;
+  market_id?: string | null;
+  symbols: string[];
+  created_at?: string | null;
+  updated_at?: string | null;
+}
+
+export interface StrategyGroupRunSummary {
+  id: string;
+  group_id: string;
+  mode: string;
+  allocation_mode: string;
+  as_of: string;
+  macro_regime?: string | null;
+  regime_snapshot?: Record<string, unknown> | null;
+  intents_snapshot: Array<Record<string, unknown>>;
+  merged_orders: Array<Record<string, unknown>>;
+  metrics_summary: Record<string, unknown>;
+  status: string;
+  created_by: string;
+  created_at?: string | null;
+}
+
+export interface StrategyGroup {
+  id: string;
+  name: string;
+  description?: string | null;
+  allocation_mode: StrategyGroupAllocationMode;
+  benchmark_symbol?: string | null;
+  resolved_benchmark_symbol?: string | null;
+  capital_pool_id?: string | null;
+  max_gross_exposure: number;
+  max_symbol_weight: number;
+  min_rebalance_delta: number;
+  router_config?: StrategyGroupRouterConfig | null;
+  status: "draft" | "active" | "paused" | "archived";
+  member_count: number;
+  enabled_member_count: number;
+  members: StrategyGroupMember[];
+  latest_run?: StrategyGroupRunSummary | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+}
+
+export interface MergedOrderItem {
+  symbol: string;
+  net_target_weight: number;
+  current_weight: number;
+  delta_weight: number;
+  action: "BUY" | "SELL" | "HOLD";
+  gross_intent_weight: number;
+  netting_saved_weight: number;
+  contributors: Record<string, number>;
+}
+
+export interface RebalancePreviewResponse {
+  run_id?: string | null;
+  group_id: string;
+  allocation_mode: string;
+  as_of: string;
+  resolved_benchmark_symbol?: string | null;
+  macro_regime?: string | null;
+  applied_leg_weights: Record<string, number>;
+  orders: MergedOrderItem[];
+  gross_intent_total: number;
+  net_exposure_total: number;
+  netting_saved_total: number;
+  netting_saved_pct: number;
+  cash_reserve: number;
+  scaling_applied: number;
+  warnings: string[];
+}
+
+export interface StrategyGroupModeComparison {
+  allocation_mode: StrategyGroupAllocationMode;
+  label: string;
+  applied_leg_weights: Record<string, number>;
+  gross_intent_total: number;
+  net_exposure_total: number;
+  netting_saved_total: number;
+  netting_saved_pct: number;
+  cash_reserve: number;
+  scaling_applied: number;
+  action_counts: Record<string, number>;
+  orders: MergedOrderItem[];
+  note: string;
+}
+
+export interface CompareModesResponse {
+  run_id?: string | null;
+  group_id: string;
+  as_of: string;
+  resolved_benchmark_symbol?: string | null;
+  macro_regime: string;
+  modes: StrategyGroupModeComparison[];
+  leg_attribution: Array<{
+    leg_key: string;
+    strategy_id: string;
+    strategy_name: string;
+    role_key: string;
+    enabled: boolean;
+    base_weight: number;
+    max_weight_cap: number;
+    intent_count: number;
+    raw_weight_sum: number;
+    symbols: string[];
+  }>;
+  warnings: string[];
+}
