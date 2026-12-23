@@ -1,38 +1,31 @@
 import { useEffect, useState } from "react";
-import { useSearchParams, useNavigate } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import { backtestRequestBody } from "@/lib/backtest-request";
 import {
-  AlertTriangle,
   Archive,
   ArrowLeft,
   ArrowRight,
-  CheckCircle2,
   Cpu,
-  GitBranch,
   History,
+  Layers,
   LayoutGrid,
   List,
-  PlayCircle,
   Plus,
   Rocket,
   Search,
-  Shield,
   ShieldCheck,
   Sparkles,
   Trash2,
-  XCircle,
 } from "lucide-react";
 import { EmptyState } from "@/components/shell/EmptyState";
 import { ObsidianModal } from "@/components/shell/ObsidianModal";
 import { Skeleton } from "@/components/shell/Skeleton";
 import { VoltButton } from "@/components/shell/VoltButton";
-import { VoltCard } from "@/components/shell/VoltCard";
 import RubberSegment from "@/components/RubberSegment";
 import SpecularButton from "@/components/SpecularButton";
 import { ApiError } from "@/lib/api";
-import { useArchiveStrategy, useCreateVersion, useDeleteStrategy, useStrategyWorkspace, useValidateDSL } from "@/lib/hooks";
+import { useArchiveStrategy, useCreateVersion, useDeleteStrategy, useStrategyGroups, useStrategyWorkspace } from "@/lib/hooks";
 import { getSectorMeta, useMarketScope } from "@/lib/market";
 import { useThesisStore } from "@/lib/thesisStore";
 import { useToast } from "@/lib/toast";
@@ -48,9 +41,9 @@ import {
   type StrategyViewMode,
   type WorkspaceTab,
 } from "./StrategyCardGrid";
-import { VersionTimeline, type VersionItem } from "./VersionTimeline";
-import { PublishFlow } from "./PublishFlow";
 import { StrategyGroupPanel } from "./StrategyGroupPanel";
+import { StrategyStudioView } from "./StrategyStudioView";
+import { ReadinessDrawer } from "./ReadinessDrawer";
 
 interface StrategyBrief {
   id: string;
@@ -217,17 +210,14 @@ const STARTER_TEMPLATES: { id: StarterTemplateId; name: string; desc: string; ds
 
 type TabId = WorkspaceTab;
 
-const TABS: { id: TabId; label: string; icon: typeof Cpu }[] = [
+const TABS: { id: "studio" | "canvas" | "backtest" | "publish"; label: string; icon: typeof Cpu }[] = [
+  { id: "studio", label: "研究台", icon: Sparkles },
   { id: "canvas", label: "画布", icon: Cpu },
-  { id: "validation", label: "校验", icon: ShieldCheck },
   { id: "backtest", label: "回测", icon: History },
-  { id: "dryrun", label: "Dry-run", icon: PlayCircle },
-  { id: "versions", label: "版本", icon: GitBranch },
   { id: "publish", label: "发布", icon: Rocket },
 ];
 
 export default function StrategyWorkspacePage() {
-  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const keywordHint = searchParams.get("keyword");
   const symbolsParam = searchParams.get("symbols");
@@ -244,14 +234,16 @@ export default function StrategyWorkspacePage() {
     queryKey: ["strategies", "list"],
     queryFn: () => api.get<StrategyBrief[]>("/api/v2/strategies"),
   });
+  const { data: strategyGroups = [] } = useStrategyGroups();
   const strategies = Array.isArray(strategiesRaw) ? strategiesRaw : [];
   const [selectedId, setSelectedId] = useState<string | null>(strategyIdHint);
-  const [tab, setTab] = useState<TabId>(openTabHint ?? "canvas");
+  const [tab, setTab] = useState<TabId>(openTabHint ?? "studio");
   const [view, setView] = useState<"grid" | "detail">(strategyIdHint ? "detail" : "grid");
-  const [listMode, setListMode] = useState<"strategies" | "groups">("strategies");
+  const [listMode, setListMode] = useState<"all" | "strategies" | "groups">("all");
   const [viewMode, setViewMode] = useState<StrategyViewMode>("table");
   const [searchQuery, setSearchQuery] = useState("");
   const [poolMode, setPoolMode] = useState<"universe" | "basket">("universe");
+  const [showReadinessDrawer, setShowReadinessDrawer] = useState(false);
 
   useEffect(() => {
     if (strategyIdHint) {
@@ -271,7 +263,6 @@ export default function StrategyWorkspacePage() {
   const activeId = view === "detail" ? (selectedId ?? strategies[0]?.id ?? null) : null;
 
   const { data: workspace, isLoading } = useStrategyWorkspace(activeId);
-  const validate = useValidateDSL();
   const createVersion = useCreateVersion(activeId);
   const deleteStrategy = useDeleteStrategy();
   const archiveStrategy = useArchiveStrategy();
@@ -349,7 +340,7 @@ export default function StrategyWorkspacePage() {
       if (id) {
         setSelectedId(id);
         setView("detail");
-        setTab("canvas");
+        setTab("studio");
       }
     },
   });
@@ -360,37 +351,20 @@ export default function StrategyWorkspacePage() {
   const latest = versions[0];
   const latestVersionId = String(ws?.latest_version_id ?? latest?.id ?? "");
 
-
-
-  // Auto-validate once per version load (prevent infinite retry loop on error)
-  const autoValidatedRef = useState<{ versionId: string }>({ versionId: "" })[0];
-  useEffect(() => {
-    if (autoValidatedRef.versionId !== latestVersionId) {
-      autoValidatedRef.versionId = latestVersionId;
-      validate.reset();
-    }
-    if (
-      latest?.rule_dsl &&
-      tab === "validation" &&
-      latestVersionId &&
-      autoValidatedRef.versionId === latestVersionId &&
-      !validate.data &&
-      !validate.isPending &&
-      !validate.isError
-    ) {
-      validate.mutate(latest.rule_dsl as Record<string, unknown>);
-    }
-  }, [latestVersionId, latest, tab]);
-
   const recentBacktests = (ws?.recent_backtests ?? []) as Record<string, unknown>[];
   const recentDryruns = (ws?.recent_dryruns ?? []) as Record<string, unknown>[];
   const readiness = ws?.readiness as Record<string, unknown> | undefined;
+  const readinessPassed = Number(readiness?.passed_count ?? 0);
+  const readinessTotal = Number(readiness?.total ?? 11);
 
   const openStrategy = (id: string, targetTab: TabId) => {
     setSelectedId(id);
     setTab(targetTab);
     setView("detail");
   };
+
+  const normalizedSegmentTab: "studio" | "canvas" | "backtest" | "publish" =
+    tab === "canvas" ? "canvas" : tab === "backtest" ? "backtest" : tab === "publish" || tab === "dryrun" ? "publish" : "studio";
 
   const filteredStrategies = strategies.filter((s) => {
     const q = searchQuery.trim().toLowerCase();
@@ -401,7 +375,7 @@ export default function StrategyWorkspacePage() {
   return (
     <div className="flex h-full flex-col">
       {view === "grid" ? (
-        /* 策略工坊主视图（高密度列表 + 组合视图） */
+        /* 策略与组合广场（统一视图） */
         <div className="min-h-0 w-full flex-1 overflow-y-auto px-5 py-5 xl:px-7 2xl:px-8">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
             <div className="flex min-w-0 flex-wrap items-center gap-3">
@@ -409,9 +383,9 @@ export default function StrategyWorkspacePage() {
                 策略工坊
               </h1>
               <span className="tnum rounded-md bg-surface px-2 py-0.5 font-mono text-[11px] font-medium text-text-2">
-                {strategies.length} 个策略
+                {strategies.length} 策略 · {strategyGroups.length} 组合
               </span>
-              {listMode === "strategies" && strategies.length > 0 && (
+              {listMode !== "groups" && strategies.length > 0 && (
                 <div className="relative">
                   <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-text-3" />
                   <input
@@ -426,18 +400,19 @@ export default function StrategyWorkspacePage() {
             <div className="flex flex-wrap items-center gap-2">
               <RubberSegment
                 items={[
-                  { value: "strategies", label: "单策略库" },
+                  { value: "all", label: "全部" },
+                  { value: "strategies", label: "单策略" },
                   { value: "groups", label: "多策略组合" },
                 ]}
                 value={listMode}
-                onChange={(v) => setListMode(v as "strategies" | "groups")}
+                onChange={(v) => setListMode(v as "all" | "strategies" | "groups")}
                 size="sm"
                 trackColor="var(--surface)"
                 thumbColor="var(--accent)"
                 textColor="var(--text-2)"
                 activeTextColor="var(--on-accent)"
               />
-              {listMode === "strategies" && strategies.length > 0 && (
+              {listMode !== "groups" && strategies.length > 0 && (
                 <div className="inline-flex items-center rounded-lg border border-border bg-surface p-0.5">
                   <button
                     type="button"
@@ -478,77 +453,130 @@ export default function StrategyWorkspacePage() {
             <div className="mt-4">
               <StrategyGroupPanel strategies={strategies} />
             </div>
-          ) : strategies.length === 0 ? (
-            <div className="mt-5 space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-5">
-                <div>
-                  <div className="font-display text-[16px] font-bold text-text">从零开始或加载一套研究蓝图</div>
-                  <p className="mt-1 text-[13px] text-text-2">
-                    用自然语言生成策略规则，或直接载入下方 DSL v2.5 模板进入可视化画布与历史回测。
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <VoltButton size="sm" variant="primary" icon={<Sparkles />} onClick={() => setShowAIBuilder(true)}>
-                    AI 对话生成策略
-                  </VoltButton>
-                  <VoltButton size="sm" variant="secondary" icon={<Plus />} onClick={() => setShowNew(true)}>
-                    新建空白策略
-                  </VoltButton>
-                </div>
-              </div>
-              <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-3">
-                {STARTER_TEMPLATES.map((tpl) => (
-                  <button
-                    key={tpl.id}
-                    type="button"
-                    onClick={() => {
-                      setTemplateId(tpl.id);
-                      setNewName(tpl.name);
-                      setShowNew(true);
-                    }}
-                    className="group flex cursor-pointer flex-col justify-between gap-4 rounded-xl border border-border bg-card p-4 text-left transition-colors hover:border-accent/50 hover:bg-surface-hover/50"
-                  >
-                    <div>
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-[11px] font-semibold text-accent-text">
-                          模板蓝图
-                        </span>
-                        <span className="font-mono text-[11px] text-text-3">DSL v2.5</span>
-                      </div>
-                      <div className="mt-2 font-display text-[15px] font-bold text-text group-hover:text-accent-text">
-                        {tpl.name}
-                      </div>
-                      <div className="mt-1 text-[12.5px] leading-relaxed text-text-2">{tpl.desc}</div>
-                    </div>
-                    <div className="flex items-center justify-between border-t border-border/60 pt-2.5 text-[12px] font-medium text-accent-text">
-                      <span>载入画布</span>
-                      <ArrowRight className="size-3.5 transition-transform duration-150 group-hover:translate-x-0.5" />
-                    </div>
-                  </button>
-                ))}
-              </div>
-            </div>
-          ) : filteredStrategies.length === 0 ? (
-            <div className="py-16 text-center text-[13px] text-text-3">
-              未找到匹配「{searchQuery}」的策略
-            </div>
           ) : (
-            <div className="mt-4">
-              <StrategyCardGrid
-                strategies={filteredStrategies}
-                viewMode={viewMode}
-                onOpen={openStrategy}
-                onDelete={(s) => {
-                  setDeleteConflict(null);
-                  setDeleteTarget(s);
-                }}
-              />
+            <div className="mt-4 space-y-5">
+              {/* 全部视图下，将多策略组合提升为一等公民快捷入口条 */}
+              {listMode === "all" && strategyGroups.length > 0 && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-[12px]">
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-text">
+                      <Layers className="size-3.5 text-accent-text" />
+                      多策略组合 ({strategyGroups.length})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setListMode("groups")}
+                      className="inline-flex items-center gap-1 text-[11.5px] font-medium text-accent-text hover:underline"
+                    >
+                      进入组合驾驶舱
+                      <ArrowRight className="size-3" />
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+                    {strategyGroups.map((g) => {
+                      const enabledLegs = g.members.filter((m) => m.enabled).length;
+                      return (
+                        <button
+                          key={g.id}
+                          type="button"
+                          onClick={() => setListMode("groups")}
+                          className="group flex items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3.5 text-left transition-colors hover:border-accent/50 hover:bg-surface-hover/40"
+                        >
+                          <div className="min-w-0">
+                            <div className="truncate text-[13.5px] font-bold text-text group-hover:text-accent-text">
+                              {g.name}
+                            </div>
+                            <div className="mt-1 flex items-center gap-2 font-mono text-[11px] text-text-3">
+                              <span>{g.allocation_mode}</span>
+                              <span>·</span>
+                              <span>{enabledLegs}/{g.members.length} 腿启用</span>
+                              {g.benchmark_symbol && (
+                                <>
+                                  <span>·</span>
+                                  <span>{g.benchmark_symbol}</span>
+                                </>
+                              )}
+                            </div>
+                          </div>
+                          <ArrowRight className="size-4 shrink-0 text-text-3 transition-transform group-hover:translate-x-0.5 group-hover:text-accent-text" />
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {strategies.length === 0 ? (
+                <div className="space-y-5">
+                  <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-5">
+                    <div>
+                      <div className="font-display text-[16px] font-bold text-text">从零开始或加载一套研究蓝图</div>
+                      <p className="mt-1 text-[13px] text-text-2">
+                        用自然语言生成策略规则，或直接载入下方 DSL v2.5 模板进入研究台与历史回测。
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <VoltButton size="sm" variant="primary" icon={<Sparkles />} onClick={() => setShowAIBuilder(true)}>
+                        AI 对话生成策略
+                      </VoltButton>
+                      <VoltButton size="sm" variant="secondary" icon={<Plus />} onClick={() => setShowNew(true)}>
+                        新建空白策略
+                      </VoltButton>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-3">
+                    {STARTER_TEMPLATES.map((tpl) => (
+                      <button
+                        key={tpl.id}
+                        type="button"
+                        onClick={() => {
+                          setTemplateId(tpl.id);
+                          setNewName(tpl.name);
+                          setShowNew(true);
+                        }}
+                        className="group flex cursor-pointer flex-col justify-between gap-4 rounded-xl border border-border bg-card p-4 text-left transition-colors hover:border-accent/50 hover:bg-surface-hover/50"
+                      >
+                        <div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono text-[11px] font-semibold text-accent-text">
+                              模板蓝图
+                            </span>
+                            <span className="font-mono text-[11px] text-text-3">DSL v2.5</span>
+                          </div>
+                          <div className="mt-2 font-display text-[15px] font-bold text-text group-hover:text-accent-text">
+                            {tpl.name}
+                          </div>
+                          <div className="mt-1 text-[12.5px] leading-relaxed text-text-2">{tpl.desc}</div>
+                        </div>
+                        <div className="flex items-center justify-between border-t border-border/60 pt-2.5 text-[12px] font-medium text-accent-text">
+                          <span>载入研究台</span>
+                          <ArrowRight className="size-3.5 transition-transform duration-150 group-hover:translate-x-0.5" />
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : filteredStrategies.length === 0 ? (
+                <div className="py-16 text-center text-[13px] text-text-3">
+                  未找到匹配「{searchQuery}」的策略
+                </div>
+              ) : (
+                <StrategyCardGrid
+                  strategies={filteredStrategies}
+                  viewMode={viewMode}
+                  onOpen={openStrategy}
+                  onDelete={(s) => {
+                    setDeleteConflict(null);
+                    setDeleteTarget(s);
+                  }}
+                />
+              )}
             </div>
           )}
         </div>
       ) : (
       <>
-      {/* 单行一体化详情顶栏：面包屑 + Tab 导航 + 操作 */}
+      {/* 单行一体化详情顶栏：面包屑 + 4 视图切换 + 体检抽屉 + 删除 */}
       <div className={cn(
         "flex flex-wrap items-center justify-between gap-3 border-b border-border bg-card/60 px-5 xl:px-7 2xl:px-8",
         zenMode ? "py-1.5" : "min-h-[52px] py-2"
@@ -595,7 +623,7 @@ export default function StrategyWorkspacePage() {
               </span>
             ),
           }))}
-          value={tab}
+          value={normalizedSegmentTab}
           onChange={(v) => setTab(v as TabId)}
           size="sm"
           trackColor="var(--surface)"
@@ -605,22 +633,32 @@ export default function StrategyWorkspacePage() {
         />
 
         {!zenMode && active && (
-          <button
-            type="button"
-            onClick={() => {
-              setDeleteConflict(null);
-              setDeleteTarget(active);
-            }}
-            className="hidden shrink-0 items-center gap-1 rounded-md px-2 py-1 text-[12px] font-medium text-text-3 transition-colors hover:bg-bear/10 hover:text-bear md:inline-flex"
-          >
-            <Trash2 className="size-3.5" />
-            删除
-          </button>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setShowReadinessDrawer(true)}
+              className="tnum inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1 text-[11.5px] font-semibold text-text-2 transition-colors hover:border-accent/50 hover:text-text"
+            >
+              <ShieldCheck className="size-3.5 text-accent-text" />
+              <span>体检与上线</span>
+              <span className="font-mono text-accent-text">{readinessPassed}/{readinessTotal}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setDeleteConflict(null);
+                setDeleteTarget(active);
+              }}
+              className="hidden items-center gap-1 rounded-md px-2 py-1 text-[12px] font-medium text-text-3 transition-colors hover:bg-bear/10 hover:text-bear md:inline-flex"
+            >
+              <Trash2 className="size-3.5" />
+              删除
+            </button>
+          </div>
         )}
       </div>
 
       <div className="flex min-h-0 flex-1">
-
         {/* 内容区 */}
         <div className="min-w-0 flex-1 overflow-y-auto">
           {isLoading ? (
@@ -631,97 +669,46 @@ export default function StrategyWorkspacePage() {
             </div>
           ) : !activeId ? (
             <EmptyState icon={<Cpu />} title="选择策略" description="返回策略列表选择一个策略查看工作区。" />
+          ) : tab === "canvas" ? (
+            /* 全屏 16 节点画布模式 */
+            <div className="h-full">
+              {saveMsg && (
+                <div className="absolute left-1/2 top-16 z-20 -translate-x-1/2 rounded-lg bg-accent-soft px-3 py-1.5 text-[12px] font-medium text-accent-text shadow-modal">
+                  {saveMsg}
+                </div>
+              )}
+              <CanvasEditor
+                initialDsl={(latest?.rule_dsl as Record<string, unknown>) ?? null}
+                keywordHint={keywordHint}
+                onSave={(dsl) => {
+                  setSaveMsg("");
+                  createVersion.mutate(
+                    { rule_dsl: dsl, created_by: "web-canvas" },
+                    {
+                      onSuccess: () => setSaveMsg("已保存为新版本"),
+                      onError: (e) => setSaveMsg(e instanceof Error ? e.message : "保存失败"),
+                    }
+                  );
+                }}
+              />
+            </div>
           ) : (
-            <>
-              {/* 画布 Tab：可编辑 + AI 生成 */}
-              {tab === "canvas" && (
-                <div className="h-full">
-                  {saveMsg && (
-                    <div className="absolute left-1/2 top-16 z-20 -translate-x-1/2 rounded-lg bg-accent-soft px-3 py-1.5 text-[12px] font-medium text-accent-text shadow-modal">
-                      {saveMsg}
-                    </div>
-                  )}
-                  <CanvasEditor
-                    initialDsl={(latest?.rule_dsl as Record<string, unknown>) ?? null}
-                    keywordHint={keywordHint}
-                    onSave={(dsl) => {
-                      setSaveMsg("");
-                      createVersion.mutate(
-                        { rule_dsl: dsl, created_by: "web-canvas" },
-                        {
-                          onSuccess: () => setSaveMsg("已保存为新版本"),
-                          onError: (e) => setSaveMsg(e instanceof Error ? e.message : "保存失败"),
-                        }
-                      );
-                    }}
-                  />
-                </div>
-              )}
-
-              {/* 校验 Tab */}
-              {tab === "validation" && (
-                <div className="space-y-4 p-6">
-                  <ValidationPanel
-                    validate={validate}
-                    latest={latest}
-                    latestVersionId={latestVersionId}
-                  />
-                </div>
-              )}
-
-              {/* 回测 Tab */}
-              {tab === "backtest" && (
-                <div className="space-y-4 p-6">
-                  <BacktestPanel
-                    strategyId={activeId}
-                    backtests={recentBacktests}
-                    latestVersionId={latestVersionId}
-                    dsl={(latest?.rule_dsl as Record<string, unknown> | undefined) ?? null}
-                  />
-                </div>
-              )}
-
-              {/* Dry-run Tab */}
-              {tab === "dryrun" && (
-                <div className="space-y-4 p-6">
-                  <DryrunPanel
-                    dryruns={recentDryruns}
-                    latestVersionId={latestVersionId}
-                    readiness={readiness}
-                  />
-                </div>
-              )}
-
-              {/* 版本 Tab */}
-              {tab === "versions" && (
-                <div className="p-6">
-                  <VoltCard className="p-[22px]">
-                    <div className="mb-4 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
-                      版本时间线 · {versions.length}
-                    </div>
-                    <VersionTimeline strategyId={activeId ?? ""} versions={versions as unknown as VersionItem[]} latestVersionId={latestVersionId} />
-                  </VoltCard>
-                </div>
-              )}
-
-              {/* 发布 Tab */}
-              {tab === "publish" && (
-                <div className="p-6">
-                  <VoltCard className="p-[22px]">
-                    <div className="mb-4 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
-                      发布上线(目标 dry-run)
-                    </div>
-                    <PublishFlow
-                      version={latest ? { id: latestVersionId, version_no: Number(latest.version_no ?? 0), status: String(latest.status ?? "draft") } : null}
-                      dslSymbols={Array.isArray((latest?.rule_dsl as Record<string, unknown> | undefined)?.symbols)
-                        ? ((latest?.rule_dsl as Record<string, unknown>).symbols as unknown[]).map(String)
-                        : undefined}
-                      onGoto={(t) => setTab(t)}
-                    />
-                  </VoltCard>
-                </div>
-              )}
-            </>
+            /* Coinbase x OKX 风格核心策略研究台 Studio */
+            <StrategyStudioView
+              strategyId={activeId}
+              latest={latest}
+              latestVersionId={latestVersionId}
+              versions={versions}
+              backtests={recentBacktests}
+              dryruns={recentDryruns}
+              readiness={readiness}
+              initialTicketTab={tab === "publish" || tab === "dryrun" ? "deploy" : "tune"}
+              initialIntelTab={
+                tab === "backtest" ? "trades" : tab === "versions" ? "versions" : "pipeline"
+              }
+              onOpenCanvas={() => setTab("canvas")}
+              onOpenReadinessDrawer={() => setShowReadinessDrawer(true)}
+            />
           )}
         </div>
       </div>
@@ -836,7 +823,7 @@ export default function StrategyWorkspacePage() {
           onCreated={(newId) => {
             qc.invalidateQueries({ queryKey: ["strategies"] });
             setSelectedId(newId);
-            setTab("canvas");
+            setTab("studio");
             setView("detail");
           }}
         />
@@ -944,567 +931,15 @@ export default function StrategyWorkspacePage() {
           )}
         </ObsidianModal>
       )}
+
+      {/* 上下文体检与实盘门禁抽屉 */}
+      <ReadinessDrawer
+        open={showReadinessDrawer}
+        strategyId={activeId}
+        strategyName={active?.name}
+        onClose={() => setShowReadinessDrawer(false)}
+      />
     </div>
   );
 }
 
-/* ================= 校验面板 ================= */
-
-function ValidationPanel({
-  validate,
-  latest,
-  latestVersionId,
-}: {
-  validate: ReturnType<typeof useValidateDSL>;
-  latest: Record<string, unknown> | undefined;
-  latestVersionId: string;
-}) {
-  const result = validate.data;
-
-  if (!latest) {
-    return <EmptyState icon={<ShieldCheck />} title="无版本" description="该策略暂无版本可校验。" />;
-  }
-
-  return (
-    <div className="space-y-4">
-      {/* 校验操作 */}
-      <VoltCard className="p-[22px]">
-        <div className="flex items-center justify-between">
-          <div className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
-            DSL 校验
-          </div>
-          <VoltButton
-            size="sm"
-            onClick={() => validate.mutate(latest.rule_dsl as Record<string, unknown>)}
-            disabled={validate.isPending}
-          >
-            {validate.isPending ? "校验中…" : "重新校验"}
-          </VoltButton>
-        </div>
-        {result && (
-          <div className="mt-4 space-y-3">
-            {/* 总状态 */}
-            <div className={cn(
-              "flex items-center gap-2.5 rounded-lg px-3.5 py-2.5 text-[13px] font-semibold",
-              result.valid ? "bg-bull/10 text-bull" : "bg-bear/10 text-bear"
-            )}>
-              {result.valid ? <CheckCircle2 className="size-4" /> : <XCircle className="size-4" />}
-              {result.valid ? "校验通过" : `校验失败 (${result.error_count} 个错误)`}
-              {result.warning_count > 0 && (
-                <span className="ml-2 text-warn">
-                  <AlertTriangle className="mr-1 inline size-3.5" />
-                  {result.warning_count} 个警告
-                </span>
-              )}
-            </div>
-
-            {/* 错误列表 */}
-            {result.errors.length > 0 && (
-              <div className="space-y-1.5">
-                <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-bear">错误</div>
-                {result.errors.map((e, i) => (
-                  <div key={i} className="rounded-lg border border-bear/20 bg-bear/5 px-3 py-2">
-                    <div className="flex items-center gap-2">
-                      <span className="rounded bg-bear/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-bear">{e.code}</span>
-                      <span className="font-mono text-[11px] text-text-3">{e.path}</span>
-                    </div>
-                    <div className="mt-1 text-[12px] text-text">{e.message}</div>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {/* 警告列表 */}
-            {result.warnings.length > 0 && (
-              <div className="space-y-1.5">
-                <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-warn">警告</div>
-                {result.warnings.map((w, i) => (
-                  <div key={i} className="rounded-lg border border-warn/20 bg-warn/5 px-3 py-2">
-                    <div className="flex items-center gap-2">
-                      <span className="rounded bg-warn/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-warn">{w.code}</span>
-                      <span className="font-mono text-[11px] text-text-3">{w.path}</span>
-                    </div>
-                    <div className="mt-1 text-[12px] text-text">{w.message}</div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-        {!result && !validate.isPending && (
-          <div className="mt-3 text-[12.5px] text-text-2">
-            点击「重新校验」对当前版本 DSL 进行完整规则校验。
-          </div>
-        )}
-      </VoltCard>
-
-      {/* 版本信息 */}
-      <VoltCard className="p-[22px]">
-        <div className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
-          版本信息
-        </div>
-        <div className="mt-3 grid grid-cols-2 gap-x-6 gap-y-2">
-          {[
-            ["版本号", String(latest.version_no ?? "—")],
-            ["状态", String(latest.status ?? "—")],
-            ["DSL Hash", String(latest.dsl_hash ?? "—").slice(0, 16) + "…"],
-            ["版本 ID", latestVersionId.slice(0, 8) + "…"],
-          ].map(([k, v]) => (
-            <div key={k}>
-              <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-text-3">{k}</div>
-              <div className="tnum mt-0.5 font-mono text-[13px] font-semibold text-text">{v}</div>
-            </div>
-          ))}
-        </div>
-      </VoltCard>
-    </div>
-  );
-}
-
-/* ================= 回测面板 ================= */
-
-function BacktestPanel({
-  strategyId,
-  backtests,
-  latestVersionId,
-  dsl,
-}: {
-  strategyId: string;
-  backtests: Record<string, unknown>[];
-  latestVersionId: string;
-  dsl: Record<string, unknown> | null;
-}) {
-  const navigate = useNavigate();
-  const qc = useQueryClient();
-  const { notify } = useToast();
-  const { market, meta } = useMarketScope();
-  const [starting, setStarting] = useState(false);
-  const [universeStarting, setUniverseStarting] = useState(false);
-  const [message, setMessage] = useState("");
-  const [activeJob, setActiveJob] = useState<{
-    commandId: string;
-    status: string;
-    error?: string | null;
-  } | null>(null);
-  const univCfg = (dsl?.universe ?? {}) as Record<string, unknown>;
-  const riskCfg = (dsl?.risk ?? {}) as Record<string, unknown>;
-  const symbols = Array.isArray(dsl?.symbols) && dsl.symbols.length > 0
-    ? (dsl.symbols as unknown[]).map(String)
-    : meta.watchSymbols.slice(0, 5);
-  const defaultCapital = 100000;
-  const defaultSlots = Math.max(1, Number(univCfg.max_open_trades ?? riskCfg.max_open_trades ?? 5));
-  const defaultStake = Math.round(((defaultCapital * 0.99) / defaultSlots) * 100) / 100;
-
-  const refreshWorkspace = () => {
-    void qc.invalidateQueries({ queryKey: ["strategies", strategyId, "workspace"] });
-  };
-
-  useEffect(() => {
-    if (!activeJob) return;
-    if (["succeeded", "completed", "failed", "cancelled", "timeout"].includes(activeJob.status)) {
-      return;
-    }
-    let cancelled = false;
-    const poll = async () => {
-      try {
-        const res = await api.get<{
-          command_id: string;
-          command_status: string;
-          error_message?: string | null;
-          backtest_run?: { id: number } | null;
-        }>(`/api/v2/backtest/status/${activeJob.commandId}`);
-        if (cancelled) return;
-        const st = res.command_status || "unknown";
-        const runId = res.backtest_run?.id ?? null;
-        setActiveJob({
-          commandId: res.command_id,
-          status: st,
-          error: res.error_message,
-        });
-        if (["succeeded", "completed"].includes(st)) {
-          setMessage(`回测已完成${runId ? ` (#${runId})` : ""}，结果已刷新。`);
-          notify("回测已完成", runId ? `记录 #${runId}` : "已更新下方记录列表", "bull");
-          refreshWorkspace();
-        } else if (["failed", "cancelled", "timeout"].includes(st)) {
-          setMessage(`回测失败：${res.error_message || st}`);
-          notify("回测失败", res.error_message || st, "bear");
-          refreshWorkspace();
-        }
-      } catch {
-        // Retry silently on transient poll failure
-      }
-    };
-    const timer = window.setInterval(() => void poll(), 1500);
-    return () => {
-      cancelled = true;
-      window.clearInterval(timer);
-    };
-  }, [activeJob, strategyId]);
-
-  const start = async () => {
-    if (!latestVersionId || !dsl) return;
-    setStarting(true);
-    setMessage("");
-    try {
-      const res = await api.post<{ command_id: string; status: string }>("/api/v2/backtest", backtestRequestBody({
-        dsl,
-        strategyVersionId: latestVersionId,
-        symbols: symbols.length > 0 ? symbols : [meta.defaultSymbol],
-        initialCapital: defaultCapital,
-        maxOpenTrades: defaultSlots,
-        stakeAmount: defaultStake,
-      }));
-      setActiveJob({ commandId: res.command_id, status: res.status || "pending" });
-      setMessage(`回测已提交 (${res.command_id.slice(0, 8)} · ${res.status || "pending"})，正在实时追踪进度…`);
-      notify("回测已提交", `ID: ${res.command_id.slice(0, 8)}`, "amber");
-      refreshWorkspace();
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : "提交失败";
-      setMessage(msg);
-      notify("回测提交失败", msg, "bear");
-    } finally {
-      setStarting(false);
-    }
-  };
-
-  const startUniverseBacktest = async () => {
-    if (!dsl) return;
-    setUniverseStarting(true);
-    setMessage("");
-    try {
-      const res = await api.post<{ backtest_run_id: number | null; universe_symbols: string[]; metrics: Record<string, unknown> }>(
-        "/api/v2/scanner/universe-backtest",
-        {
-          strategy_version_id: latestVersionId || undefined,
-          dsl,
-          mode: String(univCfg.mode ?? "dynamic_screener") as "dynamic_screener" | "scanner_replay",
-          market_id: String(univCfg.market_id ?? market),
-          sector_id: String(univCfg.sector_id ?? "all"),
-          rank_by: String(univCfg.rank_by ?? "volume_surge"),
-          top_k: Number(univCfg.top_k ?? 6),
-          rebalance_interval: String(univCfg.rebalance_interval ?? "4h"),
-          max_open_trades: defaultSlots,
-          initial_capital: defaultCapital,
-          stake_amount: defaultStake,
-          allow_offline_benchmark: true,
-          persist: true,
-        },
-      );
-      setMessage(
-        `全市场组合回测已完成 (#${res.backtest_run_id ?? "—"} · ${res.universe_symbols.length} 标的 · 收益 ${Number(res.metrics?.total_return ?? 0).toFixed(2)}%)。`
-      );
-      notify("组合回测已完成", `#${res.backtest_run_id ?? "—"} · 收益 ${Number(res.metrics?.total_return ?? 0).toFixed(2)}%`, "bull");
-      refreshWorkspace();
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : "组合回测提交失败";
-      setMessage(msg);
-      notify("组合回测失败", msg, "bear");
-    } finally {
-      setUniverseStarting(false);
-    }
-  };
-
-  const latestBt = backtests[0];
-  const latestRet = latestBt?.total_return != null ? Number(latestBt.total_return) : null;
-  const latestSharpe = latestBt?.sharpe_ratio != null ? Number(latestBt.sharpe_ratio) : null;
-  const latestMdd = latestBt?.max_drawdown != null ? Number(latestBt.max_drawdown) : null;
-  const latestWr = latestBt?.win_rate != null ? Number(latestBt.win_rate) : null;
-
-  return (
-    <div className="space-y-4">
-      {/* 紧凑单行发起栏 */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-5 py-3.5">
-        <div className="min-w-0 space-y-1.5">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="mr-1 text-[12px] font-semibold text-text">回测资产池</span>
-            {symbols.slice(0, 5).map((sym) => (
-              <span
-                key={sym}
-                className="rounded bg-surface px-1.5 py-0.5 font-mono text-[11px] font-medium text-text-2"
-              >
-                {sym}
-              </span>
-            ))}
-            {symbols.length > 5 && (
-              <span className="rounded bg-surface px-1.5 py-0.5 font-mono text-[11px] text-text-3">
-                +{symbols.length - 5}
-              </span>
-            )}
-          </div>
-          <div className="tnum text-[12px] text-text-3">
-            共 {symbols.length} 只标的 · 默认本金 {defaultCapital.toLocaleString()} · {defaultSlots} 槽位 · 单笔 {defaultStake.toLocaleString()}（≈99% 满仓等权）
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <VoltButton
-            size="sm"
-            variant="secondary"
-            disabled={universeStarting || !dsl}
-            onClick={() => void startUniverseBacktest()}
-          >
-            {universeStarting ? "组合测算中…" : "全市场组合回测"}
-          </VoltButton>
-          <VoltButton
-            size="sm"
-            variant="primary"
-            icon={<History />}
-            disabled={starting || !latestVersionId || !dsl}
-            onClick={() => void start()}
-          >
-            {starting ? "提交中…" : "启动回测"}
-          </VoltButton>
-        </div>
-      </div>
-
-      {/* 实时任务追踪条 */}
-      {(activeJob || message) && (
-        <div className="flex flex-wrap items-center gap-2.5 rounded-lg border border-border bg-surface/70 px-4 py-2.5 font-mono text-[12px]">
-          {activeJob && (
-            <span
-              className="rounded px-1.5 py-0.5 text-[11px] font-bold uppercase"
-              style={{
-                color: statusTone(activeJob.status),
-                background: `color-mix(in srgb, ${statusTone(activeJob.status)} 14%, transparent)`,
-              }}
-            >
-              {activeJob.status}
-            </span>
-          )}
-          {activeJob && <span className="text-text-3">任务 {activeJob.commandId.slice(0, 8)}</span>}
-          {activeJob && ["pending", "running", "retry_waiting"].includes(activeJob.status) && (
-            <span className="animate-pulse text-accent-text">实时追踪中…</span>
-          )}
-          {message && <span className="text-accent-text">{message}</span>}
-        </div>
-      )}
-
-      {/* 最新回测 4-KPI 横条 */}
-      {latestBt && (
-        <div className="overflow-hidden rounded-xl border border-border bg-card">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-2.5">
-            <div className="flex items-center gap-2 text-[12px]">
-              <span className="font-semibold text-text">最新回测表现</span>
-              <span className="font-mono text-[11.5px] text-text-3">#{String(latestBt.id)}</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => navigate(`/factory?tab=backtest&run=${encodeURIComponent(String(latestBt.id))}`)}
-              className="inline-flex items-center gap-1 text-[12px] font-medium text-accent-text transition-opacity hover:opacity-80"
-            >
-              查看完整 Tearsheet
-              <ArrowRight className="size-3.5" />
-            </button>
-          </div>
-          <div className="grid grid-cols-2 divide-y divide-border sm:grid-cols-4 sm:divide-x sm:divide-y-0">
-            <div className="px-5 py-4">
-              <div className="text-[11.5px] text-text-3">总收益</div>
-              <div className={cn("tnum mt-1 font-display text-[22px] font-bold leading-none", latestRet != null ? (latestRet >= 0 ? "text-bull" : "text-bear") : "text-text-3")}>
-                {latestRet != null ? `${latestRet >= 0 ? "+" : ""}${latestRet.toFixed(2)}%` : "—"}
-              </div>
-            </div>
-            <div className="px-5 py-4">
-              <div className="text-[11.5px] text-text-3">Sharpe</div>
-              <div className="tnum mt-1 font-display text-[22px] font-bold leading-none text-text">
-                {latestSharpe != null ? latestSharpe.toFixed(2) : "—"}
-              </div>
-            </div>
-            <div className="px-5 py-4">
-              <div className="text-[11.5px] text-text-3">最大回撤</div>
-              <div className="tnum mt-1 font-display text-[22px] font-bold leading-none text-bear">
-                {latestMdd != null ? `${latestMdd.toFixed(1)}%` : "—"}
-              </div>
-            </div>
-            <div className="px-5 py-4">
-              <div className="text-[11.5px] text-text-3">胜率</div>
-              <div className="tnum mt-1 font-display text-[22px] font-bold leading-none text-text">
-                {latestWr != null ? `${latestWr.toFixed(0)}%` : "—"}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* 回测记录表格（点击直达 Tearsheet） */}
-      <div className="overflow-hidden rounded-xl border border-border bg-card">
-        <div className="flex items-center justify-between border-b border-border px-5 py-3">
-          <span className="text-[12px] font-semibold text-text">回测历史 · {backtests.length}</span>
-          {backtests.length > 0 && (
-            <span className="text-[11.5px] text-text-3">点击任意记录查看完整报告</span>
-          )}
-        </div>
-        {backtests.length === 0 ? (
-          <EmptyState compact icon={<History />} title="暂无回测记录" description="启动一次回测后,结果会显示在这里。" />
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left">
-              <thead>
-                <tr className="border-b border-border/70 bg-surface/40 text-[11px] font-medium text-text-3">
-                  <th className="py-2 pl-5 pr-3 font-medium">记录</th>
-                  <th className="px-3 py-2 font-medium">状态</th>
-                  <th className="px-3 py-2 text-right font-medium">总收益</th>
-                  <th className="px-3 py-2 text-right font-medium">Sharpe</th>
-                  <th className="px-3 py-2 text-right font-medium">最大回撤</th>
-                  <th className="px-3 py-2 text-right font-medium">胜率</th>
-                  <th className="px-3 py-2 text-right font-medium">时间</th>
-                  <th className="pl-3 pr-5 py-2 text-right font-medium">报告</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border/50">
-                {backtests.map((bt) => {
-                  const ret = bt.total_return != null ? Number(bt.total_return) : null;
-                  const tone = statusTone(String(bt.status ?? ""));
-                  return (
-                    <tr
-                      key={String(bt.id)}
-                      onClick={() => navigate(`/factory?tab=backtest&run=${encodeURIComponent(String(bt.id))}`)}
-                      className="group cursor-pointer transition-colors hover:bg-surface-hover/65"
-                    >
-                      <td className="py-3 pl-5 pr-3 font-mono text-[12.5px] font-semibold text-text">
-                        #{String(bt.id)}
-                      </td>
-                      <td className="px-3 py-3">
-                        <span
-                          className="inline-flex items-center gap-1.5 text-[11.5px] font-medium"
-                          style={{ color: tone }}
-                        >
-                          <span className="size-1.5 rounded-full" style={{ background: tone }} />
-                          {String(bt.status ?? "—")}
-                        </span>
-                      </td>
-                      <td className="tnum px-3 py-3 text-right font-mono text-[12.5px] font-semibold">
-                        {ret != null ? (
-                          <span className={ret >= 0 ? "text-bull" : "text-bear"}>
-                            {ret >= 0 ? "+" : ""}{ret.toFixed(2)}%
-                          </span>
-                        ) : (
-                          <span className="text-text-3">—</span>
-                        )}
-                      </td>
-                      <td className="tnum px-3 py-3 text-right font-mono text-[12.5px] text-text-2">
-                        {bt.sharpe_ratio != null ? Number(bt.sharpe_ratio).toFixed(2) : "—"}
-                      </td>
-                      <td className="tnum px-3 py-3 text-right font-mono text-[12.5px] text-bear">
-                        {bt.max_drawdown != null ? `${Number(bt.max_drawdown).toFixed(1)}%` : "—"}
-                      </td>
-                      <td className="tnum px-3 py-3 text-right font-mono text-[12.5px] text-text-2">
-                        {bt.win_rate != null ? `${Number(bt.win_rate).toFixed(0)}%` : "—"}
-                      </td>
-                      <td className="tnum px-3 py-3 text-right font-mono text-[11.5px] text-text-3">
-                        {bt.completed_at
-                          ? new Date(String(bt.completed_at)).toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })
-                          : bt.started_at
-                            ? new Date(String(bt.started_at)).toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })
-                            : "—"}
-                      </td>
-                      <td className="pl-3 pr-5 py-3 text-right">
-                        <span className="inline-flex items-center gap-1 text-[11.5px] font-medium text-accent-text opacity-80 transition-opacity group-hover:opacity-100">
-                          详情
-                          <ArrowRight className="size-3" />
-                        </span>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-/* ================= Dry-run 面板 ================= */
-
-function DryrunPanel({
-  dryruns,
-  latestVersionId,
-  readiness,
-}: {
-  dryruns: Record<string, unknown>[];
-  latestVersionId: string;
-  readiness: Record<string, unknown> | undefined;
-}) {
-  const readinessChecks = [
-    ...((readiness?.strategy_gates ?? []) as Record<string, unknown>[]),
-    ...((readiness?.system_gates ?? []) as Record<string, unknown>[]),
-    ...((readiness?.checks ?? []) as Record<string, unknown>[]),
-  ];
-
-  const GATE_LABEL: Record<string, string> = {
-    dsl_valid: "DSL 规则校验",
-    backtest_passed: "历史回测门禁",
-    paper_running: "模拟盘运行",
-    paper_passed: "72h 观察期通过",
-    risk_policy_bound: "风控策略绑定",
-    capital_pool_bound: "资金池绑定",
-    freqtrade_alive: "执行引擎在线",
-    redis_connected: "Redis 状态总线",
-    market_data_fresh: "行情数据新鲜度",
-    emergency_stop_clear: "全局急停未触发",
-    manual_block_clear: "风控开仓锁正常",
-  };
-
-  return (
-    <div className="space-y-4">
-      {/* 就绪状态 */}
-      {readiness && (
-        <VoltCard className="p-[22px]">
-          <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
-            <Shield className="size-4 text-accent-text" />
-            策略就绪检查
-          </div>
-          <div className="mt-3 space-y-1.5">
-            {readinessChecks.map((c) => {
-              const ok = ["pass", "ok", "healthy"].includes(String(c.status ?? "").toLowerCase());
-              return (
-                <div key={String(c.key)} className="flex items-center gap-2.5 py-1">
-                  <span className={cn("size-1.5 rounded-full", ok ? "bg-bull" : "bg-bear")} />
-                  <span className="flex-1 text-[12.5px] text-text-2">
-                    {GATE_LABEL[String(c.key ?? "")] ?? String(c.label ?? c.detail ?? c.key)}
-                  </span>
-                  <span className={cn("font-mono text-[11px] font-semibold", ok ? "text-bull" : "text-bear")}>
-                    {String(c.value ?? c.status ?? "—")}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </VoltCard>
-      )}
-
-      {/* Dry-run 记录 */}
-      <VoltCard className="overflow-hidden">
-        <div className="border-b border-border px-5 py-3.5 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
-          Dry-run 记录 · {dryruns.length}
-        </div>
-        {dryruns.length === 0 ? (
-          <EmptyState compact icon={<PlayCircle />} title="暂无 Dry-run 记录" description="启动模拟运行后,状态会显示在这里。" />
-        ) : (
-          <div className="divide-y divide-border/50">
-            {dryruns.map((dr) => (
-              <div key={String(dr.id)} className="flex items-center gap-4 px-5 py-3">
-                <span className="font-mono text-[12px] font-semibold text-text">#{String(dr.id).slice(0, 8)}</span>
-                <span className="rounded-md bg-accent-soft px-2 py-0.5 font-mono text-[11px] font-semibold text-accent-text">
-                  {String(dr.mode ?? "—")}
-                </span>
-                <span
-                  className="rounded-md px-2 py-0.5 text-[11px] font-semibold"
-                  style={{
-                    color: statusTone(String(dr.status ?? "")),
-                    background: `color-mix(in srgb, ${statusTone(String(dr.status ?? ""))} 12%, transparent)`,
-                  }}
-                >
-                  {String(dr.status ?? "—")}
-                </span>
-                <span className="ml-auto font-mono text-[11px] text-text-3">
-                  {dr.started_at ? new Date(String(dr.started_at)).toLocaleString("zh-CN", { hour12: false }) : "—"}
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
-      </VoltCard>
-    </div>
-  );
-}

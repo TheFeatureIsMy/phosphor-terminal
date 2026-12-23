@@ -2,7 +2,6 @@ import { lazy, Suspense, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { motion } from "motion/react";
 import { ChevronRight, Cpu, Flame, GitBranch, History, ShieldCheck } from "lucide-react";
-import BorderGlow from "@/components/BorderGlow";
 import LatticeLoader from "@/components/LatticeLoader";
 import RubberSegment from "@/components/RubberSegment";
 import { WorkbenchEmbedProvider } from "@/components/shell/WorkbenchSection";
@@ -153,27 +152,19 @@ export default function QuantFactoryPage() {
 
       {hotspotKeyword && !zenMode && (
         <div className="mt-3 w-full px-5 xl:px-7 2xl:px-8">
-          <BorderGlow
-            borderRadius={12}
-            glowColor="40 85 58"
-            colors={["#e5a93c", "#f5c96e", "#14c878"]}
-            glowIntensity={0.35}
-            backgroundColor="var(--card)"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 font-mono text-xs">
-              <div className="flex items-center gap-2 text-text">
-                <Flame className="size-4 text-accent-text" />
-                <span>已携带突发热点标的线索：</span>
-                <span className="rounded bg-accent-soft px-2 py-0.5 font-bold text-accent-text">
-                  ${hotspotKeyword}
-                </span>
-                <span className="text-text-2">新建策略或打开画布后可直接 1 键注入“突发热点/趋势”筛选节点。</span>
-              </div>
-              <button type="button" onClick={clearKeyword} className="text-text-2 hover:text-text">
-                清除线索
-              </button>
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-accent/35 bg-accent-soft/60 px-4 py-2.5 font-mono text-xs">
+            <div className="flex items-center gap-2 text-text">
+              <Flame className="size-4 text-accent-text" />
+              <span>已携带突发热点标的线索：</span>
+              <span className="rounded bg-card px-2 py-0.5 font-bold text-accent-text">
+                ${hotspotKeyword}
+              </span>
+              <span className="text-text-2">新建策略或打开画布后可直接 1 键注入“突发热点/趋势”筛选节点。</span>
             </div>
-          </BorderGlow>
+            <button type="button" onClick={clearKeyword} className="text-text-2 hover:text-text">
+              清除线索
+            </button>
+          </div>
         </div>
       )}
 

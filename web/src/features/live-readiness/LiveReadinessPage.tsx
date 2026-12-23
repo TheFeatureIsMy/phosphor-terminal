@@ -7,7 +7,6 @@ import SlideCommit from "@/components/SlideCommit";
 import { ObsidianModal } from "@/components/shell/ObsidianModal";
 import { VoltSelect } from "@/components/shell/VoltSelect";
 import { VoltButton } from "@/components/shell/VoltButton";
-import StarBorder from "@/components/reactbits/StarBorder/StarBorder";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { VoltCard } from "@/components/shell/VoltCard";
 import { FadeIn } from "@/components/effects/FadeIn";
@@ -94,20 +93,26 @@ function CheckRow({ check }: { check: ReadinessCheck }) {
 }
 
 export default function LiveReadinessPage() {
-  const { data, refetch, isFetching, isLoading } = useLiveReadiness();
+  const [mode, setMode] = useState("");
+  const [strategy, setStrategy] = useState("");
+  const [pool, setPool] = useState("");
+  const [exchange, setExchange] = useState("");
+  const [confirmAction, setConfirmAction] = useState<string | null>(null);
+  const [confirmPhrase, setConfirmPhrase] = useState("");
+  const [resultMsg, setResultMsg] = useState("");
+
+  const { data, refetch, isFetching, isLoading } = useLiveReadiness({
+    mode: mode || undefined,
+    strategy_id: strategy || undefined,
+    capital_pool_id: pool || undefined,
+    exchange: exchange || undefined,
+  });
   const startPaper = useStartPaper();
   const startLiveSmall = useStartLiveSmall();
   const disableAuto = useDisableAuto();
   const checks = data?.checks ?? [];
   const groups = [...new Set(checks.map((c) => c.group))];
   const ready = data?.state === "READY";
-
-  const [mode, setMode] = useState("");
-  const [strategy, setStrategy] = useState("");
-  const [pool, setPool] = useState("");
-  const [exchange, setExchange] = useState("");
-  const [confirmAction, setConfirmAction] = useState<string | null>(null);
-  const [resultMsg, setResultMsg] = useState("");
 
   const selectedStrategyObj = (data?.available_strategies ?? []).find(
     (s) => s.id === (strategy || data?.selected_strategy_id || ""),
@@ -144,7 +149,7 @@ export default function LiveReadinessPage() {
         capital_pool_id: selectedPoolId,
         exchange_name: selectedExchange,
         human_confirmed: true,
-        confirmed_by: "web-user",
+        confirmed_by: confirmPhrase.trim() || "CONFIRM LIVE SMALL",
       },
       {
         onSuccess: (res) => {
@@ -356,37 +361,38 @@ export default function LiveReadinessPage() {
           )}
           <div className="mt-4 grid grid-cols-3 gap-3">
             {data?.can_start_paper ? (
-              <StarBorder as="div" color="var(--accent)" speed="4s" thickness={1} className="rounded-lg">
-                <button
-                  onClick={handleStartPaper}
-                  disabled={startPaper.isPending}
-                  className="flex w-full items-center justify-center gap-2 rounded-lg bg-accent-soft py-3 text-[13px] font-semibold text-accent-text transition-colors hover:bg-accent-soft/80 disabled:opacity-50"
-                >
-                  ⚡ {startPaper.isPending ? "启动中…" : "启动模拟"}
-                </button>
-              </StarBorder>
+              <button
+                type="button"
+                onClick={handleStartPaper}
+                disabled={startPaper.isPending}
+                className="flex w-full items-center justify-center gap-2 rounded-full bg-accent py-2.5 text-[13px] font-bold text-on-accent transition-all hover:brightness-105 disabled:opacity-50"
+              >
+                {startPaper.isPending ? "启动中…" : "启动模拟"}
+              </button>
             ) : (
-              <button disabled className="flex cursor-not-allowed items-center justify-center gap-2 rounded-lg border border-border bg-surface py-3 text-[13px] font-semibold text-text-3">
-                ⚡ 启动模拟
+              <button disabled className="flex cursor-not-allowed items-center justify-center gap-2 rounded-full border border-border bg-surface py-2.5 text-[13px] font-semibold text-text-3">
+                启动模拟
               </button>
             )}
             {data?.can_start_live_small ? (
-              <StarBorder as="div" color="var(--accent)" speed="4s" thickness={1} className="rounded-lg">
-                <button
-                  onClick={() => setConfirmAction("live_small")}
-                  disabled={startLiveSmall.isPending}
-                  className="flex w-full items-center justify-center gap-2 rounded-lg bg-accent-soft py-3 text-[13px] font-semibold text-accent-text transition-colors hover:bg-accent-soft/80 disabled:opacity-50"
-                >
-                  ⚡ {startLiveSmall.isPending ? "启动中…" : "启动小仓实盘"}
-                </button>
-              </StarBorder>
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmPhrase("");
+                  setConfirmAction("live_small");
+                }}
+                disabled={startLiveSmall.isPending}
+                className="flex w-full items-center justify-center gap-2 rounded-full border border-accent/60 bg-accent-soft py-2.5 text-[13px] font-bold text-accent-text transition-colors hover:bg-accent/20 disabled:opacity-50"
+              >
+                {startLiveSmall.isPending ? "启动中…" : "启动小仓实盘"}
+              </button>
             ) : (
-              <button disabled className="flex cursor-not-allowed items-center justify-center gap-2 rounded-lg border border-border bg-surface py-3 text-[13px] font-semibold text-text-3">
-                ⚡ 启动小仓实盘
+              <button disabled className="flex cursor-not-allowed items-center justify-center gap-2 rounded-full border border-border bg-surface py-2.5 text-[13px] font-semibold text-text-3">
+                启动小仓实盘
               </button>
             )}
-            <button disabled className="flex cursor-not-allowed items-center justify-center gap-2 rounded-lg border border-border bg-surface py-3 text-[13px] font-semibold text-text-3">
-              ⚡ 启动全仓实盘
+            <button disabled className="flex cursor-not-allowed items-center justify-center gap-2 rounded-full border border-border bg-surface py-2.5 text-[13px] font-semibold text-text-3">
+              启动全仓实盘
             </button>
           </div>
           {resultMsg && (
@@ -427,7 +433,7 @@ export default function LiveReadinessPage() {
               <SlideCommit
                 label="右滑确认激活小仓实盘"
                 doneLabel="Live Small 已下发"
-                disabled={startLiveSmall.isPending}
+                disabled={startLiveSmall.isPending || confirmPhrase.trim() !== "CONFIRM LIVE SMALL"}
                 successColor="var(--bull)"
                 trackColor="var(--surface-elevated)"
                 handleColor="var(--accent)"
@@ -446,6 +452,17 @@ export default function LiveReadinessPage() {
             资金池：<span className="font-mono font-semibold text-text">{selectedPoolId.slice(0, 8)}…</span>
             <br />
             交易所：<span className="font-mono font-semibold text-text">{selectedExchange}</span>
+          </div>
+          <div className="mt-3 space-y-1.5">
+            <label className="block font-mono text-[11px] text-text-2">
+              输入确认口令 <span className="font-bold text-accent-text">CONFIRM LIVE SMALL</span> 解锁滑块
+            </label>
+            <input
+              value={confirmPhrase}
+              onChange={(e) => setConfirmPhrase(e.target.value)}
+              placeholder="CONFIRM LIVE SMALL"
+              className="w-full rounded-lg border border-border bg-surface px-3 py-2 font-mono text-[12.5px] text-text outline-none focus:border-accent"
+            />
           </div>
           <div className="mt-3 rounded-lg border border-warn/25 bg-warn/10 px-3 py-2 text-[12px] text-warn">
             小仓实盘会使用真实资金。启动前请确认已完成回测验证和 72 小时以上模拟运行。

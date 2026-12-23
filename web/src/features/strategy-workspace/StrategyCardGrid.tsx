@@ -11,7 +11,7 @@ export interface StrategyCardBrief {
   status: string;
 }
 
-export type WorkspaceTab = "canvas" | "validation" | "backtest" | "dryrun" | "versions" | "publish";
+export type WorkspaceTab = "studio" | "canvas" | "validation" | "backtest" | "dryrun" | "versions" | "publish";
 export type StrategyViewMode = "table" | "cards";
 
 const GRAND_LABEL: Record<string, string> = {
@@ -41,7 +41,35 @@ function useStrategyMetrics(strategyId: string) {
   const bt = backtests[0];
   const versionNo = latest ? String(latest.version_no ?? "—") : "—";
   const pct = total > 0 ? Math.round((passed / total) * 100) : 0;
-  return { versionNo, passed, total, grand, pct, bt };
+  return { versionNo, passed, total, grand, pct, bt, backtests };
+}
+
+function MiniReturnSpark({ backtests }: { backtests: Record<string, unknown>[] }) {
+  const vals = [...backtests]
+    .slice(0, 8)
+    .reverse()
+    .map((b) => Number(b.total_return ?? 0))
+    .filter((n) => Number.isFinite(n));
+  if (vals.length === 0) {
+    return <span className="font-mono text-[11px] text-text-3">—</span>;
+  }
+  const series = vals.length === 1 ? [0, vals[0]] : [0, ...vals];
+  const min = Math.min(...series, 0);
+  const max = Math.max(...series, 0.5);
+  const span = Math.max(max - min, 0.5);
+  const pts = series.map((v, i) => [
+    2 + (i / Math.max(series.length - 1, 1)) * 68,
+    22 - ((v - min) / span) * 18,
+  ]);
+  const d = pts.map((p, i) => `${i === 0 ? "M" : "L"} ${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(" ");
+  const last = series[series.length - 1];
+  const color = last >= 0 ? "var(--bull)" : "var(--bear)";
+  return (
+    <svg viewBox="0 0 72 24" className="h-6 w-[72px] shrink-0 overflow-visible">
+      <path d={d} fill="none" stroke={color} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx={pts[pts.length - 1][0]} cy={pts[pts.length - 1][1]} r="2.2" fill={color} />
+    </svg>
+  );
 }
 
 function StrategyTableRow({
@@ -53,7 +81,7 @@ function StrategyTableRow({
   onOpen: (id: string, tab: WorkspaceTab) => void;
   onDelete?: (strategy: StrategyCardBrief) => void;
 }) {
-  const { versionNo, passed, total, grand, pct, bt } = useStrategyMetrics(strategy.id);
+  const { versionNo, passed, total, grand, pct, bt, backtests } = useStrategyMetrics(strategy.id);
   const open = (tab: WorkspaceTab) => (e: MouseEvent) => {
     e.stopPropagation();
     onOpen(strategy.id, tab);
@@ -67,11 +95,11 @@ function StrategyTableRow({
     <tr
       role="button"
       tabIndex={0}
-      onClick={() => onOpen(strategy.id, "canvas")}
+      onClick={() => onOpen(strategy.id, "studio")}
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
-          onOpen(strategy.id, "canvas");
+          onOpen(strategy.id, "studio");
         }
       }}
       className="group cursor-pointer border-b border-border/60 transition-colors hover:bg-surface-hover/65"
@@ -127,6 +155,11 @@ function StrategyTableRow({
             </span>
           )}
         </div>
+      </td>
+
+      {/* 走势 Sparkline */}
+      <td className="px-3 py-3.5">
+        <MiniReturnSpark backtests={backtests} />
       </td>
 
       {/* 最近回测收益 */}
@@ -245,11 +278,11 @@ function StrategyCard({
     <div
       role="button"
       tabIndex={0}
-      onClick={() => onOpen(strategy.id, "canvas")}
+      onClick={() => onOpen(strategy.id, "studio")}
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
-          onOpen(strategy.id, "canvas");
+          onOpen(strategy.id, "studio");
         }
       }}
       className="group flex h-full cursor-pointer flex-col rounded-xl border border-border bg-card p-4 transition-colors hover:border-accent/50 hover:bg-surface-hover/40"
@@ -395,6 +428,7 @@ export function StrategyCardGrid({
             <th className="py-2.5 pl-4 pr-3 font-medium">策略名称</th>
             <th className="px-3 py-2.5 font-medium">版本 / 状态</th>
             <th className="px-3 py-2.5 font-medium">准入就绪度</th>
+            <th className="px-3 py-2.5 font-medium">回测走势</th>
             <th className="px-3 py-2.5 text-right font-medium">最近回测收益</th>
             <th className="px-3 py-2.5 text-right font-medium">Sharpe</th>
             <th className="px-3 py-2.5 text-right font-medium">最大回撤</th>

@@ -85,11 +85,28 @@ export function useGlobalStatus() {
   });
 }
 
-export function useLiveReadiness() {
+export function useLiveReadiness(params?: {
+  mode?: string;
+  strategy_id?: string;
+  capital_pool_id?: string;
+  exchange?: string;
+}) {
+  const mode = params?.mode || "";
+  const strategyId = params?.strategy_id || "";
+  const capitalPoolId = params?.capital_pool_id || "";
+  const exchange = params?.exchange || "";
   return useQuery({
     placeholderData: keepPreviousData,
-    queryKey: ["overview", "live-readiness"],
-    queryFn: () => api.get<LiveReadinessResponse>("/api/overview/live-readiness"),
+    queryKey: ["overview", "live-readiness", mode, strategyId, capitalPoolId, exchange],
+    queryFn: () => {
+      const sp = new URLSearchParams();
+      if (mode) sp.set("mode", mode);
+      if (strategyId) sp.set("strategy_id", strategyId);
+      if (capitalPoolId) sp.set("capital_pool_id", capitalPoolId);
+      if (exchange) sp.set("exchange", exchange);
+      const q = sp.toString();
+      return api.get<LiveReadinessResponse>(`/api/overview/live-readiness${q ? `?${q}` : ""}`);
+    },
     refetchInterval: 15_000,
   });
 }

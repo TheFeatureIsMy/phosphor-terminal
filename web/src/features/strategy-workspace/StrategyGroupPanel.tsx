@@ -76,10 +76,11 @@ const CURVE_SERIES: Array<{ key: keyof Pick<EquityCurvePoint, "shared_slot" | "e
 ];
 
 function GroupEquityChart({ series }: { series: EquityCurvePoint[] }) {
+  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   if (series.length < 2) return null;
   const W = 720;
-  const H = 220;
-  const PAD = { top: 14, right: 16, bottom: 26, left: 46 };
+  const H = 236;
+  const PAD = { top: 14, right: 18, bottom: 26, left: 48 };
   const iw = W - PAD.left - PAD.right;
   const ih = H - PAD.top - PAD.bottom;
 
@@ -105,25 +106,50 @@ function GroupEquityChart({ series }: { series: EquityCurvePoint[] }) {
   const x = (i: number) => PAD.left + (i / (series.length - 1)) * iw;
   const y = (v: number) => PAD.top + (1 - (v - minV) / (maxV - minV)) * ih;
   const ticks = [0, 0.25, 0.5, 0.75, 1].map((t) => minV + t * (maxV - minV));
+  const activePt = hoverIdx != null ? series[Math.min(hoverIdx, series.length - 1)] : series[series.length - 1];
 
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-3 font-mono text-[10.5px] text-text-2">
-        {CURVE_SERIES.map((s) => (
-          <span key={s.key} className="inline-flex items-center gap-1.5">
-            <span
-              className="inline-block h-[2px] w-4 rounded"
-              style={{
-                backgroundColor: s.dashed ? "transparent" : s.color,
-                borderTop: s.dashed ? `2px dashed ${s.color}` : undefined,
-              }}
-            />
-            {s.label}
-          </span>
-        ))}
+      <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-text-2">
+        <div className="flex flex-wrap items-center gap-3">
+          {CURVE_SERIES.map((s) => {
+            const val = activePt?.[s.key];
+            const pctStr = typeof val === "number" && Number.isFinite(val)
+              ? `${val - 1 >= 0 ? "+" : ""}${((val - 1) * 100).toFixed(1)}%`
+              : null;
+            return (
+              <span key={s.key} className="tnum inline-flex items-center gap-1.5">
+                <span
+                  className="inline-block h-[2px] w-4 rounded"
+                  style={{
+                    backgroundColor: s.dashed ? "transparent" : s.color,
+                    borderTop: s.dashed ? `2px dashed ${s.color}` : undefined,
+                  }}
+                />
+                <span>{s.label}</span>
+                {pctStr && <strong className="text-text">{pctStr}</strong>}
+              </span>
+            );
+          })}
+        </div>
+        <span className="tnum text-text-3">
+          {hoverIdx != null ? `切片 ${activePt?.date}` : "划动曲线读取同期对比"}
+        </span>
       </div>
-      <div className="overflow-x-auto rounded-lg border border-border bg-surface/40 p-2">
-        <svg viewBox={`0 0 ${W} ${H}`} className="h-[220px] w-full min-w-[480px]">
+      <div className="overflow-x-auto rounded-xl border border-border bg-surface/40 p-2">
+        <svg
+          viewBox={`0 0 ${W} ${H}`}
+          className="h-[236px] w-full min-w-[480px] cursor-crosshair select-none"
+          onMouseMove={(e) => {
+            const rect = e.currentTarget.getBoundingClientRect();
+            const rel = (e.clientX - rect.left) / Math.max(rect.width, 1);
+            const pL = PAD.left / W;
+            const pR = PAD.right / W;
+            const norm = Math.min(1, Math.max(0, (rel - pL) / (1 - pL - pR)));
+            setHoverIdx(Math.round(norm * (series.length - 1)));
+          }}
+          onMouseLeave={() => setHoverIdx(null)}
+        >
           {ticks.map((tv, idx) => (
             <g key={idx}>
               <line
@@ -137,7 +163,7 @@ function GroupEquityChart({ series }: { series: EquityCurvePoint[] }) {
               />
               <text
                 x={PAD.left - 6}
-                y={y(tv) + 3}
+                y={y(tv) + 3.5}
                 textAnchor="end"
                 fontSize={10.5}
                 fill="var(--text-3)"
@@ -166,11 +192,39 @@ function GroupEquityChart({ series }: { series: EquityCurvePoint[] }) {
                 d={d}
                 fill="none"
                 stroke={s.color}
-                strokeWidth={s.key === "shared_slot" ? 2.2 : 1.5}
+                strokeWidth={s.key === "shared_slot" ? 2.4 : 1.6}
                 strokeDasharray={s.dashed ? "4 3" : undefined}
               />
             );
           })}
+          {hoverIdx != null && (
+            <g>
+              <line
+                x1={x(hoverIdx)}
+                x2={x(hoverIdx)}
+                y1={PAD.top}
+                y2={H - PAD.bottom}
+                stroke="var(--text)"
+                strokeOpacity={0.28}
+                strokeDasharray="3 3"
+              />
+              {CURVE_SERIES.map((s) => {
+                const v = series[hoverIdx]?.[s.key];
+                if (typeof v !== "number" || !Number.isFinite(v)) return null;
+                return (
+                  <circle
+                    key={s.key}
+                    cx={x(hoverIdx)}
+                    cy={y(v)}
+                    r={3.2}
+                    fill={s.color}
+                    stroke="var(--bg)"
+                    strokeWidth={1.2}
+                  />
+                );
+              })}
+            </g>
+          )}
           <text x={PAD.left} y={H - 8} fontSize={10.5} fill="var(--text-3)" fontFamily="monospace">
             {series[0].date}
           </text>
@@ -225,6 +279,7 @@ export function StrategyGroupPanel({ strategies }: { strategies: StrategyOption[
 
   const [benchInput, setBenchInput] = useState("");
   const [confirmDeleteGroup, setConfirmDeleteGroup] = useState(false);
+  const [confirmDispatch, setConfirmDispatch] = useState(false);
 
   useEffect(() => {
     setPreviewResult(null);
@@ -234,6 +289,7 @@ export function StrategyGroupPanel({ strategies }: { strategies: StrategyOption[
     setAddStrategyId("");
     setAddRole("core");
     setConfirmDeleteGroup(false);
+    setConfirmDispatch(false);
   }, [selectedId]);
 
   useEffect(() => {
@@ -535,6 +591,48 @@ export function StrategyGroupPanel({ strategies }: { strategies: StrategyOption[
                       暂无成员腿，从上方下拉框添加已有策略。
                     </div>
                   ) : (
+                    <>
+                    {/* Polymarket 风格成员权重可视化条 */}
+                    {(() => {
+                      const enabledMembers = active.members.filter((m) => m.enabled);
+                      const sumW = enabledMembers.reduce((acc, m) => acc + Math.max(0, m.base_weight), 0);
+                      const palette = ["var(--bull)", "var(--accent)", "var(--info)", "var(--violet)", "var(--warn)"];
+                      return (
+                        <div className="space-y-1.5 rounded-xl border border-border bg-surface/50 px-3.5 py-2.5">
+                          <div className="flex items-center justify-between text-[11.5px]">
+                            <span className="font-medium text-text-2">已启用成员基础权重分布</span>
+                            <span className="tnum font-mono text-text-3">
+                              合计 {Math.round(sumW * 100)}% · 启用 {enabledMembers.length}/{active.members.length} 腿
+                            </span>
+                          </div>
+                          <div className="flex h-2 w-full gap-0.5 overflow-hidden rounded-full bg-card">
+                            {enabledMembers.map((m, idx) => {
+                              const pctW = sumW > 0 ? (m.base_weight / sumW) * 100 : 100 / Math.max(1, enabledMembers.length);
+                              return (
+                                <div
+                                  key={m.id}
+                                  title={`${m.strategy_name}: ${Math.round(m.base_weight * 100)}%`}
+                                  className="h-full rounded-full transition-[width] duration-300"
+                                  style={{ width: `${pctW}%`, background: palette[idx % palette.length] }}
+                                />
+                              );
+                            })}
+                          </div>
+                          <div className="flex flex-wrap gap-3 font-mono text-[11px] text-text-2">
+                            {enabledMembers.map((m, idx) => (
+                              <span key={m.id} className="tnum inline-flex items-center gap-1.5">
+                                <span
+                                  className="size-2 rounded-full"
+                                  style={{ background: palette[idx % palette.length] }}
+                                />
+                                <span>{m.strategy_name}</span>
+                                <strong className="text-text">{Math.round(m.base_weight * 100)}%</strong>
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })()}
                     <div className="overflow-x-auto rounded-lg border border-border">
                       <table className="w-full text-left text-xs">
                         <thead className="bg-surface font-mono text-[10px] uppercase text-text-3">
@@ -658,6 +756,7 @@ export function StrategyGroupPanel({ strategies }: { strategies: StrategyOption[
                         </tbody>
                       </table>
                     </div>
+                    </>
                   )}
                 </div>
 
@@ -693,7 +792,7 @@ export function StrategyGroupPanel({ strategies }: { strategies: StrategyOption[
                     size="sm"
                     variant="secondary"
                     icon={<Send />}
-                    onClick={handleDispatchPaper}
+                    onClick={() => setConfirmDispatch(true)}
                     disabled={dispatchRebalance.isPending}
                   >
                     {dispatchRebalance.isPending ? "派发中..." : "派发 Paper 调仓"}
@@ -966,6 +1065,41 @@ export function StrategyGroupPanel({ strategies }: { strategies: StrategyOption[
             >
               {deleteGroup.isPending ? "删除中…" : "确认删除"}
             </VoltButton>
+          </div>
+        </ObsidianModal>
+      )}
+      {active && (
+        <ObsidianModal
+          open={confirmDispatch}
+          onClose={() => setConfirmDispatch(false)}
+          tone="amber"
+          title="确认派发 Paper 组合调仓"
+          subtitle={`将通过 Command Bus 为「${active.name}」派发当前模式 (${active.allocation_mode}) 下的净额调仓命令。`}
+        >
+          <div className="space-y-3">
+            <div className="rounded-xl border border-border bg-surface p-3.5 font-mono text-[12px] text-text-2">
+              调度模式：<span className="font-semibold text-text">{active.allocation_mode}</span>
+              <br />
+              宏观状态：<span className="font-semibold text-text">{previewRegime}</span>
+              <br />
+              启用成员：<span className="font-semibold text-text">{active.members.filter((m) => m.enabled).length} / {active.members.length} 腿</span>
+            </div>
+            <div className="flex justify-end gap-2">
+              <VoltButton size="sm" variant="secondary" onClick={() => setConfirmDispatch(false)}>
+                取消
+              </VoltButton>
+              <VoltButton
+                size="sm"
+                variant="primary"
+                disabled={dispatchRebalance.isPending}
+                onClick={() => {
+                  setConfirmDispatch(false);
+                  handleDispatchPaper();
+                }}
+              >
+                {dispatchRebalance.isPending ? "派发中…" : "确认派发 Paper 调仓"}
+              </VoltButton>
+            </div>
           </div>
         </ObsidianModal>
       )}
