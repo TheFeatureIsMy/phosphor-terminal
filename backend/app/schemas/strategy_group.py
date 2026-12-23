@@ -203,3 +203,97 @@ class CompareModesResponse(BaseModel):
     modes: list[ModeComparisonItem] = Field(default_factory=list)
     leg_attribution: list[dict[str, Any]] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
+
+
+# ── Phase 2: Safety-Gated Dispatch & Multi-Mode Equity Curve Comparison ──
+
+
+class StrategyGroupSafetyStatus(BaseModel):
+    allowed: bool
+    new_entries_allowed: bool
+    manual_block_active: bool
+    live_gate_ok: bool
+    active_member_runs: int = 0
+    lock_details: list[dict[str, Any]] = Field(default_factory=list)
+    reasons: list[str] = Field(default_factory=list)
+
+
+class StrategyGroupDispatchRequest(BaseModel):
+    mode: Literal["paper", "live"] = "paper"
+    allocation_mode: Optional[AllocationModeLiteral] = None
+    macro_regime: Optional[RegimeLiteral] = None
+    as_of: Optional[str] = None
+    current_weights: dict[str, float] = Field(default_factory=dict)
+    intents: list[StrategyIntentInput] = Field(default_factory=list)
+    slot_scale: float = Field(default=1.0, gt=0.0, le=1.0)
+    idempotency_key: Optional[str] = Field(default=None, max_length=128)
+
+
+class StrategyGroupDispatchResponse(BaseModel):
+    command_id: uuid.UUID
+    group_id: uuid.UUID
+    mode: str
+    status: str
+    idempotency_key: str
+    deduplicated: bool = False
+    safety: StrategyGroupSafetyStatus
+
+
+class EquityCompareRequest(BaseModel):
+    bars: int = Field(default=260, ge=60, le=1500)
+    fee_per_side: float = Field(default=0.0015, ge=0.0, le=0.02)
+    allow_offline_benchmark: bool = True
+    seed: int = 42
+    persist: bool = False
+
+
+class EquityCurvePoint(BaseModel):
+    date: str
+    shared_slot: float
+    equal_weight: float
+    soft_router: float
+    custom_weight: float
+    benchmark: Optional[float] = None
+    regime: str
+
+
+class ModeBacktestMetrics(BaseModel):
+    allocation_mode: AllocationModeLiteral
+    label: str
+    total_return_pct: float
+    cagr_pct: float
+    max_drawdown_pct: float
+    sharpe: float
+    avg_exposure_pct: float
+    turnover_x_per_year: float
+    netting_saved_pct: float
+
+
+class LegBacktestMetrics(BaseModel):
+    leg_key: str
+    strategy_id: str
+    strategy_name: str
+    role_key: str
+    enabled: bool
+    total_return_pct: float
+    cagr_pct: float
+    max_drawdown_pct: float
+    sharpe: float
+    avg_exposure_pct: float
+
+
+class EquityCompareResponse(BaseModel):
+    group_id: uuid.UUID
+    run_id: Optional[uuid.UUID] = None
+    data_source_mode: str
+    benchmark_symbol: Optional[str] = None
+    bars: int
+    start_date: str
+    end_date: str
+    fee_per_side: float
+    regime_counts: dict[str, int] = Field(default_factory=dict)
+    latest_regime: Optional[str] = None
+    series: list[EquityCurvePoint] = Field(default_factory=list)
+    mode_metrics: list[ModeBacktestMetrics] = Field(default_factory=list)
+    leg_metrics: list[LegBacktestMetrics] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)

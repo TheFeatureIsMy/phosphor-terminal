@@ -1814,3 +1814,42 @@ export function useCompareStrategyGroup(groupId: string | null) {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["strategy-groups"] }),
   });
 }
+
+export function useStrategyGroupRuns(groupId: string | null) {
+  return useQuery({
+    queryKey: ["strategy-groups", groupId, "runs"],
+    queryFn: () => api.get<import("./types").StrategyGroupRunSummary[]>(`/api/v2/strategy-groups/${groupId}/runs?limit=10`),
+    enabled: Boolean(groupId),
+  });
+}
+
+export function useDispatchStrategyGroupRebalance(groupId: string | null) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: {
+      mode: "paper" | "live";
+      allocation_mode?: import("./types").StrategyGroupAllocationMode;
+      macro_regime?: import("./types").StrategyGroupRegime;
+      slot_scale?: number;
+    }) => api.post<import("./types").StrategyGroupDispatchResponse>(`/api/v2/strategy-groups/${groupId}/rebalance-runs`, body),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["strategy-groups"] });
+      qc.invalidateQueries({ queryKey: ["strategy-groups", groupId, "runs"] });
+    },
+  });
+}
+
+export function useCompareStrategyGroupEquity(groupId: string | null) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: {
+      bars?: number;
+      fee_per_side?: number;
+      allow_offline_benchmark?: boolean;
+      persist?: boolean;
+    }) => api.post<import("./types").EquityCompareResponse>(`/api/v2/strategy-groups/${groupId}/equity-compare`, body),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["strategy-groups", groupId, "runs"] });
+    },
+  });
+}

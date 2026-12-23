@@ -40,6 +40,7 @@ def _load_builtins() -> dict[str, type[CommandHandler]]:
         from app.workers.emergency_stop_handler import EmergencyStopHandler
         from app.workers.reconciliation_handler import StartReconciliationHandler
         from app.workers.agent_task_handler import RunAgentTaskHandler
+        from app.workers.strategy_group_handler import RebalanceStrategyGroupHandler
 
         _builtins = {
             "start_backtest": StartBacktestHandler,
@@ -52,6 +53,7 @@ def _load_builtins() -> dict[str, type[CommandHandler]]:
             "emergency_stop": EmergencyStopHandler,
             "start_reconciliation": StartReconciliationHandler,
             "run_agent_task": RunAgentTaskHandler,
+            "rebalance_strategy_group": RebalanceStrategyGroupHandler,
         }
     return _builtins
 

@@ -13,15 +13,24 @@ from app.schemas.strategy_group import (
     CompareModesRequest,
     CompareModesResponse,
     CreateStrategyGroupRequest,
+    EquityCompareRequest,
+    EquityCompareResponse,
     RebalancePreviewRequest,
     RebalancePreviewResponse,
     RebalanceRunSummaryResponse,
+    StrategyGroupDispatchRequest,
+    StrategyGroupDispatchResponse,
     StrategyGroupMemberResponse,
     StrategyGroupResponse,
     UpdateStrategyGroupMemberRequest,
     UpdateStrategyGroupRequest,
 )
 from app.security.deps import get_current_tenant_id
+from app.services.strategy_group_backtest_service import StrategyGroupBacktestService
+from app.services.strategy_group_execution_service import (
+    StrategyGroupExecutionBlockedError,
+    StrategyGroupExecutionService,
+)
 from app.services.strategy_group_service import (
     StrategyGroupConflictError,
     StrategyGroupService,
@@ -216,4 +225,50 @@ def list_strategy_group_runs(
     res = svc.list_runs(group_id, tenant_id=_tenant_int(tenant_raw), limit=limit, offset=offset)
     if res is None:
         raise HTTPException(status_code=404, detail="StrategyGroup not found")
+    return res
+
+
+@router.post("/{group_id}/rebalance-runs", response_model=StrategyGroupDispatchResponse, status_code=202)
+def dispatch_strategy_group_rebalance(
+    group_id: uuid.UUID,
+    req: StrategyGroupDispatchRequest,
+    db: Session = Depends(get_db),
+    tenant_raw: str | None = Depends(get_current_tenant_id),
+):
+    """Phase 2: enqueue a safety-gated rebalance command onto the Command Bus."""
+    svc = StrategyGroupExecutionService(db)
+    try:
+        res = svc.dispatch_rebalance(
+            group_id, req, tenant_id=_tenant_int(tenant_raw), requested_by="api",
+        )
+    except StrategyGroupExecutionBlockedError as e:
+        raise HTTPException(
+            status_code=e.status_code,
+            detail={
+                "message": str(e),
+                "safety": e.safety.model_dump() if e.safety else None,
+            },
+        )
+    if res is None:
+        raise HTTPException(status_code=404, detail="StrategyGroup not found")
+    db.commit()
+    return res
+
+
+@router.post("/{group_id}/equity-compare", response_model=EquityCompareResponse)
+def compare_strategy_group_equity(
+    group_id: uuid.UUID,
+    req: EquityCompareRequest,
+    db: Session = Depends(get_db),
+    tenant_raw: str | None = Depends(get_current_tenant_id),
+):
+    """Phase 2: causal multi-mode equity curve comparison + standalone leg metrics."""
+    svc = StrategyGroupBacktestService(db)
+    res = svc.compare_equity_curves(
+        group_id, req, tenant_id=_tenant_int(tenant_raw), created_by="api",
+    )
+    if res is None:
+        raise HTTPException(status_code=404, detail="StrategyGroup not found")
+    if req.persist:
+        db.commit()
     return res

@@ -1349,3 +1349,77 @@ export interface CompareModesResponse {
   }>;
   warnings: string[];
 }
+
+/* ── StrategyGroup Phase 2: Execution Dispatch & Equity Curve Comparison ─ */
+
+export interface StrategyGroupSafetyStatus {
+  allowed: boolean;
+  new_entries_allowed: boolean;
+  manual_block_active: boolean;
+  live_gate_ok: boolean;
+  active_member_runs: number;
+  lock_details: Array<Record<string, unknown>>;
+  reasons: string[];
+}
+
+export interface StrategyGroupDispatchResponse {
+  command_id: string;
+  group_id: string;
+  mode: string;
+  status: string;
+  idempotency_key: string;
+  deduplicated: boolean;
+  safety: StrategyGroupSafetyStatus;
+}
+
+export interface EquityCurvePoint {
+  date: string;
+  shared_slot: number;
+  equal_weight: number;
+  soft_router: number;
+  custom_weight: number;
+  benchmark?: number | null;
+  regime: string;
+}
+
+export interface ModeBacktestMetrics {
+  allocation_mode: StrategyGroupAllocationMode;
+  label: string;
+  total_return_pct: number;
+  cagr_pct: number;
+  max_drawdown_pct: number;
+  sharpe: number;
+  avg_exposure_pct: number;
+  turnover_x_per_year: number;
+  netting_saved_pct: number;
+}
+
+export interface LegBacktestMetrics {
+  leg_key: string;
+  strategy_id: string;
+  strategy_name: string;
+  role_key: string;
+  enabled: boolean;
+  total_return_pct: number;
+  cagr_pct: number;
+  max_drawdown_pct: number;
+  sharpe: number;
+  avg_exposure_pct: number;
+}
+
+export interface EquityCompareResponse {
+  group_id: string;
+  run_id?: string | null;
+  data_source_mode: string;
+  benchmark_symbol?: string | null;
+  bars: number;
+  start_date: string;
+  end_date: string;
+  fee_per_side: number;
+  regime_counts: Record<string, number>;
+  latest_regime?: string | null;
+  series: EquityCurvePoint[];
+  mode_metrics: ModeBacktestMetrics[];
+  leg_metrics: LegBacktestMetrics[];
+  warnings: string[];
+}

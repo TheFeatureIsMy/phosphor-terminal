@@ -1,10 +1,13 @@
 import { useEffect, useState } from "react";
 import {
+  Activity,
   AlertTriangle,
   BarChart3,
   GitMerge,
   Layers,
   Plus,
+  Send,
+  ShieldCheck,
   Trash2,
 } from "lucide-react";
 import { EmptyState } from "@/components/shell/EmptyState";
@@ -14,10 +17,13 @@ import { VoltCard } from "@/components/shell/VoltCard";
 import {
   useAddStrategyGroupMember,
   useCompareStrategyGroup,
+  useCompareStrategyGroupEquity,
   useCreateStrategyGroup,
   useDeleteStrategyGroup,
   useDeleteStrategyGroupMember,
+  useDispatchStrategyGroupRebalance,
   useRebalancePreview,
+  useStrategyGroupRuns,
   useStrategyGroups,
   useUpdateStrategyGroup,
   useUpdateStrategyGroupMember,
@@ -25,9 +31,12 @@ import {
 import { useToast } from "@/lib/toast";
 import type {
   CompareModesResponse,
+  EquityCompareResponse,
+  EquityCurvePoint,
   RebalancePreviewResponse,
   StrategyGroup,
   StrategyGroupAllocationMode,
+  StrategyGroupDispatchResponse,
   StrategyGroupRegime,
   StrategyGroupRoleKey,
 } from "@/lib/types";
@@ -58,6 +67,118 @@ const ROLE_OPTIONS: Array<{ value: StrategyGroupRoleKey; label: string }> = [
 
 const pct = (v: number) => `${(v * 100).toFixed(1)}%`;
 
+const CURVE_SERIES: Array<{ key: keyof Pick<EquityCurvePoint, "shared_slot" | "equal_weight" | "soft_router" | "custom_weight" | "benchmark">; label: string; color: string; dashed?: boolean }> = [
+  { key: "shared_slot", label: "共享槽位", color: "#14c878" },
+  { key: "equal_weight", label: "等权对照", color: "#e5a93c" },
+  { key: "soft_router", label: "宏观软路由", color: "#38bdf8" },
+  { key: "custom_weight", label: "自定义权重", color: "#a78bfa" },
+  { key: "benchmark", label: "基准", color: "#64748b", dashed: true },
+];
+
+function GroupEquityChart({ series }: { series: EquityCurvePoint[] }) {
+  if (series.length < 2) return null;
+  const W = 720;
+  const H = 220;
+  const PAD = { top: 14, right: 16, bottom: 26, left: 46 };
+  const iw = W - PAD.left - PAD.right;
+  const ih = H - PAD.top - PAD.bottom;
+
+  let minV = Infinity;
+  let maxV = -Infinity;
+  for (const pt of series) {
+    for (const s of CURVE_SERIES) {
+      const val = pt[s.key];
+      if (typeof val === "number" && Number.isFinite(val)) {
+        if (val < minV) minV = val;
+        if (val > maxV) maxV = val;
+      }
+    }
+  }
+  if (!Number.isFinite(minV) || !Number.isFinite(maxV) || maxV - minV < 1e-6) {
+    minV = 0.9;
+    maxV = 1.1;
+  }
+  const margin = (maxV - minV) * 0.08;
+  minV -= margin;
+  maxV += margin;
+
+  const x = (i: number) => PAD.left + (i / (series.length - 1)) * iw;
+  const y = (v: number) => PAD.top + (1 - (v - minV) / (maxV - minV)) * ih;
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map((t) => minV + t * (maxV - minV));
+
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-3 font-mono text-[10.5px] text-text-2">
+        {CURVE_SERIES.map((s) => (
+          <span key={s.key} className="inline-flex items-center gap-1.5">
+            <span
+              className="inline-block h-[2px] w-4 rounded"
+              style={{
+                backgroundColor: s.dashed ? "transparent" : s.color,
+                borderTop: s.dashed ? `2px dashed ${s.color}` : undefined,
+              }}
+            />
+            {s.label}
+          </span>
+        ))}
+      </div>
+      <div className="overflow-x-auto rounded-lg border border-border bg-surface/40 p-2">
+        <svg viewBox={`0 0 ${W} ${H}`} className="h-[220px] w-full min-w-[480px]">
+          {ticks.map((tv, idx) => (
+            <g key={idx}>
+              <line
+                x1={PAD.left}
+                x2={W - PAD.right}
+                y1={y(tv)}
+                y2={y(tv)}
+                stroke="currentColor"
+                strokeOpacity={0.1}
+                strokeDasharray="3 3"
+              />
+              <text
+                x={PAD.left - 6}
+                y={y(tv) + 3}
+                textAnchor="end"
+                fontSize={9}
+                fill="#94a3b8"
+                fontFamily="monospace"
+              >
+                {tv.toFixed(2)}
+              </text>
+            </g>
+          ))}
+          {CURVE_SERIES.map((s) => {
+            const d = series
+              .map((pt, i) => {
+                const v = pt[s.key];
+                if (typeof v !== "number") return null;
+                return `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(v).toFixed(1)}`;
+              })
+              .filter(Boolean)
+              .join(" ");
+            return (
+              <path
+                key={s.key}
+                d={d}
+                fill="none"
+                stroke={s.color}
+                strokeWidth={s.key === "shared_slot" ? 2.2 : 1.5}
+                strokeDasharray={s.dashed ? "4 3" : undefined}
+              />
+            );
+          })}
+          <text x={PAD.left} y={H - 8} fontSize={9} fill="#94a3b8" fontFamily="monospace">
+            {series[0].date}
+          </text>
+          <text x={W - PAD.right} y={H - 8} textAnchor="end" fontSize={9} fill="#94a3b8" fontFamily="monospace">
+            {series[series.length - 1].date}
+          </text>
+        </svg>
+      </div>
+    </div>
+  );
+}
+
 export function StrategyGroupPanel({ strategies }: { strategies: StrategyOption[] }) {
   const { notify } = useToast();
   const { data: groups = [], isLoading } = useStrategyGroups();
@@ -75,6 +196,8 @@ export function StrategyGroupPanel({ strategies }: { strategies: StrategyOption[
   const [previewRegime, setPreviewRegime] = useState<StrategyGroupRegime>("RANGE");
   const [previewResult, setPreviewResult] = useState<RebalancePreviewResponse | null>(null);
   const [compareResult, setCompareResult] = useState<CompareModesResponse | null>(null);
+  const [equityResult, setEquityResult] = useState<EquityCompareResponse | null>(null);
+  const [dispatchResult, setDispatchResult] = useState<StrategyGroupDispatchResponse | null>(null);
 
   useEffect(() => {
     if (!selectedId && groups.length > 0) {
@@ -92,10 +215,15 @@ export function StrategyGroupPanel({ strategies }: { strategies: StrategyOption[
   const deleteMember = useDeleteStrategyGroupMember(active?.id ?? null);
   const runPreview = useRebalancePreview(active?.id ?? null);
   const runCompare = useCompareStrategyGroup(active?.id ?? null);
+  const runEquityCompare = useCompareStrategyGroupEquity(active?.id ?? null);
+  const dispatchRebalance = useDispatchStrategyGroupRebalance(active?.id ?? null);
+  const { data: recentRuns = [] } = useStrategyGroupRuns(active?.id ?? null);
 
   useEffect(() => {
     setPreviewResult(null);
     setCompareResult(null);
+    setEquityResult(null);
+    setDispatchResult(null);
   }, [selectedId]);
 
   const availableStrategies = strategies.filter(
@@ -167,6 +295,37 @@ export function StrategyGroupPanel({ strategies }: { strategies: StrategyOption[
         onSuccess: (res) => setCompareResult(res),
         onError: (e) =>
           notify("模式对比失败", e instanceof Error ? e.message : "未知错误", "bear"),
+      },
+    );
+  };
+
+  const handleEquityCompare = () => {
+    if (!active) return;
+    runEquityCompare.mutate(
+      { bars: 260, fee_per_side: 0.0015, allow_offline_benchmark: true, persist: true },
+      {
+        onSuccess: (res) => setEquityResult(res),
+        onError: (e) =>
+          notify("净值曲线对比失败", e instanceof Error ? e.message : "未知错误", "bear"),
+      },
+    );
+  };
+
+  const handleDispatchPaper = () => {
+    if (!active) return;
+    dispatchRebalance.mutate(
+      { mode: "paper", allocation_mode: active.allocation_mode, macro_regime: previewRegime, slot_scale: 1.0 },
+      {
+        onSuccess: (res) => {
+          setDispatchResult(res);
+          notify(
+            res.deduplicated ? "已命中幂等调仓任务" : "已派发 Paper 调仓命令",
+            `Command: ${res.command_id.slice(0, 8)}`,
+            "bull",
+          );
+        },
+        onError: (e) =>
+          notify("派发被安全门禁拦截", e instanceof Error ? e.message : "未知错误", "bear"),
       },
     );
   };
@@ -441,8 +600,106 @@ export function StrategyGroupPanel({ strategies }: { strategies: StrategyOption[
                   >
                     {runCompare.isPending ? "对比中..." : "一键对比 4 种分配模式"}
                   </VoltButton>
+                  <VoltButton
+                    size="sm"
+                    variant="secondary"
+                    icon={<Activity />}
+                    onClick={handleEquityCompare}
+                    disabled={runEquityCompare.isPending}
+                  >
+                    {runEquityCompare.isPending ? "回放中..." : "历史净值曲线对比"}
+                  </VoltButton>
+                  <VoltButton
+                    size="sm"
+                    variant="secondary"
+                    icon={<Send />}
+                    onClick={handleDispatchPaper}
+                    disabled={dispatchRebalance.isPending}
+                  >
+                    {dispatchRebalance.isPending ? "派发中..." : "派发 Paper 调仓"}
+                  </VoltButton>
                 </div>
               </VoltCard>
+
+              {dispatchResult && (
+                <VoltCard className="space-y-2 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-bull">
+                      <ShieldCheck className="size-3.5" />
+                      Command Bus 已入队 · {dispatchResult.mode}
+                    </span>
+                    <span className="font-mono text-[10.5px] text-text-2">
+                      {dispatchResult.deduplicated ? "幂等去重命中" : "新建任务"} · {dispatchResult.status}
+                    </span>
+                  </div>
+                  <div className="font-mono text-[11px] text-text-2">
+                    command_id: {dispatchResult.command_id} · 新开仓许可: {dispatchResult.safety.new_entries_allowed ? "允许" : "阻断"} · 活跃成员 Run: {dispatchResult.safety.active_member_runs}
+                  </div>
+                  {dispatchResult.safety.reasons.map((r, idx) => (
+                    <div key={idx} className="rounded bg-accent-soft/40 px-2.5 py-1 text-[11px] text-accent-text">
+                      {r}
+                    </div>
+                  ))}
+                </VoltCard>
+              )}
+
+              {equityResult && (
+                <VoltCard className="space-y-3 p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-accent-text">
+                      4 模式因果净值对比 · {equityResult.start_date} ~ {equityResult.end_date}
+                    </span>
+                    <span
+                      className={cn(
+                        "rounded border px-2 py-0.5 font-mono text-[10px] font-semibold",
+                        equityResult.data_source_mode === "live_cached"
+                          ? "border-bull/40 bg-bull/10 text-bull"
+                          : "border-accent/40 bg-accent-soft/40 text-accent-text",
+                      )}
+                    >
+                      {equityResult.data_source_mode === "live_cached" ? "LIVE / CACHED" : "OFFLINE BENCHMARK"}
+                    </span>
+                  </div>
+                  {equityResult.warnings.map((w, i) => (
+                    <div key={i} className="rounded-lg border border-accent/30 bg-accent-soft/40 px-3 py-1.5 text-[11px] text-accent-text">
+                      {w}
+                    </div>
+                  ))}
+                  <GroupEquityChart series={equityResult.series} />
+                  <div className="overflow-x-auto rounded-lg border border-border">
+                    <table className="w-full text-left font-mono text-[11px]">
+                      <thead className="bg-surface text-[10px] uppercase text-text-3">
+                        <tr>
+                          <th className="px-3 py-2">模式</th>
+                          <th className="px-3 py-2">总收益</th>
+                          <th className="px-3 py-2">年化</th>
+                          <th className="px-3 py-2">最大回撤</th>
+                          <th className="px-3 py-2">夏普</th>
+                          <th className="px-3 py-2">均仓位</th>
+                          <th className="px-3 py-2">换手/年</th>
+                          <th className="px-3 py-2">轧差省费</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border">
+                        {equityResult.mode_metrics.map((m) => (
+                          <tr key={m.allocation_mode}>
+                            <td className="px-3 py-1.5 text-text">{m.label}</td>
+                            <td className={cn("px-3 py-1.5 font-semibold", m.total_return_pct >= 0 ? "text-bull" : "text-bear")}>
+                              {m.total_return_pct >= 0 ? "+" : ""}{m.total_return_pct.toFixed(2)}%
+                            </td>
+                            <td className="px-3 py-1.5 text-text-2">{m.cagr_pct.toFixed(2)}%</td>
+                            <td className="px-3 py-1.5 text-bear">{m.max_drawdown_pct.toFixed(2)}%</td>
+                            <td className="px-3 py-1.5 text-text">{m.sharpe.toFixed(2)}</td>
+                            <td className="px-3 py-1.5 text-text-2">{m.avg_exposure_pct.toFixed(1)}%</td>
+                            <td className="px-3 py-1.5 text-text-2">{m.turnover_x_per_year.toFixed(1)}x</td>
+                            <td className="px-3 py-1.5 text-bull">{m.netting_saved_pct.toFixed(1)}%</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </VoltCard>
+              )}
 
               {previewResult && (
                 <VoltCard className="space-y-3 p-5">
@@ -513,6 +770,39 @@ export function StrategyGroupPanel({ strategies }: { strategies: StrategyOption[
                         <p className="mt-1.5 text-[10.5px] leading-relaxed text-text-3">{m.note}</p>
                       </div>
                     ))}
+                  </div>
+                </VoltCard>
+              )}
+              {recentRuns.length > 0 && (
+                <VoltCard className="space-y-2.5 p-5">
+                  <div className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
+                    最近审计记录 · {recentRuns.length}
+                  </div>
+                  <div className="overflow-x-auto rounded-lg border border-border">
+                    <table className="w-full text-left font-mono text-[11px]">
+                      <thead className="bg-surface text-[10px] uppercase text-text-3">
+                        <tr>
+                          <th className="px-3 py-2">日期</th>
+                          <th className="px-3 py-2">类型</th>
+                          <th className="px-3 py-2">模式</th>
+                          <th className="px-3 py-2">状态</th>
+                          <th className="px-3 py-2">操作人</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border">
+                        {recentRuns.map((r) => (
+                          <tr key={r.id}>
+                            <td className="px-3 py-1.5 text-text-2">{r.as_of}</td>
+                            <td className="px-3 py-1.5 text-accent-text">{r.mode}</td>
+                            <td className="px-3 py-1.5 text-text">{r.allocation_mode}</td>
+                            <td className={cn("px-3 py-1.5 font-semibold", r.status === "blocked" ? "text-bear" : "text-bull")}>
+                              {r.status}
+                            </td>
+                            <td className="px-3 py-1.5 text-text-3">{r.created_by}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   </div>
                 </VoltCard>
               )}

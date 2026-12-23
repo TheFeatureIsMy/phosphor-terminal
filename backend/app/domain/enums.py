@@ -60,6 +60,7 @@ class CommandType(str, enum.Enum):
     EMERGENCY_STOP = "emergency_stop"
     START_RECONCILIATION = "start_reconciliation"
     RUN_AGENT_TASK = "run_agent_task"
+    REBALANCE_STRATEGY_GROUP = "rebalance_strategy_group"
 
 
 class CommandStatus(str, enum.Enum):
