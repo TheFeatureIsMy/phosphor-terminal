@@ -21,9 +21,11 @@ export interface UniverseDSLConfig {
     max_spread_bps: number
     exclude_stables: boolean
   }
-  rank_by: 'volume_surge' | 'momentum' | 'funding_squeeze' | 'rs_leaders' | 'oversold_reversal' | 'composite'
+  rank_by: 'volume_surge' | 'momentum' | 'funding_squeeze' | 'rs_leaders' | 'oversold_reversal' | 'composite' | 'low_vol_quality_momentum'
   rank_direction?: 'desc' | 'asc'
   top_k: number
+  hold_rank_buffer?: number
+  max_per_sector?: number
   rebalance_interval: string
   max_open_trades?: number
 }

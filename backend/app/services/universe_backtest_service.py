@@ -50,6 +50,16 @@ def _timeframe_to_bars_per_day(tf: str) -> int:
 
 
 def _rebalance_bars(timeframe: str, rebalance_interval: str) -> int:
+    if timeframe == "1d":
+        if rebalance_interval == "1w":
+            return 5
+        if rebalance_interval == "1M":
+            return 21
+    if timeframe == "1w":
+        if rebalance_interval == "1w":
+            return 1
+        if rebalance_interval == "1M":
+            return 4
     bpd_tf = _timeframe_to_bars_per_day(timeframe)
     bpd_reb = _timeframe_to_bars_per_day(rebalance_interval)
     return max(1, round(bpd_tf / max(1, bpd_reb)))
@@ -276,6 +286,10 @@ class UniverseBacktestService:
         rank_by = str(univ.get("rank_by") or "volume_surge")
         rank_dir = str(univ.get("rank_direction") or "desc")
         top_k = max(1, int(univ.get("top_k") or 8))
+        raw_buf = univ.get("hold_rank_buffer")
+        hold_rank_buffer = max(top_k, int(raw_buf)) if raw_buf is not None else None
+        raw_max_sec = univ.get("max_per_sector")
+        max_per_sector = max(1, int(raw_max_sec)) if raw_max_sec is not None else None
         rebalance_interval = str(univ.get("rebalance_interval") or "4h")
         reb_bars = _rebalance_bars(timeframe, rebalance_interval)
         max_slots = max(1, int(univ.get("max_open_trades") or max_open_trades or 5))
@@ -330,6 +344,13 @@ class UniverseBacktestService:
         signals_exit: dict[str, pd.Series] = {}
         vol_ratios: dict[str, pd.Series] = {}
         mom_scores: dict[str, pd.Series] = {}
+        mom120_map: dict[str, pd.Series] = {}
+        vol60_map: dict[str, pd.Series] = {}
+        max20_map: dict[str, pd.Series] = {}
+        ann_factor = math.sqrt(252.0 if timeframe in ("1d", "1w", "1M") else _timeframe_to_bars_per_day(timeframe) * 365.0)
+        mom_win = min(120, max(10, len(common_index) // 2))
+        vol_win = min(60, max(8, len(common_index) // 3))
+        max_win = min(20, max(5, len(common_index) // 6))
 
         for sym, df in aligned.items():
             cache = compute_all_indicators(df, dsl)
@@ -343,6 +364,10 @@ class UniverseBacktestService:
             vol_sma = df["volume"].rolling(20, min_periods=5).mean().replace(0, np.nan)
             vr = (df["volume"] / vol_sma).fillna(1.0)
             mom = df["close"].pct_change(6).fillna(0.0) * 100.0
+            daily_ret = df["close"].pct_change()
+            mom120_map[sym] = df["close"].pct_change(mom_win)
+            vol60_map[sym] = daily_ret.rolling(vol_win, min_periods=max(5, vol_win // 2)).std() * ann_factor
+            max20_map[sym] = daily_ret.rolling(max_win, min_periods=max(3, max_win // 2)).max()
 
             if mode == "scanner_replay":
                 # Trigger when scanner event detects volume surge or oversold impulse (+ optional DSL confirm)
@@ -378,26 +403,66 @@ class UniverseBacktestService:
             ts = common_index[i]
             ts_str = ts.isoformat()
 
-            # Walk-forward rebalance: strictly uses data <= i
+            # Walk-forward rebalance: strictly uses data <= i (no lookahead)
             if (i - 20) % reb_bars == 0:
-                scored_pairs: list[tuple[str, float]] = []
-                for sym in all_symbols:
-                    c_val = aligned[sym]["close"].iloc[i]
-                    if pd.isna(c_val) or float(c_val) <= 0:
-                        continue
-                    vr_val = float(vol_ratios[sym].iloc[i])
-                    mom_val = float(mom_scores[sym].iloc[i])
-                    if rank_by == "oversold_reversal":
-                        fac = -mom_val + vr_val * 0.5
-                    elif rank_by == "momentum" or rank_by == "rs_leaders":
-                        fac = mom_val
-                    elif rank_by == "composite":
-                        fac = vr_val * 2.0 + mom_val * 0.6
-                    else:  # volume_surge / default
-                        fac = vr_val * 2.5 + max(0.0, mom_val) * 0.4
-                    scored_pairs.append((sym, fac))
+                univ_mkt = str(univ.get("market_id") or "all")
+                if rank_by == "low_vol_quality_momentum":
+                    # Q-Mom: 40% momentum + 35% low volatility + 25% low MAX daily jump
+                    raw_m = {s: float(mom120_map[s].iloc[i]) for s in all_symbols if pd.notna(aligned[s]["close"].iloc[i]) and pd.notna(mom120_map[s].iloc[i])}
+                    raw_v = {s: -float(vol60_map[s].iloc[i]) for s in all_symbols if pd.notna(aligned[s]["close"].iloc[i]) and pd.notna(vol60_map[s].iloc[i])}
+                    raw_x = {s: -float(max20_map[s].iloc[i]) for s in all_symbols if pd.notna(aligned[s]["close"].iloc[i]) and pd.notna(max20_map[s].iloc[i])}
+                    rm = pd.Series(raw_m).rank(pct=True) if raw_m else pd.Series(dtype=float)
+                    rv = pd.Series(raw_v).rank(pct=True) if raw_v else pd.Series(dtype=float)
+                    rx = pd.Series(raw_x).rank(pct=True) if raw_x else pd.Series(dtype=float)
+                    common_s = set(rm.index) & set(rv.index) & set(rx.index)
+                    scored_pairs = [
+                        (sym, 0.40 * float(rm[sym]) + 0.35 * float(rv[sym]) + 0.25 * float(rx[sym]))
+                        for sym in common_s
+                    ]
+                else:
+                    scored_pairs = []
+                    for sym in all_symbols:
+                        c_val = aligned[sym]["close"].iloc[i]
+                        if pd.isna(c_val) or float(c_val) <= 0:
+                            continue
+                        vr_val = float(vol_ratios[sym].iloc[i])
+                        mom_val = float(mom_scores[sym].iloc[i])
+                        if rank_by == "oversold_reversal":
+                            fac = -mom_val + vr_val * 0.5
+                        elif rank_by == "momentum" or rank_by == "rs_leaders":
+                            fac = mom_val
+                        elif rank_by == "composite":
+                            fac = vr_val * 2.0 + mom_val * 0.6
+                        else:  # volume_surge / default
+                            fac = vr_val * 2.5 + max(0.0, mom_val) * 0.4
+                        scored_pairs.append((sym, fac))
                 scored_pairs.sort(key=lambda x: x[1], reverse=(rank_dir != "asc"))
-                active_universe = [p[0] for p in scored_pairs[:top_k]]
+                rank_of = {sym: r + 1 for r, (sym, _) in enumerate(scored_pairs)}
+
+                # Optional hysteresis buffer band (keep open holdings still inside top hold_rank_buffer)
+                selected: list[str] = []
+                if hold_rank_buffer is not None:
+                    kept = [s for s in open_positions if rank_of.get(s, 10_000) <= hold_rank_buffer]
+                    kept.sort(key=lambda s: rank_of.get(s, 10_000))
+                    selected.extend(kept[:top_k])
+
+                sec_counts: dict[str, int] = {}
+                for s in selected:
+                    sec_id, _ = resolve_symbol_sector(s, univ_mkt)
+                    sec_counts[sec_id] = sec_counts.get(sec_id, 0) + 1
+
+                for sym, _ in scored_pairs:
+                    if len(selected) >= top_k:
+                        break
+                    if sym in selected:
+                        continue
+                    sec_id, _ = resolve_symbol_sector(sym, univ_mkt)
+                    if max_per_sector is not None and sec_counts.get(sec_id, 0) >= max_per_sector:
+                        continue
+                    selected.append(sym)
+                    sec_counts[sec_id] = sec_counts.get(sec_id, 0) + 1
+
+                active_universe = selected
                 universe_windows.append({
                     "timestamp": ts_str,
                     "selected_symbols": active_universe,

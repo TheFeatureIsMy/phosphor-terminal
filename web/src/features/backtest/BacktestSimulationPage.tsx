@@ -440,6 +440,7 @@ function UniverseBacktestDialog({
               value={rankBy}
               onChange={setRankBy}
               options={[
+                { value: "low_vol_quality_momentum", label: "低波质量动量 (Q-Mom)" },
                 { value: "volume_surge", label: "放量突破 (Volume Surge)" },
                 { value: "rs_leaders", label: "相对强弱 (RS Leaders)" },
                 { value: "funding_squeeze", label: "极端费率挤压" },

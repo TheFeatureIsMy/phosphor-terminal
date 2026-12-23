@@ -10,6 +10,7 @@ const UNIVERSE_MODES = [
   { value: 'scanner_replay', label: '全市场扫描触发' },
 ]
 const RANK_FACTORS = [
+  { value: 'low_vol_quality_momentum', label: '低波质量动量 (Q-Mom)' },
   { value: 'volume_surge', label: '放量突破' },
   { value: 'rs_leaders', label: '相对强弱 (RS)' },
   { value: 'funding_squeeze', label: '费率挤压' },

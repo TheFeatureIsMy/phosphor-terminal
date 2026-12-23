@@ -51,8 +51,10 @@ interface StrategyBrief {
   status: string;
 }
 
-/** 三套可直接在画布编辑的 Composable DSL v2.5 初始骨架 */
-const STARTER_TEMPLATES: { id: "rsi" | "smc_radar" | "hotspot_x"; name: string; desc: string; dsl: Record<string, unknown> }[] = [
+type StarterTemplateId = "rsi" | "smc_radar" | "hotspot_x" | "qmom_csi300" | "pool_rebound_ref" | "regime_router_3leg";
+
+/** 可直接在画布编辑的 Composable DSL v2.5 初始骨架 */
+const STARTER_TEMPLATES: { id: StarterTemplateId; name: string; desc: string; dsl: Record<string, unknown> }[] = [
   {
     id: "rsi",
     name: "RSI 超卖反转",
@@ -117,6 +119,90 @@ const STARTER_TEMPLATES: { id: "rsi" | "smc_radar" | "hotspot_x"; name: string; 
       position_sizing: { type: "fixed_pct", position_pct: 0.02 },
       risk: { stoploss: -0.04, max_open_trades: 2 },
       metadata: { name: "突发热点 & X 催化策略", description: "热点热度 + X 舆情过滤入场" },
+    },
+  },
+  {
+    id: "qmom_csi300",
+    name: "Q-Mom 低波质量动量",
+    desc: "沪深300验证主力 · 40%动量+35%低波+25%低MAX20 · 缓冲带",
+    dsl: {
+      schema_version: "2.5",
+      timeframe: "1d",
+      symbols: ["600036.SH", "601169.SH", "600018.SH", "600900.SH", "600674.SH", "600019.SH", "300498.SZ", "601318.SH", "000538.SZ", "600519.SH"],
+      universe: {
+        mode: "dynamic_screener",
+        market_id: "a_share",
+        exchange: "sse",
+        rank_by: "low_vol_quality_momentum",
+        rank_direction: "desc",
+        top_k: 10,
+        hold_rank_buffer: 25,
+        max_per_sector: 2,
+        rebalance_interval: "1M",
+        max_open_trades: 10,
+      },
+      entry: { logic: "AND", rules: [{ type: "indicator_cross", indicator: "close", params: {}, cross_indicator: "sma", cross_params: { period: 20 }, direction: "crosses_above" }] },
+      exit: { logic: "OR", rules: [{ type: "indicator_cross", indicator: "close", params: {}, cross_indicator: "sma", cross_params: { period: 120 }, direction: "crosses_below" }] },
+      filters: [],
+      position_sizing: { type: "fixed_pct", position_pct: 0.1 },
+      risk: { stoploss: -0.15, trailing_stop: false, max_open_trades: 10 },
+      metadata: { name: "Q-Mom 低波质量动量 (沪深300核心)", description: "40% 6月动量 + 35% 60日低波 + 25% 低MAX20；月度调仓，缓冲25，同行业≤2" },
+    },
+  },
+  {
+    id: "pool_rebound_ref",
+    name: "同事参考 · 池化超跌反弹",
+    desc: "保留原始思路对照 · 周线<MA30急跌 · 已注RS前视审计警示",
+    dsl: {
+      schema_version: "2.5",
+      timeframe: "1w",
+      symbols: ["300750.SZ", "600298.SH", "600026.SH", "000100.SZ", "510300.SH"],
+      entry: {
+        logic: "AND",
+        rules: [
+          { type: "indicator_cross", indicator: "close", params: {}, cross_indicator: "sma", cross_params: { period: 30 }, direction: "crosses_below" },
+          { type: "indicator_threshold", indicator: "rsi", params: { period: 6 }, operator: "<", value: 35 },
+        ],
+      },
+      exit: {
+        logic: "OR",
+        rules: [
+          { type: "indicator_cross", indicator: "close", params: {}, cross_indicator: "sma", cross_params: { period: 30 }, direction: "crosses_above" },
+          { type: "indicator_threshold", indicator: "rsi", params: { period: 6 }, operator: ">", value: 65 },
+        ],
+      },
+      filters: [],
+      position_sizing: { type: "fixed_pct", position_pct: 0.2 },
+      risk: { stoploss: -0.05, trailing_stop: false, max_open_trades: 5, cooldown: 2 },
+      metadata: { name: "同事参考 · 池化超跌反弹 (Pool Rebound Ref)", description: "同事原始思路参考对照（修复无前视+T+1后全300股 +1.8%/y @ 0.15%）" },
+    },
+  },
+  {
+    id: "regime_router_3leg",
+    name: "三态组合路由 · 牛震熊",
+    desc: "Bull/Range/Bear 三腿 + Meta-Router/等权/共享槽位契约",
+    dsl: {
+      schema_version: "2.5",
+      timeframe: "1w",
+      symbols: ["600026.SH", "000100.SZ", "300750.SZ", "600298.SH"],
+      entry: {
+        logic: "OR",
+        rules: [
+          { type: "indicator_cross", indicator: "close", params: {}, cross_indicator: "sma", cross_params: { period: 30 }, direction: "crosses_above" },
+          { type: "indicator_threshold", indicator: "rsi", params: { period: 6 }, operator: "<", value: 32 },
+        ],
+      },
+      exit: {
+        logic: "OR",
+        rules: [
+          { type: "indicator_cross", indicator: "close", params: {}, cross_indicator: "sma", cross_params: { period: 30 }, direction: "crosses_below" },
+          { type: "indicator_threshold", indicator: "rsi", params: { period: 6 }, operator: ">", value: 72 },
+        ],
+      },
+      filters: [],
+      position_sizing: { type: "fixed_pct", position_pct: 0.25 },
+      risk: { stoploss: -0.08, trailing_stop: false, max_open_trades: 4 },
+      metadata: { name: "三态组合路由 · 牛震熊 (Meta-Router Ref)", description: "配套 app.services.portfolio_router_service 的三子策略+软权重/共享槽位参考模板", architecture: "meta_router_3leg" },
     },
   },
 ];
@@ -186,7 +272,7 @@ export default function StrategyWorkspacePage() {
   const qc = useQueryClient();
   const [showNew, setShowNew] = useState(false);
   const [newName, setNewName] = useState("");
-  const [templateId, setTemplateId] = useState<"rsi" | "smc_radar" | "hotspot_x">(
+  const [templateId, setTemplateId] = useState<StarterTemplateId>(
     keywordHint ? "hotspot_x" : "rsi"
   );
   const createStrategy = useMutation({
@@ -217,15 +303,15 @@ export default function StrategyWorkspacePage() {
           : (secMeta?.tickers ?? meta.watchSymbols).slice(0, 5);
       const cleanPool = basketPool.filter((s) => !excludedList.includes(s));
       dsl.symbols = cleanPool.length > 0 ? cleanPool : basketPool;
-      if (poolMode === "universe") {
+      if (poolMode === "universe" && !tpl.dsl.universe) {
         dsl.universe = {
           mode: "dynamic_screener",
           market_id: secMeta?.marketId ?? resolvedMarket,
           sector_id: resolvedSector || "all",
-          rank_by: templateId === "hotspot_x" ? "rs_leaders" : "volume_surge",
+          rank_by: templateId === "hotspot_x" ? "rs_leaders" : templateId === "qmom_csi300" ? "low_vol_quality_momentum" : "volume_surge",
           top_k: Math.max(5, dsl.symbols ? (dsl.symbols as string[]).length : 6),
-          rebalance_interval: "4h",
-          max_open_trades: 4,
+          rebalance_interval: templateId === "qmom_csi300" ? "1M" : "4h",
+          max_open_trades: templateId === "qmom_csi300" ? 10 : 4,
           exclude_symbols: excludedList,
         };
       }

@@ -268,9 +268,12 @@ class UniverseConfig(BaseModel):
         "rs_leaders",
         "oversold_reversal",
         "composite",
+        "low_vol_quality_momentum",
     ] = "volume_surge"
     rank_direction: Literal["desc", "asc"] = "desc"
     top_k: int = Field(default=10, ge=1, le=100)
+    hold_rank_buffer: Optional[int] = Field(default=None, ge=1, le=200)
+    max_per_sector: Optional[int] = Field(default=None, ge=1, le=50)
     rebalance_interval: str = "4h"
     scanner_preset: Optional[str] = None
     max_open_trades: int = Field(default=5, ge=1, le=50)
