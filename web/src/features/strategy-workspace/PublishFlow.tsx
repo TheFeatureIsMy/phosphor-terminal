@@ -40,11 +40,18 @@ export function PublishFlow({
   const startPaper = useStartPaper();
   const [msg, setMsg] = useState("");
   const status = version?.status ?? "draft";
-  const stageIdx = STAGES.indexOf(status as (typeof STAGES)[number]);
+  const isPostPaper = status === "live_pending" || status === "live_small";
+  const stageIdx = isPostPaper
+    ? STAGES.length - 1
+    : STAGES.indexOf(status as (typeof STAGES)[number]);
   const rawPool = dslSymbols && dslSymbols.length > 0 ? dslSymbols : meta.watchSymbols.slice(0, 5);
   const filteredPool = rawPool.filter((s) => !excludedSymbols.includes(s));
   const basketSymbols = filteredPool.length > 0 ? filteredPool : rawPool;
   const blockedCount = rawPool.length - filteredPool.length;
+  const isEquity = market === "a_share" || market === "us_stock" || market === "hk_stock";
+  const defaultWallet = isEquity ? 100000 : 10000;
+  const defaultSlots = Math.min(5, Math.max(2, basketSymbols.length));
+  const defaultStake = Math.round((defaultWallet * 0.99) / defaultSlots);
 
   const publishToDryRun = () => {
     if (!version) return;
@@ -53,9 +60,9 @@ export function PublishFlow({
       {
         strategy_version_id: version.id,
         symbols: basketSymbols,
-        stake_amount: 100,
-        initial_wallet: 10000,
-        max_open_trades: Math.min(5, Math.max(2, basketSymbols.length)),
+        stake_amount: defaultStake,
+        initial_wallet: defaultWallet,
+        max_open_trades: defaultSlots,
         exchange: defaultExchangeForMarket(market, basketSymbols[0]),
       },
       {
@@ -92,7 +99,7 @@ export function PublishFlow({
                 ) : (
                   <Circle className="size-4 text-text-3" />
                 )}
-                <span className={cn("whitespace-nowrap font-mono text-[10px]", isCurrent ? "font-semibold text-accent-text" : "text-text-3")}>
+                <span className={cn("whitespace-nowrap font-mono text-[11px]", isCurrent ? "font-semibold text-accent-text" : "text-text-3")}>
                   {STAGE_LABEL[s]}
                 </span>
               </div>
@@ -134,8 +141,15 @@ export function PublishFlow({
             <span className="flex items-center gap-1.5 text-[12px] font-semibold text-bull"><CheckCircle2 className="size-3.5" />模拟通过</span>
           </ActionRow>
         )}
-        {version && !STAGES.includes(status as (typeof STAGES)[number]) && (
-          <div className="text-[12.5px] text-text-2">当前状态:{status}</div>
+        {version && isPostPaper && (
+          <ActionRow hint={status === "live_small" ? "当前处于小仓实盘运行阶段。" : "已提交小仓实盘审批，等待风控确认。"}>
+            <span className="flex items-center gap-1.5 text-[12px] font-semibold text-bull"><CheckCircle2 className="size-3.5" />{status === "live_small" ? "实盘运行中" : "待实盘审批"}</span>
+          </ActionRow>
+        )}
+        {version && !STAGES.includes(status as (typeof STAGES)[number]) && !isPostPaper && (
+          <div className={cn("text-[12.5px]", status === "rejected" || status === "failed" ? "text-bear" : "text-text-2")}>
+            当前状态：{status}
+          </div>
         )}
       </div>
 

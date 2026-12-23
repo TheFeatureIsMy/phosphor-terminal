@@ -109,7 +109,10 @@ export default function LiveReadinessPage() {
   const [confirmAction, setConfirmAction] = useState<string | null>(null);
   const [resultMsg, setResultMsg] = useState("");
 
-  const selectedStrategyVersionId = strategy || data?.selected_strategy_id || "";
+  const selectedStrategyObj = (data?.available_strategies ?? []).find(
+    (s) => s.id === (strategy || data?.selected_strategy_id || ""),
+  ) as { id: string; latest_version_id?: string | null } | undefined;
+  const selectedStrategyVersionId = selectedStrategyObj?.latest_version_id || strategy || data?.selected_strategy_id || "";
   const selectedPoolId = pool || data?.selected_capital_pool_id || "";
   const selectedExchange = exchange || data?.selected_exchange || "binance";
 
@@ -255,8 +258,8 @@ export default function LiveReadinessPage() {
                 max={100}
                 unit="分"
                 label="准入评分"
-                accent={ready ? "#14c878" : "#e5a93c"}
-                ink="#eef0f3"
+                accent={ready ? "var(--bull)" : "var(--accent)"}
+                ink="var(--text)"
                 size={96}
                 disabled
               />

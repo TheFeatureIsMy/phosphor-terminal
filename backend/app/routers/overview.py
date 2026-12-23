@@ -215,20 +215,28 @@ def _list_available_strategies(db: Session | None = None, tenant_id: int | None 
     own_session = db is None
     session = db or next(get_db())
     try:
-        from app.domain.strategy import StrategyV2
+        from app.domain.strategy import StrategyV2, StrategyVersion
         from sqlalchemy import select
         stmt = select(StrategyV2).where(StrategyV2.status != "archived")
         if tenant_id is not None:
             stmt = stmt.where(StrategyV2.tenant_id == tenant_id)
         rows = list(session.scalars(stmt.limit(20)).all())
-        return [
-            {
-                "id": str(s.id), "name": getattr(s, "name", ""),
-                "version": 1,
+        out: list[dict] = []
+        for s in rows:
+            latest_ver = session.scalars(
+                select(StrategyVersion)
+                .where(StrategyVersion.strategy_id == s.id)
+                .order_by(StrategyVersion.version_no.desc())
+                .limit(1)
+            ).first()
+            out.append({
+                "id": str(s.id),
+                "name": getattr(s, "name", ""),
+                "version": latest_ver.version_no if latest_ver else 1,
+                "latest_version_id": str(latest_ver.id) if latest_ver else None,
                 "status": getattr(s, "status", "draft"),
-            }
-            for s in rows
-        ]
+            })
+        return out
     except Exception as e:
         logger.debug(f"[live-readiness] strategy list unavailable: {e}")
         return []

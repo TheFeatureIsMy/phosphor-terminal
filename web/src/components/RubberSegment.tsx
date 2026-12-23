@@ -365,9 +365,9 @@ const RubberSegment: React.FC<RubberSegmentProps> = ({
       style={
         {
           '--rs-track': resolveThemeColor(trackColor, 'var(--surface)'),
-          '--rs-thumb': thumbColor,
+          '--rs-thumb': resolveThemeColor(thumbColor, 'var(--accent)'),
           '--rs-ink': resolveThemeColor(textColor, 'var(--text-2)'),
-          '--rs-ink-active': activeTextColor,
+          '--rs-ink-active': resolveThemeColor(activeTextColor, 'var(--on-accent)'),
           '--rs-radius': `${radius}px`,
           '--rs-inset': `${inset}px`,
           '--rs-thumb-radius': `${thumbRadius}px`,

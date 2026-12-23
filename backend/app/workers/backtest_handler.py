@@ -147,7 +147,7 @@ class StartBacktestHandler(CommandHandler):
                         sharpe_ratio=float(m_dict.get("sharpe_ratio", 0.0)),
                         max_drawdown_pct=float(m_dict.get("max_drawdown", 0.0)),
                         win_rate=float(m_dict.get("win_rate", 0.0)),
-                        profit_factor=float(m_dict.get("profit_factor", 0.0)),
+                        profit_factor=float(m_dict["profit_factor"]) if m_dict.get("profit_factor") is not None else 0.0,
                         total_trades=int(m_dict.get("total_trades", 0)),
                         absolute_profit=float(m_dict.get("absolute_profit", 0.0)),
                         avg_trade_duration=str(m_dict.get("avg_trade_duration", "")),

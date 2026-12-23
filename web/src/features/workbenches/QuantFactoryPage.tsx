@@ -66,7 +66,7 @@ const STEPS = [
 function FactoryLoader() {
   return (
     <div className="flex justify-center py-20">
-      <LatticeLoader pattern="orbit" color="#e5a93c" label="LOADING FACTORY" />
+      <LatticeLoader pattern="orbit" color="var(--accent)" label="LOADING FACTORY" />
     </div>
   );
 }
@@ -74,8 +74,15 @@ function FactoryLoader() {
 export default function QuantFactoryPage() {
   const { zenMode } = useZenMode();
   const [tab, setTab] = useUrlTab("compose", TABS);
-  const [evolveSub, setEvolveSub] = useState<"clusters" | "shadow" | "review">("clusters");
   const [params, setParams] = useSearchParams();
+  const rawSub = params.get("sub");
+  const evolveSub: "clusters" | "shadow" | "review" =
+    rawSub === "shadow" || rawSub === "review" ? rawSub : "clusters";
+  const setEvolveSub = (next: "clusters" | "shadow" | "review") => {
+    const sp = new URLSearchParams(params);
+    sp.set("sub", next);
+    setParams(sp, { replace: true });
+  };
   const hotspotKeyword = params.get("keyword");
 
   const clearKeyword = () => {
@@ -200,24 +207,24 @@ export default function QuantFactoryPage() {
           {tab === "backtest" && <BacktestSimulationPage />}
           {tab === "readiness" && <LiveReadinessPage />}
           {tab === "evolve" && (
-            <div className="w-full space-y-3 px-5 py-3 xl:px-7 2xl:px-8">
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-2.5 shadow-card">
+            <div className="w-full space-y-3 py-3">
+              <div className="mx-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-2.5 shadow-card xl:mx-7 2xl:mx-8">
                 <div className="font-mono text-[11px] font-semibold uppercase tracking-[0.1em] text-text-2">
                   EVOLUTION PIPELINE · 策略自适应进化流
                 </div>
                 <RubberSegment
                   items={[
-                    { value: "clusters", label: "1. 失败聚类 & 生成补丁" },
-                    { value: "shadow", label: "2. 影子补丁对比 & 升级" },
-                    { value: "review", label: "3. 成长复盘报告" },
+                    { value: "clusters", label: "4.1 失败聚类 & 补丁" },
+                    { value: "shadow", label: "4.2 影子对比 & 升级" },
+                    { value: "review", label: "4.3 成长复盘报告" },
                   ]}
                   value={evolveSub}
                   onChange={(v) => setEvolveSub(v as "clusters" | "shadow" | "review")}
                   size="sm"
-                  trackColor="#141821"
-                  thumbColor="#e5a93c"
-                  textColor="#949ba6"
-                  activeTextColor="#08090c"
+                  trackColor="var(--surface)"
+                  thumbColor="var(--accent)"
+                  textColor="var(--text-2)"
+                  activeTextColor="var(--on-accent)"
                 />
               </div>
               {evolveSub === "clusters" && <FailureClusteringPage />}

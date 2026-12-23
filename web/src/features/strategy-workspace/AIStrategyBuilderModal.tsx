@@ -119,7 +119,7 @@ export function AIStrategyBuilderModal({
       const summary = formatRuleSummary(res.dsl);
       const reply = res.llm_error
         ? `模型降级使用稳健模板已生成规则：${summary}（校验：${res.valid ? "通过" : `${res.error_count} 项错误`}）`
-        : `已根据描述生成${result ? "更新后的" : ""}策略规则：${summary}（校验：${res.valid ? "全部通过" : `${res.error_count} 项警告`}）`;
+        : `已根据描述生成${result ? "更新后的" : ""}策略规则：${summary}（校验：${res.valid ? "全部通过" : `${res.error_count} 项错误`}）`;
       setTurns((prev) => [...prev, { role: "assistant", content: reply }]);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "生成策略规则失败";
@@ -250,6 +250,7 @@ export function AIStrategyBuilderModal({
                 value={strategyName}
                 onChange={(e) => setStrategyName(e.target.value)}
                 placeholder="输入策略名称"
+                maxLength={128}
                 className="w-60 rounded-lg border border-border bg-bg px-2.5 py-1 text-[12px] text-text outline-none focus:border-accent"
               />
             </div>

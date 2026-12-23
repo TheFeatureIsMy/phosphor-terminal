@@ -94,24 +94,40 @@ export default function GrowthReviewPage() {
               信号来源有效性统计
             </div>
             <div className="grid grid-cols-3 gap-3 text-xs">
-              <div>
-                <div className="font-mono text-[10px] text-text-3">总样本</div>
-                <div className="tnum mt-1 font-display text-[18px] font-bold text-text">
-                  {String(validity?.total_signals ?? validity?.total ?? 0)}
-                </div>
-              </div>
-              <div>
-                <div className="font-mono text-[10px] text-text-3">命中率</div>
-                <div className="tnum mt-1 font-display text-[18px] font-bold text-bull">
-                  {validity?.hit_rate != null ? `${(Number(validity.hit_rate) * 100).toFixed(1)}%` : "—"}
-                </div>
-              </div>
-              <div>
-                <div className="font-mono text-[10px] text-text-3">平均预期</div>
-                <div className="tnum mt-1 font-display text-[18px] font-bold text-accent-text">
-                  {validity?.avg_return != null ? `${(Number(validity.avg_return) * 100).toFixed(2)}%` : "—"}
-                </div>
-              </div>
+              {(() => {
+                const sources = Array.isArray((validity as Record<string, unknown> | undefined)?.sources)
+                  ? ((validity as Record<string, unknown>).sources as Array<{ name?: string; accuracy?: number; total?: number }>)
+                  : [];
+                const totalSample = sources.reduce((acc, s) => acc + Number(s.total ?? 0), 0);
+                const weightedHits = sources.reduce((acc, s) => acc + Number(s.accuracy ?? 0) * Number(s.total ?? 0), 0);
+                const avgAcc = totalSample > 0 ? weightedHits / totalSample : null;
+                return (
+                  <>
+                    <div>
+                      <div className="font-mono text-[11px] text-text-3">总样本</div>
+                      <div className="tnum mt-1 font-display text-[18px] font-bold text-text">
+                        {totalSample || Number(validity?.total_signals ?? validity?.total ?? 0)}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="font-mono text-[11px] text-text-3">综合命中率</div>
+                      <div className="tnum mt-1 font-display text-[18px] font-bold text-bull">
+                        {avgAcc != null
+                          ? `${(avgAcc * 100).toFixed(1)}%`
+                          : validity?.hit_rate != null
+                            ? `${(Number(validity.hit_rate) * 100).toFixed(1)}%`
+                            : "—"}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="font-mono text-[11px] text-text-3">信号源数</div>
+                      <div className="tnum mt-1 font-display text-[18px] font-bold text-accent-text">
+                        {sources.length > 0 ? sources.length : "—"}
+                      </div>
+                    </div>
+                  </>
+                );
+              })()}
             </div>
           </VoltCard>
         </div>

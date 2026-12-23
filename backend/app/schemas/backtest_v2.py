@@ -60,7 +60,11 @@ class TradeRow(BaseModel):
     close_price: float
     quantity: float
     profit: float
+    profit_pct: Optional[float] = None
     duration: str
+    exit_reason: Optional[str] = None
+    mfe_pct: Optional[float] = None
+    mae_pct: Optional[float] = None
     mtf_state: Optional[str] = None
 
 
@@ -83,7 +87,7 @@ class BacktestRunResponse(BaseModel):
     max_drawdown: float = 0
     win_rate: float = 0
     total_return: float = 0
-    profit_factor: float = 0
+    profit_factor: Optional[float] = 0
     total_trades: int = 0
     error_message: Optional[str] = None
     created_at: Optional[datetime] = None

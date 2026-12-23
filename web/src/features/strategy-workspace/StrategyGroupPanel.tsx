@@ -68,11 +68,11 @@ const ROLE_OPTIONS: Array<{ value: StrategyGroupRoleKey; label: string }> = [
 const pct = (v: number) => `${(v * 100).toFixed(1)}%`;
 
 const CURVE_SERIES: Array<{ key: keyof Pick<EquityCurvePoint, "shared_slot" | "equal_weight" | "soft_router" | "custom_weight" | "benchmark">; label: string; color: string; dashed?: boolean }> = [
-  { key: "shared_slot", label: "共享槽位", color: "#14c878" },
-  { key: "equal_weight", label: "等权对照", color: "#e5a93c" },
-  { key: "soft_router", label: "宏观软路由", color: "#38bdf8" },
-  { key: "custom_weight", label: "自定义权重", color: "#a78bfa" },
-  { key: "benchmark", label: "基准", color: "#64748b", dashed: true },
+  { key: "shared_slot", label: "共享槽位", color: "var(--bull)" },
+  { key: "equal_weight", label: "等权对照", color: "var(--accent)" },
+  { key: "soft_router", label: "宏观软路由", color: "var(--info)" },
+  { key: "custom_weight", label: "自定义权重", color: "var(--violet)" },
+  { key: "benchmark", label: "基准", color: "var(--text-3)", dashed: true },
 ];
 
 function GroupEquityChart({ series }: { series: EquityCurvePoint[] }) {
@@ -139,8 +139,8 @@ function GroupEquityChart({ series }: { series: EquityCurvePoint[] }) {
                 x={PAD.left - 6}
                 y={y(tv) + 3}
                 textAnchor="end"
-                fontSize={9}
-                fill="#94a3b8"
+                fontSize={10.5}
+                fill="var(--text-3)"
                 fontFamily="monospace"
               >
                 {tv.toFixed(2)}
@@ -148,14 +148,18 @@ function GroupEquityChart({ series }: { series: EquityCurvePoint[] }) {
             </g>
           ))}
           {CURVE_SERIES.map((s) => {
+            let started = false;
             const d = series
               .map((pt, i) => {
                 const v = pt[s.key];
-                if (typeof v !== "number") return null;
-                return `${i === 0 ? "M" : "L"}${x(i).toFixed(1)},${y(v).toFixed(1)}`;
+                if (typeof v !== "number" || !Number.isFinite(v)) return null;
+                const cmd = started ? "L" : "M";
+                started = true;
+                return `${cmd}${x(i).toFixed(1)},${y(v).toFixed(1)}`;
               })
               .filter(Boolean)
               .join(" ");
+            if (!d) return null;
             return (
               <path
                 key={s.key}
@@ -167,10 +171,10 @@ function GroupEquityChart({ series }: { series: EquityCurvePoint[] }) {
               />
             );
           })}
-          <text x={PAD.left} y={H - 8} fontSize={9} fill="#94a3b8" fontFamily="monospace">
+          <text x={PAD.left} y={H - 8} fontSize={10.5} fill="var(--text-3)" fontFamily="monospace">
             {series[0].date}
           </text>
-          <text x={W - PAD.right} y={H - 8} textAnchor="end" fontSize={9} fill="#94a3b8" fontFamily="monospace">
+          <text x={W - PAD.right} y={H - 8} textAnchor="end" fontSize={10.5} fill="var(--text-3)" fontFamily="monospace">
             {series[series.length - 1].date}
           </text>
         </svg>
@@ -219,12 +223,22 @@ export function StrategyGroupPanel({ strategies }: { strategies: StrategyOption[
   const dispatchRebalance = useDispatchStrategyGroupRebalance(active?.id ?? null);
   const { data: recentRuns = [] } = useStrategyGroupRuns(active?.id ?? null);
 
+  const [benchInput, setBenchInput] = useState("");
+  const [confirmDeleteGroup, setConfirmDeleteGroup] = useState(false);
+
   useEffect(() => {
     setPreviewResult(null);
     setCompareResult(null);
     setEquityResult(null);
     setDispatchResult(null);
+    setAddStrategyId("");
+    setAddRole("core");
+    setConfirmDeleteGroup(false);
   }, [selectedId]);
+
+  useEffect(() => {
+    setBenchInput(active?.benchmark_symbol ?? "");
+  }, [active?.id, active?.benchmark_symbol]);
 
   const availableStrategies = strategies.filter(
     (s) => !active?.members.some((m) => m.strategy_id === s.id),
@@ -415,14 +429,9 @@ export function StrategyGroupPanel({ strategies }: { strategies: StrategyOption[
                   </div>
                   <button
                     type="button"
-                    onClick={() => {
-                      deleteGroup.mutate(active.id, {
-                        onSuccess: () => notify("组合已删除", undefined, "bull"),
-                        onError: (e) =>
-                          notify("无法删除", e instanceof Error ? e.message : "存在运行记录", "bear"),
-                      });
-                    }}
-                    className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-[11.5px] font-semibold text-text-3 hover:border-bear/45 hover:bg-bear/10 hover:text-bear"
+                    disabled={deleteGroup.isPending}
+                    onClick={() => setConfirmDeleteGroup(true)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-[11.5px] font-semibold text-text-3 hover:border-bear/45 hover:bg-bear/10 hover:text-bear disabled:opacity-50"
                   >
                     <Trash2 className="size-3.5" />
                     删除组合
@@ -449,12 +458,23 @@ export function StrategyGroupPanel({ strategies }: { strategies: StrategyOption[
                   <div>
                     <label className="mb-1 block font-mono text-[10px] uppercase text-text-3">宏观基准标的（可选）</label>
                     <input
-                      defaultValue={active.benchmark_symbol ?? ""}
+                      key={active.id}
+                      value={benchInput}
+                      onChange={(e) => setBenchInput(e.target.value)}
                       placeholder={active.resolved_benchmark_symbol ?? "自动推断"}
-                      onBlur={(e) => {
-                        const val = e.target.value.trim();
+                      onBlur={() => {
+                        const val = benchInput.trim();
                         if (val !== (active.benchmark_symbol ?? "")) {
-                          updateGroup.mutate({ benchmark_symbol: val || null });
+                          updateGroup.mutate(
+                            { benchmark_symbol: val || null },
+                            {
+                              onSuccess: () => notify("基准标的已更新", val || "恢复自动推断", "bull"),
+                              onError: (e) => {
+                                setBenchInput(active.benchmark_symbol ?? "");
+                                notify("更新基准失败", e instanceof Error ? e.message : "未知错误", "bear");
+                              },
+                            },
+                          );
                         }
                       }}
                       className="w-full rounded-lg border border-border bg-surface px-2.5 py-2 font-mono text-xs text-text"
@@ -534,10 +554,17 @@ export function StrategyGroupPanel({ strategies }: { strategies: StrategyOption[
                                 <input
                                   type="checkbox"
                                   checked={m.enabled}
+                                  disabled={updateMember.isPending}
                                   onChange={(e) =>
-                                    updateMember.mutate({ memberId: m.id, body: { enabled: e.target.checked } })
+                                    updateMember.mutate(
+                                      { memberId: m.id, body: { enabled: e.target.checked } },
+                                      {
+                                        onError: (err) =>
+                                          notify("切换启用状态失败", err instanceof Error ? err.message : "未知错误", "bear"),
+                                      },
+                                    )
                                   }
-                                  className="size-3.5 accent-[#e5a93c]"
+                                  className="size-3.5 accent-[var(--accent)]"
                                 />
                               </td>
                               <td className="px-3 py-2">
@@ -566,8 +593,15 @@ export function StrategyGroupPanel({ strategies }: { strategies: StrategyOption[
                               <td className="px-3 py-2 text-right">
                                 <button
                                   type="button"
-                                  onClick={() => deleteMember.mutate(m.id)}
-                                  className="text-text-3 hover:text-bear"
+                                  disabled={deleteMember.isPending}
+                                  onClick={() =>
+                                    deleteMember.mutate(m.id, {
+                                      onSuccess: () => notify("已移除成员腿", m.strategy_name, "amber"),
+                                      onError: (err) =>
+                                        notify("移除成员失败", err instanceof Error ? err.message : "未知错误", "bear"),
+                                    })
+                                  }
+                                  className="text-text-3 hover:text-bear disabled:opacity-40"
                                   title="移除成员"
                                 >
                                   <Trash2 className="inline size-3.5" />
@@ -811,7 +845,7 @@ export function StrategyGroupPanel({ strategies }: { strategies: StrategyOption[
         </div>
       )}
 
-      <ObsidianModal open={showCreate} onClose={() => setShowCreate(false)} title="新建多策略组合">
+      <ObsidianModal open={showCreate} onClose={() => { setShowCreate(false); setNewName(""); }} title="新建多策略组合">
         <div className="space-y-3">
           <div>
             <label className="mb-1 block font-mono text-[10px] uppercase text-text-3">组合名称</label>
@@ -855,6 +889,40 @@ export function StrategyGroupPanel({ strategies }: { strategies: StrategyOption[
           </div>
         </div>
       </ObsidianModal>
+      {active && (
+        <ObsidianModal
+          open={confirmDeleteGroup}
+          onClose={() => setConfirmDeleteGroup(false)}
+          tone="danger"
+          title="确认删除多策略组合"
+          subtitle={`将删除「${active.name}」及其成员关联（已有 paper/live 运行记录的组合将被后端保护禁止删除）。`}
+        >
+          <div className="flex justify-end gap-2 pt-2">
+            <VoltButton size="sm" variant="secondary" onClick={() => setConfirmDeleteGroup(false)}>
+              取消
+            </VoltButton>
+            <VoltButton
+              size="sm"
+              variant="primary"
+              disabled={deleteGroup.isPending}
+              onClick={() => {
+                deleteGroup.mutate(active.id, {
+                  onSuccess: () => {
+                    setConfirmDeleteGroup(false);
+                    notify("组合已删除", active.name, "bull");
+                  },
+                  onError: (e) => {
+                    setConfirmDeleteGroup(false);
+                    notify("无法删除", e instanceof Error ? e.message : "存在运行记录", "bear");
+                  },
+                });
+              }}
+            >
+              {deleteGroup.isPending ? "删除中…" : "确认删除"}
+            </VoltButton>
+          </div>
+        </ObsidianModal>
+      )}
     </div>
   );
 }

@@ -38,7 +38,17 @@ export default function FailureClusteringPage() {
   const [draftMsg, setDraftMsg] = useState("");
   const [errMsg, setErrMsg] = useState("");
 
-  const regimeEntries = Object.entries((regimeMatrix?.matrix as Record<string, unknown>) ?? {});
+  const regimeRows = Array.isArray((regimeMatrix as Record<string, unknown> | undefined)?.regime_matrix)
+    ? ((regimeMatrix as Record<string, unknown>).regime_matrix as Array<Record<string, unknown>>)
+    : [];
+  const regimeEntries = regimeRows.length > 0
+    ? regimeRows.map((row, idx) => [
+        `${String(row.regime ?? "UNKNOWN")} · ${String(row.failure_type ?? `#${idx}`)}`,
+        `${Number(row.count ?? 0)} 笔 · ${Number(row.total_loss ?? 0).toFixed(2)}`,
+      ] as [string, string])
+    : Object.entries((regimeMatrix?.matrix as Record<string, unknown>) ?? {}).map(
+        ([k, v]) => [k, typeof v === "object" ? JSON.stringify(v) : String(v)] as [string, string],
+      );
 
   return (
     <div className="w-full space-y-3.5 px-5 py-3.5 xl:px-7 2xl:px-8">
@@ -57,7 +67,14 @@ export default function FailureClusteringPage() {
                 saveClusters.mutate(
                   { clusters: data?.clusters ?? [] },
                   {
-                    onSuccess: () => notify("聚类快照已保存", "可用于后续策略优化与归因对比", "bull"),
+                    onSuccess: (res) => {
+                      const r = (res ?? {}) as Record<string, unknown>;
+                      if (r.status === "no_trades" || r.status === "no_failures" || Number(r.clusters_saved ?? 0) === 0) {
+                        notify("无可保存聚类", "当前缺少可持久化的亏损交易明细与标签", "amber");
+                      } else {
+                        notify("聚类快照已保存", `已写入 ${String(r.clusters_saved)} 个聚类`, "bull");
+                      }
+                    },
                     onError: (e) => notify("保存失败", e instanceof Error ? e.message : "请重试", "bear"),
                   }
                 )
@@ -155,7 +172,7 @@ export default function FailureClusteringPage() {
                     <VoltButton
                       size="sm"
                       variant="ghost"
-                      onClick={() => navigate("/factory?tab=evolve")}
+                      onClick={() => navigate("/factory?tab=evolve&sub=shadow")}
                     >
                       策略优化
                       <ArrowRight className="h-3 w-3" />
@@ -177,7 +194,7 @@ export default function FailureClusteringPage() {
           >
             <span>{errMsg || draftMsg}</span>
             {draftMsg && (
-              <VoltButton size="sm" variant="ghost" onClick={() => navigate("/factory?tab=evolve")}>
+              <VoltButton size="sm" variant="ghost" onClick={() => navigate("/factory?tab=evolve&sub=shadow")}>
                 去校验并回测
                 <ArrowRight className="h-3 w-3" />
               </VoltButton>
@@ -199,7 +216,7 @@ export default function FailureClusteringPage() {
               {regimeEntries.map(([regime, val]) => (
                 <div key={regime} className="rounded-lg border border-border bg-surface p-3 font-mono text-xs">
                   <div className="text-text-3">{regime}</div>
-                  <div className="mt-1 font-bold text-accent-text">{JSON.stringify(val)}</div>
+                  <div className="tnum mt-1 font-bold text-accent-text">{val}</div>
                 </div>
               ))}
             </div>

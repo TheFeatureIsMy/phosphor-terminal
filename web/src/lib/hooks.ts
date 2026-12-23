@@ -798,7 +798,7 @@ export function useStartPaper() {
       exchange: string;
     }) => api.post<TradingCommandResponse>("/api/trading/start-paper", body),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["live-readiness"] });
+      qc.invalidateQueries({ queryKey: ["overview", "live-readiness"] });
       qc.invalidateQueries({ queryKey: ["execution"] });
     },
   });
@@ -815,7 +815,7 @@ export function useStartLiveSmall() {
       confirmed_by: string;
     }) => api.post<StartLiveSmallResponse>("/api/trading/start-live-small", body),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["live-readiness"] });
+      qc.invalidateQueries({ queryKey: ["overview", "live-readiness"] });
       qc.invalidateQueries({ queryKey: ["execution"] });
     },
   });
@@ -827,7 +827,7 @@ export function useDisableAuto() {
     mutationFn: (body: { reason: string }) =>
       api.post<DisableAutoResponse>("/api/trading/disable-auto", body),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["live-readiness"] });
+      qc.invalidateQueries({ queryKey: ["overview", "live-readiness"] });
       qc.invalidateQueries({ queryKey: ["execution"] });
       qc.invalidateQueries({ queryKey: ["dashboard"] });
     },

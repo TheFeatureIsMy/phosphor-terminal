@@ -94,7 +94,7 @@ const STARTER_TEMPLATES: { id: StarterTemplateId; name: string; desc: string; ds
         logic: "OR",
         rules: [{ type: "indicator_threshold", indicator: "rsi", params: { period: 14 }, operator: ">", value: 68 }],
       },
-      filters: [{ type: "manipulation_score", max_score: 0.5, missing_data_policy: "degrade_to_paper_only" }],
+      filters: [{ type: "manipulation_score_filter", max_score: 0.5, missing_data_policy: "degrade_to_paper_only" }],
       position_sizing: { type: "fixed_pct", position_pct: 0.03 },
       risk: { stoploss: -0.04, max_open_trades: 2 },
       metadata: { name: "操纵雷达防割趋势", description: "叠加 5 层操纵雷达风险门槛" },
@@ -319,9 +319,9 @@ export default function StrategyWorkspacePage() {
       }
       if (excludedList.length > 0) {
         const existingFilters = Array.isArray(dsl.filters) ? [...dsl.filters] : [];
-        if (!existingFilters.some((f) => (f as { type?: string }).type === "manipulation_score")) {
+        if (!existingFilters.some((f) => (f as { type?: string }).type === "manipulation_score_filter")) {
           existingFilters.push({
-            type: "manipulation_score",
+            type: "manipulation_score_filter",
             max_score: 0.45,
             missing_data_policy: "degrade_to_paper_only",
           });
@@ -353,12 +353,25 @@ export default function StrategyWorkspacePage() {
 
 
 
-  // Auto-validate on version load
+  // Auto-validate once per version load (prevent infinite retry loop on error)
+  const autoValidatedRef = useState<{ versionId: string }>({ versionId: "" })[0];
   useEffect(() => {
-    if (latest?.rule_dsl && tab === "validation" && !validate.data && !validate.isPending) {
+    if (autoValidatedRef.versionId !== latestVersionId) {
+      autoValidatedRef.versionId = latestVersionId;
+      validate.reset();
+    }
+    if (
+      latest?.rule_dsl &&
+      tab === "validation" &&
+      latestVersionId &&
+      autoValidatedRef.versionId === latestVersionId &&
+      !validate.data &&
+      !validate.isPending &&
+      !validate.isError
+    ) {
       validate.mutate(latest.rule_dsl as Record<string, unknown>);
     }
-  }, [latest, tab, validate]);
+  }, [latestVersionId, latest, tab]);
 
   const recentBacktests = (ws?.recent_backtests ?? []) as Record<string, unknown>[];
   const recentDryruns = (ws?.recent_dryruns ?? []) as Record<string, unknown>[];
@@ -376,7 +389,7 @@ export default function StrategyWorkspacePage() {
         /* 卡片网格视图(整页) */
         <div className="min-h-0 w-full flex-1 overflow-y-auto px-5 py-4 xl:px-7 2xl:px-8">
           <PageHeader
-            eyebrow="STEP 4 · STRATEGY STUDIO · 策略工坊"
+            eyebrow="STEP 1 · STRATEGY STUDIO · 策略工坊"
             title="策略工坊"
             subtitle="支持从闭环流程一键落成合规策略、AI 对话生成规则、画布可视化编排、回测与发布"
             trailing={
@@ -389,10 +402,10 @@ export default function StrategyWorkspacePage() {
                   value={listMode}
                   onChange={(v) => setListMode(v as "strategies" | "groups")}
                   size="sm"
-                  trackColor="#121620"
-                  thumbColor="#e5a93c"
-                  textColor="#949ba6"
-                  activeTextColor="#08090c"
+                  trackColor="var(--surface)"
+                  thumbColor="var(--accent)"
+                  textColor="var(--text-2)"
+                  activeTextColor="var(--on-accent)"
                 />
                 <SpecularButton
                   size="sm"
@@ -564,7 +577,7 @@ export default function StrategyWorkspacePage() {
               ))}
             </div>
           ) : !activeId ? (
-            <EmptyState icon={<Cpu />} title="选择策略" description="从左侧选择一个策略查看工作区。" />
+            <EmptyState icon={<Cpu />} title="选择策略" description="返回策略列表选择一个策略查看工作区。" />
           ) : (
             <>
               {/* 画布 Tab：可编辑 + AI 生成 */}
@@ -1043,23 +1056,25 @@ function BacktestPanel({
       try {
         const res = await api.get<{
           command_id: string;
-          status: string;
+          command_status: string;
           error_message?: string | null;
-          backtest_run_id?: number | null;
+          backtest_run?: { id: number } | null;
         }>(`/api/v2/backtest/status/${activeJob.commandId}`);
         if (cancelled) return;
+        const st = res.command_status || "unknown";
+        const runId = res.backtest_run?.id ?? null;
         setActiveJob({
           commandId: res.command_id,
-          status: res.status,
+          status: st,
           error: res.error_message,
         });
-        if (["succeeded", "completed"].includes(res.status)) {
-          setMessage(`回测已完成${res.backtest_run_id ? ` (#${res.backtest_run_id})` : ""}，结果已刷新。`);
-          notify("回测已完成", res.backtest_run_id ? `记录 #${res.backtest_run_id}` : "已更新下方记录列表", "bull");
+        if (["succeeded", "completed"].includes(st)) {
+          setMessage(`回测已完成${runId ? ` (#${runId})` : ""}，结果已刷新。`);
+          notify("回测已完成", runId ? `记录 #${runId}` : "已更新下方记录列表", "bull");
           refreshWorkspace();
-        } else if (["failed", "cancelled", "timeout"].includes(res.status)) {
-          setMessage(`回测失败：${res.error_message || res.status}`);
-          notify("回测失败", res.error_message || res.status, "bear");
+        } else if (["failed", "cancelled", "timeout"].includes(st)) {
+          setMessage(`回测失败：${res.error_message || st}`);
+          notify("回测失败", res.error_message || st, "bear");
           refreshWorkspace();
         }
       } catch {
@@ -1086,9 +1101,9 @@ function BacktestPanel({
         maxOpenTrades: defaultSlots,
         stakeAmount: defaultStake,
       }));
-      setActiveJob({ commandId: res.command_id, status: res.status });
-      setMessage(`任务已入队 (${res.command_id.slice(0, 8)} · ${res.status})，正在实时追踪进度…`);
-      notify("回测任务已提交", `ID: ${res.command_id.slice(0, 8)}`, "amber");
+      setActiveJob({ commandId: res.command_id, status: res.status || "pending" });
+      setMessage(`回测已提交 (${res.command_id.slice(0, 8)} · ${res.status || "pending"})，正在实时追踪进度…`);
+      notify("回测已提交", `ID: ${res.command_id.slice(0, 8)}`, "amber");
       refreshWorkspace();
     } catch (err) {
       const msg = err instanceof Error ? err.message : "提交失败";
@@ -1257,7 +1272,25 @@ function DryrunPanel({
   latestVersionId: string;
   readiness: Record<string, unknown> | undefined;
 }) {
-  const readinessChecks = (readiness?.checks ?? []) as Record<string, unknown>[];
+  const readinessChecks = [
+    ...((readiness?.strategy_gates ?? []) as Record<string, unknown>[]),
+    ...((readiness?.system_gates ?? []) as Record<string, unknown>[]),
+    ...((readiness?.checks ?? []) as Record<string, unknown>[]),
+  ];
+
+  const GATE_LABEL: Record<string, string> = {
+    dsl_valid: "DSL 规则校验",
+    backtest_passed: "历史回测门禁",
+    paper_running: "模拟盘运行",
+    paper_passed: "72h 观察期通过",
+    risk_policy_bound: "风控策略绑定",
+    capital_pool_bound: "资金池绑定",
+    freqtrade_alive: "执行引擎在线",
+    redis_connected: "Redis 状态总线",
+    market_data_fresh: "行情数据新鲜度",
+    emergency_stop_clear: "全局急停未触发",
+    manual_block_clear: "风控开仓锁正常",
+  };
 
   return (
     <div className="space-y-4">
@@ -1274,7 +1307,9 @@ function DryrunPanel({
               return (
                 <div key={String(c.key)} className="flex items-center gap-2.5 py-1">
                   <span className={cn("size-1.5 rounded-full", ok ? "bg-bull" : "bg-bear")} />
-                  <span className="flex-1 text-[12.5px] text-text-2">{String(c.label ?? c.key)}</span>
+                  <span className="flex-1 text-[12.5px] text-text-2">
+                    {GATE_LABEL[String(c.key ?? "")] ?? String(c.label ?? c.detail ?? c.key)}
+                  </span>
                   <span className={cn("font-mono text-[11px] font-semibold", ok ? "text-bull" : "text-bear")}>
                     {String(c.value ?? c.status ?? "—")}
                   </span>

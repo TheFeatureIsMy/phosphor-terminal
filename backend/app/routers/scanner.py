@@ -501,7 +501,11 @@ def run_universe_backtest(
             max_drawdown=float(outcome.metrics.get("max_drawdown", 0.0)),
             win_rate=float(outcome.metrics.get("win_rate", 0.0)),
             total_return=float(outcome.metrics.get("total_return", 0.0)),
-            profit_factor=float(outcome.metrics.get("profit_factor", 0.0)),
+            profit_factor=(
+                float(outcome.metrics["profit_factor"])
+                if outcome.metrics.get("profit_factor") is not None
+                else None
+            ),
             total_trades=int(outcome.metrics.get("total_trades", 0)),
             completed_at=now,
             result={

@@ -307,11 +307,22 @@ export default function StrategyOptimizationPage() {
                         onClick={() => {
                           setMsg("");
                           advance.mutate(c.id, {
-                            onSuccess: () => {
-                              setMsg(`候选 #${c.id.slice(0, 8)} 已推进到下一阶段`);
-                              notify("候选已推进", `#${c.id.slice(0, 8)}`, "amber");
+                            onSuccess: (res) => {
+                              const r = (res ?? {}) as Record<string, unknown>;
+                              if (r.state === "blocked") {
+                                const reason = String(r.message ?? (Array.isArray(r.reason_codes) ? r.reason_codes.join(", ") : "校验未通过"));
+                                setMsg(`推进被阻断：${reason}`);
+                                notify("推进被阻断", reason, "bear");
+                              } else {
+                                setMsg(`候选 #${c.id.slice(0, 8)} 已推进到下一阶段`);
+                                notify("候选已推进", `#${c.id.slice(0, 8)}`, "amber");
+                              }
                             },
-                            onError: (e) => setMsg(e instanceof Error ? e.message : "推进失败"),
+                            onError: (e) => {
+                              const m = e instanceof Error ? e.message : "推进失败";
+                              setMsg(m);
+                              notify("推进失败", m, "bear");
+                            },
                           });
                         }}
                       >

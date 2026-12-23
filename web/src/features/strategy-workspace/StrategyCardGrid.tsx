@@ -72,7 +72,15 @@ function StrategyCard({
       rimGlint
     >
       <div
+        role="button"
+        tabIndex={0}
         onClick={() => onOpen(strategy.id, "canvas")}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            onOpen(strategy.id, "canvas");
+          }
+        }}
         className="obsidian-hairline w-full cursor-pointer p-5"
       >
       {/* 头部:名称 + 状态 + 删除 */}
@@ -112,9 +120,9 @@ function StrategyCard({
 
       {/* 就绪度 */}
       <div className="mt-4">
-        <div className="flex items-center justify-between font-mono text-[10px] text-text-3">
+        <div className="flex items-center justify-between font-mono text-[11px] text-text-3">
           <span>就绪度</span>
-          <span>
+          <span className="tnum">
             {passed}/{total}
             {grand ? ` · ${GRAND_LABEL[grand] ?? grand}` : ""}
           </span>
@@ -128,15 +136,15 @@ function StrategyCard({
       </div>
 
       {/* 最近回测 */}
-      <div className="mt-3 font-mono text-[11px] text-text-2">
+      <div className="tnum mt-3 font-mono text-[11px] text-text-2">
         {bt ? (
           <>
             最近回测{" "}
             <span className={Number(bt.total_return ?? 0) >= 0 ? "text-bull" : "text-bear"}>
               {Number(bt.total_return ?? 0) >= 0 ? "+" : ""}
-              {(Number(bt.total_return ?? 0) * 100).toFixed(1)}%
+              {Number(bt.total_return ?? 0).toFixed(1)}%
             </span>{" "}
-            · SR {Number(bt.sharpe_ratio ?? 0).toFixed(2)}
+            · SR {bt.sharpe_ratio != null ? Number(bt.sharpe_ratio).toFixed(2) : "—"}
           </>
         ) : (
           <span className="text-text-3">暂无回测</span>
@@ -148,7 +156,7 @@ function StrategyCard({
         <MiniBtn icon={<Cpu className="size-3.5" />} label="画布" onClick={open("canvas")} />
         <MiniBtn icon={<ShieldCheck className="size-3.5" />} label="校验" onClick={open("validation")} />
         <MiniBtn icon={<History className="size-3.5" />} label="回测" onClick={open("backtest")} />
-        <MiniBtn icon={<PlayCircle className="size-3.5" />} label="DR" onClick={open("dryrun")} />
+        <MiniBtn icon={<PlayCircle className="size-3.5" />} label="模拟" onClick={open("dryrun")} />
         <button
           onClick={open("publish")}
           className="ml-auto flex items-center gap-1 rounded-lg bg-accent-soft px-2.5 py-1.5 text-[11px] font-semibold text-accent-text transition-colors hover:bg-accent-soft/80"

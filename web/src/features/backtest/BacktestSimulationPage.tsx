@@ -83,16 +83,22 @@ interface DemoProcess {
 
 function asPercent(value: number | null | undefined): string {
   if (value == null || Number.isNaN(Number(value))) return "—";
-  const n = Number(value);
-  const pct = Math.abs(n) <= 1 ? n * 100 : n;
+  const pct = Number(value);
   return `${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%`;
 }
 
-function asWinRate(value: number | null | undefined): string {
+function asWinRate(value: number | null | undefined, isRatio = false): string {
   if (value == null || Number.isNaN(Number(value))) return "—";
   const n = Number(value);
-  const pct = n <= 1 ? n * 100 : n;
+  const pct = isRatio ? n * 100 : n;
   return `${pct.toFixed(1)}%`;
+}
+
+function asProfitFactor(value: number | null | undefined): string {
+  if (value == null) return "∞";
+  const n = Number(value);
+  if (Number.isNaN(n)) return "—";
+  return n.toFixed(2);
 }
 
 const RUN_LABEL: Record<string, string> = {
@@ -343,6 +349,10 @@ function UniverseBacktestDialog({
             ...latest.rule_dsl,
             universe: {
               ...((latest.rule_dsl.universe as Record<string, unknown> | undefined) ?? {}),
+              filters: {
+                ...(((latest.rule_dsl.universe as Record<string, unknown> | undefined)?.filters as Record<string, unknown> | undefined) ?? {}),
+                quote_asset: ({ all: "*", crypto: "USDT", a_share: "CNY", us_stock: "USD", hk_stock: "HKD" }[targetMarket] ?? "*"),
+              },
               mode,
               market_id: targetMarket,
               sector_id: targetSector,
@@ -363,7 +373,10 @@ function UniverseBacktestDialog({
         hk_stock: "HKD",
       };
       const filteredInitial =
-        initialSymbols && initialSymbols.length >= 2 && targetSector === (initialSector || "all")
+        initialSymbols &&
+        initialSymbols.length >= 2 &&
+        targetMarket === (initialMarket || market || "crypto") &&
+        targetSector === (initialSector || "all")
           ? initialSymbols.filter((s) => !excludedSymbols.includes(s))
           : undefined;
       const effCapital = Math.max(100, parseFloat(capital) || 100000);
@@ -476,9 +489,9 @@ function UniverseBacktestDialog({
               onChange={setRankBy}
               options={[
                 { value: "low_vol_quality_momentum", label: "低波质量动量 (Q-Mom)" },
+                { value: "momentum", label: "动量趋势 (Momentum)" },
                 { value: "volume_surge", label: "放量突破 (Volume Surge)" },
                 { value: "rs_leaders", label: "相对强弱 (RS Leaders)" },
-                { value: "funding_squeeze", label: "极端费率挤压" },
                 { value: "oversold_reversal", label: "超卖插针反抽" },
                 { value: "composite", label: "全市场多因子共振" },
               ]}
@@ -856,8 +869,8 @@ export default function BacktestSimulationPage() {
                                 : row.symbols.join(", ") || "—"}
                             </span>
                           </div>
-                          <div className="font-mono text-[10px] text-text-3">
-                            {row.start_date} – {row.end_date} · {row.total_trades} 笔 · 胜率 {asWinRate(row.win_rate)}
+                          <div className="tnum font-mono text-[10.5px] text-text-3">
+                            {row.start_date} – {row.end_date} · {row.total_trades} 笔 · 胜率 {asWinRate(row.win_rate, row.total_trades > 0 && row.win_rate != null && !String(row.symbols?.[0] ?? "").includes(".") && row.win_rate > 0 && row.win_rate < 1)}
                           </div>
                         </div>
                         <span
@@ -924,12 +937,14 @@ function BacktestTearsheetPanel({
 
   const metrics = useMemo(() => {
     if (!d) return [];
+    const resObj = (d.result ?? {}) as Record<string, unknown>;
+    const isUniverseRun = Boolean(resObj.universe_mode);
     return [
       { label: "总收益", value: asPercent(d.total_return as number | null), color: Number(d.total_return ?? 0) >= 0 ? "var(--bull)" : "var(--bear)" },
       { label: "Sharpe", value: d.sharpe_ratio != null ? Number(d.sharpe_ratio).toFixed(2) : "—" },
       { label: "最大回撤", value: d.max_drawdown != null ? `${Number(d.max_drawdown).toFixed(1)}%` : "—", color: "var(--bear)" },
-      { label: "胜率", value: asWinRate(d.win_rate as number | null) },
-      { label: "盈亏比", value: d.profit_factor != null ? Number(d.profit_factor).toFixed(2) : "—" },
+      { label: "胜率", value: asWinRate(d.win_rate as number | null, !isUniverseRun) },
+      { label: "盈亏比", value: asProfitFactor(d.profit_factor as number | null) },
       { label: "总交易", value: String(d.total_trades ?? "—") },
     ];
   }, [d]);
@@ -970,14 +985,15 @@ function BacktestTearsheetPanel({
       if (v > peak) peak = v;
       return peak > 0 ? ((v - peak) / peak) * 100 : 0;
     });
-    const minDD = Math.min(...ddVals, -0.5);
+    const actualMaxDD = Math.min(...ddVals, 0);
+    const scaleMinDD = Math.min(...ddVals, -0.5);
     const ddPts = ddVals.map((dd, i) => [
       (W * i) / Math.max(ddVals.length - 1, 1),
-      2 + (dd / minDD) * (DH - 6),
+      2 + (dd / scaleMinDD) * (DH - 6),
     ] as [number, number]);
     const uLine = ddPts.map((pt, i) => `${i === 0 ? "M" : "L"} ${pt[0]},${pt[1]}`).join(" ");
     const uArea = `M 0,2 ${ddPts.map((pt) => `L ${pt[0]},${pt[1]}`).join(" ")} L ${ddPts[ddPts.length - 1][0]},2 Z`;
-    return { line: eqLine, area: eqArea, ddLine: uLine, ddArea: uArea, maxUnderwaterPct: minDD };
+    return { line: eqLine, area: eqArea, ddLine: uLine, ddArea: uArea, maxUnderwaterPct: actualMaxDD };
   }, [equityCurve]);
 
   const resultObj = (d?.result ?? {}) as Record<string, unknown>;
@@ -1326,10 +1342,14 @@ function BacktestTearsheetPanel({
 function MonthlyHeatmap({ equityCurve }: { equityCurve: { date: string; value: number }[] }) {
   const monthlyReturns = useMemo(() => {
     const byMonth = new Map<string, { start: number; end: number }>();
+    let prevEnd: number | null = null;
     for (const p of equityCurve) {
       const ym = p.date.slice(0, 7); // "2026-07"
-      if (!byMonth.has(ym)) byMonth.set(ym, { start: p.value, end: p.value });
+      if (!byMonth.has(ym)) {
+        byMonth.set(ym, { start: prevEnd ?? p.value, end: p.value });
+      }
       byMonth.get(ym)!.end = p.value;
+      prevEnd = p.value;
     }
     return [...byMonth.entries()].map(([ym, { start, end }]) => ({
       month: ym,
@@ -1346,7 +1366,7 @@ function MonthlyHeatmap({ equityCurve }: { equityCurve: { date: string; value: n
   const returnMap = new Map(monthlyReturns.map((m) => [m.month, m.returnPct]));
 
   function cellColor(ret: number | undefined): string {
-    if (ret == null) return "var(--surface)";
+    if (ret == null || Math.abs(ret) < 1e-6) return "var(--surface)";
     if (ret > 5) return "color-mix(in srgb, var(--bull) 60%, transparent)";
     if (ret > 2) return "color-mix(in srgb, var(--bull) 35%, transparent)";
     if (ret > 0) return "color-mix(in srgb, var(--bull) 15%, transparent)";
@@ -1357,32 +1377,34 @@ function MonthlyHeatmap({ equityCurve }: { equityCurve: { date: string; value: n
 
   return (
     <div>
-      <div className="mb-2 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-text-3">
+      <div className="mb-2 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-3">
         月度收益热力图
       </div>
       <div className="rounded-lg border border-border bg-surface p-3">
         {years.map((year) => (
           <div key={year} className="mb-2 last:mb-0">
-            <div className="mb-1 font-mono text-[10px] text-text-3">{year}</div>
+            <div className="mb-1 font-mono text-[11px] text-text-3">{year}</div>
             <div className="grid grid-cols-12 gap-1">
               {months.map((m, i) => {
                 const key = `${year}-${m}`;
                 const ret = returnMap.get(key);
+                const rounded = ret != null ? Math.round(ret) : 0;
+                const cleanRounded = Object.is(rounded, -0) ? 0 : rounded;
                 return (
                   <div
                     key={m}
-                    className="flex aspect-square items-center justify-center rounded-sm text-[9px] font-mono font-semibold"
+                    className="tnum flex aspect-square items-center justify-center rounded-sm text-[10.5px] font-mono font-semibold"
                     style={{ background: cellColor(ret), color: ret != null ? "var(--text)" : "var(--text-3)" }}
                     title={ret != null ? `${monthLabels[i]}: ${ret >= 0 ? "+" : ""}${ret.toFixed(1)}%` : monthLabels[i]}
                   >
-                    {ret != null ? `${ret >= 0 ? "+" : ""}${ret.toFixed(0)}` : ""}
+                    {ret != null ? `${cleanRounded > 0 ? "+" : ""}${cleanRounded}` : ""}
                   </div>
                 );
               })}
             </div>
           </div>
         ))}
-        <div className="mt-2 flex items-center gap-3 font-mono text-[9px] text-text-3">
+        <div className="mt-2 flex items-center gap-3 font-mono text-[10.5px] text-text-3">
           <span>亏损</span>
           <div className="flex gap-0.5">
             {[-5, -2, 0, 2, 5].map((v) => (

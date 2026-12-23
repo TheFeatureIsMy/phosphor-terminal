@@ -621,7 +621,8 @@ class UniverseBacktestService:
         win_rate = (len(wins) / len(closed_trades) * 100.0) if closed_trades else 0.0
         gross_win = sum(t["profit"] for t in wins)
         gross_loss = abs(sum(t["profit"] for t in losses))
-        profit_factor = (gross_win / gross_loss) if gross_loss > 0 else (gross_win if gross_win > 0 else 0.0)
+        # Return None (displayed as ∞) when there are winning trades with zero losses
+        profit_factor = (gross_win / gross_loss) if gross_loss > 0 else (None if gross_win > 0 else 0.0)
 
         # Symbol & sector attribution breakdown
         univ_mkt = str((dsl.get("universe") or {}).get("market_id") or "all")
@@ -692,7 +693,7 @@ class UniverseBacktestService:
                 "sharpe_ratio": round(sharpe, 2),
                 "max_drawdown": round(max_dd_pct, 2),
                 "win_rate": round(win_rate, 1),
-                "profit_factor": round(profit_factor, 2),
+                "profit_factor": round(profit_factor, 2) if profit_factor is not None else None,
                 "total_trades": len(closed_trades),
                 "absolute_profit": round(total_abs_profit, 2),
                 "benchmark_return_pct": round(benchmark_return_pct, 2),
