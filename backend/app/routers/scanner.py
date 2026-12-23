@@ -458,9 +458,23 @@ def run_universe_backtest(
         now = datetime.now(timezone.utc).replace(tzinfo=None)
         start_ts = outcome.equity_curve[0]["timestamp"][:10] if outcome.equity_curve else now.strftime("%Y-%m-%d")
         end_ts = outcome.equity_curve[-1]["timestamp"][:10] if outcome.equity_curve else now.strftime("%Y-%m-%d")
+        strategy_uuid: uuid.UUID | None = None
+        strategy_version_uuid: uuid.UUID | None = None
+        if req.strategy_version_id:
+            try:
+                from app.domain.strategy import StrategyVersion
+                strategy_version_uuid = uuid.UUID(str(req.strategy_version_id))
+                ver = db.get(StrategyVersion, strategy_version_uuid)
+                if ver is not None:
+                    strategy_uuid = ver.strategy_id
+            except (TypeError, ValueError):
+                strategy_version_uuid = None
+
         bt = BacktestRun(
             strategy_id=req.strategy_id,
             strategy_version_id=req.strategy_version_id,
+            strategy_uuid=strategy_uuid,
+            strategy_version_uuid=strategy_version_uuid,
             tenant_id=_tenant_int(tenant_raw),
             status="completed",
             start_date=start_ts,

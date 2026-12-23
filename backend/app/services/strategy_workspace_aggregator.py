@@ -289,22 +289,40 @@ class StrategyWorkspaceAggregator:
         return results
 
     def _query_recent_backtests(self, strategy_id: uuid.UUID) -> list[BacktestRunSummary]:
-        """Fetch max 5 backtest runs for this strategy, desc by completed_at."""
+        """Fetch max 5 backtest runs for this strategy, desc by completed_at.
+
+        Matches by `strategy_uuid` OR any of the strategy's `StrategyVersion` IDs
+        (for backwards compatibility with historical runs written before UUID linkage).
+        """
+        from sqlalchemy import or_
+
+        version_rows = (
+            self._db.query(StrategyVersion.id)
+            .filter(StrategyVersion.strategy_id == strategy_id)
+            .all()
+        )
+        ver_ids = [r[0] for r in version_rows]
+        ver_strs = [str(v) for v in ver_ids]
+
+        clauses = [BacktestRun.strategy_uuid == strategy_id]
+        if ver_strs:
+            clauses.append(BacktestRun.strategy_version_id.in_(ver_strs))
+        if ver_ids:
+            clauses.append(BacktestRun.strategy_version_uuid.in_(ver_ids))
+
         rows = (
             self._db.query(BacktestRun)
-            .filter(BacktestRun.strategy_uuid == strategy_id)
-            .order_by(BacktestRun.completed_at.desc().nullslast())
+            .filter(or_(*clauses))
+            .order_by(BacktestRun.completed_at.desc().nullslast(), BacktestRun.created_at.desc())
             .limit(5)
             .all()
         )
         result: list[BacktestRunSummary] = []
         for r in rows:
-            # BacktestRun.id is an int, started_at is not a column on this model
-            # but we map what exists
             result.append(
                 BacktestRunSummary(
                     id=r.id,
-                    started_at=None,  # BacktestRun doesn't have started_at
+                    started_at=r.created_at,
                     completed_at=r.completed_at,
                     status=r.status,
                     total_return=r.total_return,

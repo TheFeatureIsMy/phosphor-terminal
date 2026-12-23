@@ -607,6 +607,7 @@ export default function StrategyWorkspacePage() {
               {tab === "backtest" && (
                 <div className="space-y-4 p-6">
                   <BacktestPanel
+                    strategyId={activeId}
                     backtests={recentBacktests}
                     latestVersionId={latestVersionId}
                     dsl={(latest?.rule_dsl as Record<string, unknown> | undefined) ?? null}
@@ -997,37 +998,95 @@ function ValidationPanel({
 /* ================= 回测面板 ================= */
 
 function BacktestPanel({
+  strategyId,
   backtests,
   latestVersionId,
   dsl,
 }: {
+  strategyId: string;
   backtests: Record<string, unknown>[];
   latestVersionId: string;
   dsl: Record<string, unknown> | null;
 }) {
   const navigate = useNavigate();
+  const qc = useQueryClient();
+  const { notify } = useToast();
   const { market, meta } = useMarketScope();
   const [starting, setStarting] = useState(false);
   const [universeStarting, setUniverseStarting] = useState(false);
   const [message, setMessage] = useState("");
+  const [activeJob, setActiveJob] = useState<{
+    commandId: string;
+    status: string;
+    error?: string | null;
+  } | null>(null);
   const univCfg = (dsl?.universe ?? {}) as Record<string, unknown>;
   const symbols = Array.isArray(dsl?.symbols) && dsl.symbols.length > 0
     ? (dsl.symbols as unknown[]).map(String)
     : meta.watchSymbols.slice(0, 5);
+
+  const refreshWorkspace = () => {
+    void qc.invalidateQueries({ queryKey: ["strategies", strategyId, "workspace"] });
+  };
+
+  useEffect(() => {
+    if (!activeJob) return;
+    if (["succeeded", "completed", "failed", "cancelled", "timeout"].includes(activeJob.status)) {
+      return;
+    }
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const res = await api.get<{
+          command_id: string;
+          status: string;
+          error_message?: string | null;
+          backtest_run_id?: number | null;
+        }>(`/api/v2/backtest/status/${activeJob.commandId}`);
+        if (cancelled) return;
+        setActiveJob({
+          commandId: res.command_id,
+          status: res.status,
+          error: res.error_message,
+        });
+        if (["succeeded", "completed"].includes(res.status)) {
+          setMessage(`回测已完成${res.backtest_run_id ? ` (#${res.backtest_run_id})` : ""}，结果已刷新。`);
+          notify("回测已完成", res.backtest_run_id ? `记录 #${res.backtest_run_id}` : "已更新下方记录列表", "bull");
+          refreshWorkspace();
+        } else if (["failed", "cancelled", "timeout"].includes(res.status)) {
+          setMessage(`回测失败：${res.error_message || res.status}`);
+          notify("回测失败", res.error_message || res.status, "bear");
+          refreshWorkspace();
+        }
+      } catch {
+        // Retry silently on transient poll failure
+      }
+    };
+    const timer = window.setInterval(() => void poll(), 1500);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [activeJob, strategyId]);
 
   const start = async () => {
     if (!latestVersionId || !dsl) return;
     setStarting(true);
     setMessage("");
     try {
-      await api.post("/api/v2/backtest", backtestRequestBody({
+      const res = await api.post<{ command_id: string; status: string }>("/api/v2/backtest", backtestRequestBody({
         dsl,
         strategyVersionId: latestVersionId,
         symbols: symbols.length > 0 ? symbols : [meta.defaultSymbol],
       }));
-      setMessage("回测已提交。完成后记录会出现在下面。");
+      setActiveJob({ commandId: res.command_id, status: res.status });
+      setMessage(`任务已入队 (${res.command_id.slice(0, 8)} · ${res.status})，正在实时追踪进度…`);
+      notify("回测任务已提交", `ID: ${res.command_id.slice(0, 8)}`, "amber");
+      refreshWorkspace();
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : "提交失败");
+      const msg = err instanceof Error ? err.message : "提交失败";
+      setMessage(msg);
+      notify("回测提交失败", msg, "bear");
     } finally {
       setStarting(false);
     }
@@ -1057,8 +1116,12 @@ function BacktestPanel({
       setMessage(
         `全市场组合回测已完成 (#${res.backtest_run_id ?? "—"} · ${res.universe_symbols.length} 标的 · 收益 ${Number(res.metrics?.total_return ?? 0).toFixed(2)}%)。`
       );
+      notify("组合回测已完成", `#${res.backtest_run_id ?? "—"} · 收益 ${Number(res.metrics?.total_return ?? 0).toFixed(2)}%`, "bull");
+      refreshWorkspace();
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : "组合回测提交失败");
+      const msg = err instanceof Error ? err.message : "组合回测提交失败";
+      setMessage(msg);
+      notify("组合回测失败", msg, "bear");
     } finally {
       setUniverseStarting(false);
     }
@@ -1101,6 +1164,23 @@ function BacktestPanel({
         <div className="mt-2 text-[12.5px] text-text-2">
           支持在多标的资产篮子 ({symbols.length} 只) 或全市场动态 Top-K 选股池上检验历史表现。
         </div>
+        {activeJob && (
+          <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2 font-mono text-[11.5px]">
+            <span
+              className="rounded px-1.5 py-0.5 text-[10px] font-bold uppercase"
+              style={{
+                color: statusTone(activeJob.status),
+                background: `color-mix(in srgb, ${statusTone(activeJob.status)} 14%, transparent)`,
+              }}
+            >
+              {activeJob.status}
+            </span>
+            <span className="text-text-2">任务 ID: {activeJob.commandId.slice(0, 8)}…</span>
+            {["pending", "running", "retry_waiting"].includes(activeJob.status) && (
+              <span className="animate-pulse text-accent-text">实时追踪中（每 1.5s 刷新）</span>
+            )}
+          </div>
+        )}
         {message && <div className="mt-3 font-mono text-[12px] text-accent-text">{message}</div>}
       </VoltCard>
 
@@ -1142,7 +1222,11 @@ function BacktestPanel({
                   )}
                 </div>
                 <span className="font-mono text-[11px] text-text-3">
-                  {bt.started_at ? new Date(String(bt.started_at)).toLocaleDateString("zh-CN") : "—"}
+                  {bt.completed_at
+                    ? new Date(String(bt.completed_at)).toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })
+                    : bt.started_at
+                      ? new Date(String(bt.started_at)).toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })
+                      : "—"}
                 </span>
               </div>
             ))}

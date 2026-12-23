@@ -52,9 +52,23 @@ class StartBacktestHandler(CommandHandler):
         start_date = f"{dates[0][:4]}-{dates[0][4:6]}-{dates[0][6:8]}" if len(dates) >= 1 else ""
         end_date = f"{dates[1][:4]}-{dates[1][4:6]}-{dates[1][6:8]}" if len(dates) >= 2 else ""
 
+        strategy_uuid: uuid.UUID | None = None
+        strategy_version_uuid: uuid.UUID | None = None
+        raw_ver_id = payload.get("strategy_version_id")
+        if raw_ver_id:
+            try:
+                strategy_version_uuid = uuid.UUID(str(raw_ver_id))
+                ver = session.get(StrategyVersion, strategy_version_uuid)
+                if ver is not None:
+                    strategy_uuid = ver.strategy_id
+            except (TypeError, ValueError):
+                strategy_version_uuid = None
+
         backtest_run = BacktestRun(
             strategy_id=strategy_id,
-            strategy_version_id=payload.get("strategy_version_id"),
+            strategy_version_id=raw_ver_id,
+            strategy_uuid=strategy_uuid,
+            strategy_version_uuid=strategy_version_uuid,
             command_id=str(command.id),
             dsl_hash=payload.get("dsl_hash", ""),
             tenant_id=payload.get("tenant_id"),

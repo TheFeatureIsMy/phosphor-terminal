@@ -288,7 +288,38 @@ function UniverseBacktestDialog({
   const [maxOpenTrades, setMaxOpenTrades] = useState("5");
   const [capital, setCapital] = useState("10000");
   const [allowOffline, setAllowOffline] = useState(() => demoMode);
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Auto-fill market / mode / factor / rebalance defaults when binding a strategy DSL
+  useEffect(() => {
+    if (!strategyId) return;
+    let cancelled = false;
+    api
+      .get<Array<{ id: string; version_no?: number; rule_dsl?: Record<string, unknown> }>>(
+        `/api/v2/strategies/${strategyId}/versions`,
+      )
+      .then((versions) => {
+        if (cancelled) return;
+        const latest = [...(Array.isArray(versions) ? versions : [])].sort(
+          (a, b) => (b.version_no ?? 0) - (a.version_no ?? 0),
+        )[0];
+        const u = (latest?.rule_dsl?.universe ?? {}) as Record<string, unknown>;
+        if (u.market_id) setTargetMarket(String(u.market_id));
+        if (u.sector_id) setTargetSector(String(u.sector_id));
+        if (u.mode === "dynamic_screener" || u.mode === "scanner_replay") setMode(u.mode);
+        if (u.rank_by) setRankBy(String(u.rank_by));
+        if (u.top_k != null) setTopK(String(u.top_k));
+        if (u.rebalance_interval) setRebalance(String(u.rebalance_interval));
+        if (u.max_open_trades != null) setMaxOpenTrades(String(u.max_open_trades));
+      })
+      .catch(() => {
+        // Keep current form values if lookup fails
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [strategyId]);
 
   const sectorChoices = useMemo(
     () => sectorsForMarket(targetMarket as import("@/lib/market").MarketScopeId),
@@ -463,56 +494,73 @@ function UniverseBacktestDialog({
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <div>
-            <div className="mb-1 font-mono text-[10px] text-text-3">窗口池 Top-K</div>
-            <input
-              value={topK}
-              onChange={(e) => setTopK(e.target.value)}
-              className="tnum w-full rounded-lg border border-border bg-surface px-2.5 py-2 font-mono text-[12.5px] font-semibold text-text outline-none focus:border-accent/60"
-            />
-          </div>
-          <div>
-            <div className="mb-1 font-mono text-[10px] text-text-3">换仓周期</div>
-            <select
-              value={rebalance}
-              onChange={(e) => setRebalance(e.target.value)}
-              aria-label="换仓周期"
-              className="h-[39px] w-full rounded-lg border border-border bg-surface px-2.5 font-mono text-[12.5px] font-semibold text-text outline-none focus:border-accent/60"
-            >
-              <option value="1h">1h</option>
-              <option value="4h">4h</option>
-              <option value="12h">12h</option>
-              <option value="1d">1d</option>
-            </select>
-          </div>
-          <div>
-            <div className="mb-1 font-mono text-[10px] text-text-3">并发持仓上限</div>
-            <input
-              value={maxOpenTrades}
-              onChange={(e) => setMaxOpenTrades(e.target.value)}
-              className="tnum w-full rounded-lg border border-border bg-surface px-2.5 py-2 font-mono text-[12.5px] font-semibold text-text outline-none focus:border-accent/60"
-            />
-          </div>
-          <div>
-            <div className="mb-1 font-mono text-[10px] text-text-3">组合资金 (U)</div>
-            <input
-              value={capital}
-              onChange={(e) => setCapital(e.target.value)}
-              className="tnum w-full rounded-lg border border-border bg-surface px-2.5 py-2 font-mono text-[12.5px] font-semibold text-text outline-none focus:border-accent/60"
-            />
-          </div>
+        <div className="rounded-lg border border-border bg-surface/50 px-3 py-2">
+          <button
+            type="button"
+            onClick={() => setShowAdvanced((v) => !v)}
+            className="flex w-full items-center justify-between text-left font-mono text-[11px] font-semibold text-text-2 hover:text-text"
+          >
+            <span>
+              高级参数 · Top-{topK} / {rebalance} / 持仓≤{maxOpenTrades} / 资金 {capital}
+            </span>
+            <span className="text-accent-text">{showAdvanced ? "收起 ▲" : "展开调整 ▼"}</span>
+          </button>
+          {showAdvanced && (
+            <div className="mt-3 space-y-3 border-t border-border pt-3">
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div>
+                  <div className="mb-1 font-mono text-[10px] text-text-3">窗口池 Top-K</div>
+                  <input
+                    value={topK}
+                    onChange={(e) => setTopK(e.target.value)}
+                    className="tnum w-full rounded-lg border border-border bg-surface px-2.5 py-2 font-mono text-[12.5px] font-semibold text-text outline-none focus:border-accent/60"
+                  />
+                </div>
+                <div>
+                  <div className="mb-1 font-mono text-[10px] text-text-3">换仓周期</div>
+                  <select
+                    value={rebalance}
+                    onChange={(e) => setRebalance(e.target.value)}
+                    aria-label="换仓周期"
+                    className="h-[39px] w-full rounded-lg border border-border bg-surface px-2.5 font-mono text-[12.5px] font-semibold text-text outline-none focus:border-accent/60"
+                  >
+                    <option value="1h">1h</option>
+                    <option value="4h">4h</option>
+                    <option value="12h">12h</option>
+                    <option value="1d">1d</option>
+                    <option value="1w">1w</option>
+                    <option value="1M">1M</option>
+                  </select>
+                </div>
+                <div>
+                  <div className="mb-1 font-mono text-[10px] text-text-3">并发持仓上限</div>
+                  <input
+                    value={maxOpenTrades}
+                    onChange={(e) => setMaxOpenTrades(e.target.value)}
+                    className="tnum w-full rounded-lg border border-border bg-surface px-2.5 py-2 font-mono text-[12.5px] font-semibold text-text outline-none focus:border-accent/60"
+                  />
+                </div>
+                <div>
+                  <div className="mb-1 font-mono text-[10px] text-text-3">组合资金 (U)</div>
+                  <input
+                    value={capital}
+                    onChange={(e) => setCapital(e.target.value)}
+                    className="tnum w-full rounded-lg border border-border bg-surface px-2.5 py-2 font-mono text-[12.5px] font-semibold text-text outline-none focus:border-accent/60"
+                  />
+                </div>
+              </div>
+              <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-xs text-text-2">
+                <input
+                  type="checkbox"
+                  checked={allowOffline}
+                  onChange={(e) => setAllowOffline(e.target.checked)}
+                  className="accent-[#e5a93c]"
+                />
+                <span>当交易所 K 线未联通时允许使用多体制离线验证集（结果显式标注来源）</span>
+              </label>
+            </div>
+          )}
         </div>
-
-        <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-xs text-text-2">
-          <input
-            type="checkbox"
-            checked={allowOffline}
-            onChange={(e) => setAllowOffline(e.target.checked)}
-            className="accent-[#e5a93c]"
-          />
-          <span>当交易所 K 线未联通时允许使用多体制离线验证集（结果显式标注来源）</span>
-        </label>
 
         {error && (
           <div className="rounded-lg bg-bear/10 px-3 py-2 font-mono text-[11.5px] text-bear">{error}</div>
