@@ -1,8 +1,8 @@
-import type { MouseEvent, ReactNode } from "react";
+import type { MouseEvent } from "react";
 import { Cpu, History, PlayCircle, Rocket, ShieldCheck, Trash2 } from "lucide-react";
-import GlareHover from "@/components/GlareHover";
 import { useStrategyWorkspace } from "@/lib/hooks";
 import { statusTone } from "@/lib/statusTone";
+import { cn } from "@/lib/utils";
 
 export interface StrategyCardBrief {
   id: string;
@@ -12,6 +12,7 @@ export interface StrategyCardBrief {
 }
 
 export type WorkspaceTab = "canvas" | "validation" | "backtest" | "dryrun" | "versions" | "publish";
+export type StrategyViewMode = "table" | "cards";
 
 const GRAND_LABEL: Record<string, string> = {
   not_live: "未就绪",
@@ -21,15 +22,203 @@ const GRAND_LABEL: Record<string, string> = {
   ready_for_live: "可实盘",
 };
 
-function MiniBtn({ icon, label, onClick }: { icon: ReactNode; label: string; onClick: (e: MouseEvent) => void }) {
+const TYPE_LABEL: Record<string, string> = {
+  rule_dsl: "DSL 规则",
+  python: "Python",
+  freqtrade: "Freqtrade",
+};
+
+function useStrategyMetrics(strategyId: string) {
+  const { data: ws } = useStrategyWorkspace(strategyId);
+  const w = ws as Record<string, unknown> | undefined;
+  const versions = (w?.versions as Record<string, unknown>[] | undefined) ?? [];
+  const latest = versions[0];
+  const readiness = w?.readiness as Record<string, unknown> | undefined;
+  const passed = Number(readiness?.passed_count ?? 0);
+  const total = Number(readiness?.total ?? 11);
+  const grand = String(readiness?.grand_status ?? "");
+  const backtests = (w?.recent_backtests as Record<string, unknown>[] | undefined) ?? [];
+  const bt = backtests[0];
+  const versionNo = latest ? String(latest.version_no ?? "—") : "—";
+  const pct = total > 0 ? Math.round((passed / total) * 100) : 0;
+  return { versionNo, passed, total, grand, pct, bt };
+}
+
+function StrategyTableRow({
+  strategy,
+  onOpen,
+  onDelete,
+}: {
+  strategy: StrategyCardBrief;
+  onOpen: (id: string, tab: WorkspaceTab) => void;
+  onDelete?: (strategy: StrategyCardBrief) => void;
+}) {
+  const { versionNo, passed, total, grand, pct, bt } = useStrategyMetrics(strategy.id);
+  const open = (tab: WorkspaceTab) => (e: MouseEvent) => {
+    e.stopPropagation();
+    onOpen(strategy.id, tab);
+  };
+  const ret = bt?.total_return != null ? Number(bt.total_return) : null;
+  const sharpe = bt?.sharpe_ratio != null ? Number(bt.sharpe_ratio) : null;
+  const mdd = bt?.max_drawdown != null ? Number(bt.max_drawdown) : null;
+  const tone = statusTone(strategy.status);
+
   return (
-    <button
-      onClick={onClick}
-      className="flex items-center gap-1 rounded-lg border border-border bg-surface px-2 py-1.5 text-[11px] font-semibold text-text-2 transition-colors hover:border-accent-text/40 hover:text-text"
+    <tr
+      role="button"
+      tabIndex={0}
+      onClick={() => onOpen(strategy.id, "canvas")}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onOpen(strategy.id, "canvas");
+        }
+      }}
+      className="group cursor-pointer border-b border-border/60 transition-colors hover:bg-surface-hover/65"
     >
-      {icon}
-      {label}
-    </button>
+      {/* 策略名称 / 类型 */}
+      <td className="py-3.5 pl-4 pr-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent-text transition-transform duration-150 group-hover:scale-105">
+            <Cpu className="size-4" />
+          </span>
+          <div className="min-w-0">
+            <div className="truncate text-[13.5px] font-semibold text-text transition-colors group-hover:text-accent-text">
+              {strategy.name}
+            </div>
+            <div className="mt-0.5 font-mono text-[11px] text-text-3">
+              {TYPE_LABEL[strategy.strategy_type] ?? strategy.strategy_type}
+            </div>
+          </div>
+        </div>
+      </td>
+
+      {/* 版本 & 状态 */}
+      <td className="whitespace-nowrap px-3 py-3.5">
+        <div className="flex items-center gap-2">
+          <span className="rounded bg-surface px-1.5 py-0.5 font-mono text-[11px] font-medium text-text-2">
+            v{versionNo}
+          </span>
+          <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium" style={{ color: tone }}>
+            <span className="size-1.5 rounded-full" style={{ background: tone }} />
+            {strategy.status}
+          </span>
+        </div>
+      </td>
+
+      {/* 就绪度 */}
+      <td className="whitespace-nowrap px-3 py-3.5">
+        <div className="flex items-center gap-2.5">
+          <div className="h-1.5 w-20 overflow-hidden rounded-full bg-surface">
+            <div
+              className="h-full rounded-full transition-[width] duration-500"
+              style={{
+                width: `${pct}%`,
+                background: pct >= 80 ? "var(--bull)" : "var(--accent)",
+              }}
+            />
+          </div>
+          <span className="tnum font-mono text-[11.5px] text-text-2">
+            {passed}/{total}
+          </span>
+          {grand && (
+            <span className="hidden text-[11px] text-text-3 2xl:inline">
+              {GRAND_LABEL[grand] ?? grand}
+            </span>
+          )}
+        </div>
+      </td>
+
+      {/* 最近回测收益 */}
+      <td className="whitespace-nowrap px-3 py-3.5 text-right font-mono text-[13px] font-semibold">
+        {ret != null ? (
+          <span className={cn("tnum", ret >= 0 ? "text-bull" : "text-bear")}>
+            {ret >= 0 ? "+" : ""}
+            {ret.toFixed(2)}%
+          </span>
+        ) : (
+          <span className="text-text-3">—</span>
+        )}
+      </td>
+
+      {/* 夏普 */}
+      <td className="whitespace-nowrap px-3 py-3.5 text-right font-mono text-[12.5px]">
+        {sharpe != null ? (
+          <span className="tnum text-text">{sharpe.toFixed(2)}</span>
+        ) : (
+          <span className="text-text-3">—</span>
+        )}
+      </td>
+
+      {/* 最大回撤 */}
+      <td className="whitespace-nowrap px-3 py-3.5 text-right font-mono text-[12.5px]">
+        {mdd != null ? (
+          <span className="tnum text-bear">{mdd.toFixed(1)}%</span>
+        ) : (
+          <span className="text-text-3">—</span>
+        )}
+      </td>
+
+      {/* 快捷操作 */}
+      <td className="whitespace-nowrap pl-3 pr-4 py-3.5 text-right">
+        <div className="inline-flex items-center gap-0.5">
+          <button
+            type="button"
+            onClick={open("canvas")}
+            className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11.5px] font-medium text-text-2 transition-colors hover:bg-surface hover:text-text"
+          >
+            <Cpu className="size-3.5" />
+            画布
+          </button>
+          <button
+            type="button"
+            onClick={open("validation")}
+            className="hidden items-center gap-1 rounded-md px-2 py-1 text-[11.5px] font-medium text-text-2 transition-colors hover:bg-surface hover:text-text xl:inline-flex"
+          >
+            <ShieldCheck className="size-3.5" />
+            校验
+          </button>
+          <button
+            type="button"
+            onClick={open("backtest")}
+            className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11.5px] font-medium text-text-2 transition-colors hover:bg-surface hover:text-text"
+          >
+            <History className="size-3.5" />
+            回测
+          </button>
+          <button
+            type="button"
+            onClick={open("dryrun")}
+            className="hidden items-center gap-1 rounded-md px-2 py-1 text-[11.5px] font-medium text-text-2 transition-colors hover:bg-surface hover:text-text lg:inline-flex"
+          >
+            <PlayCircle className="size-3.5" />
+            模拟
+          </button>
+          <button
+            type="button"
+            onClick={open("publish")}
+            className="ml-1 inline-flex items-center gap-1 rounded-md bg-accent-soft px-2.5 py-1 text-[11.5px] font-semibold text-accent-text transition-colors hover:bg-accent/25"
+          >
+            <Rocket className="size-3" />
+            发布
+          </button>
+          {onDelete && (
+            <button
+              type="button"
+              aria-label={`删除策略 ${strategy.name}`}
+              title="删除策略"
+              onClick={(e) => {
+                e.stopPropagation();
+                onDelete(strategy);
+              }}
+              className="ml-0.5 inline-flex size-7 items-center justify-center rounded-md text-text-3 opacity-70 transition-colors hover:bg-bear/10 hover:text-bear group-hover:opacity-100"
+            >
+              <Trash2 className="size-3.5" />
+            </button>
+          )}
+        </div>
+      </td>
+    </tr>
   );
 }
 
@@ -42,63 +231,43 @@ function StrategyCard({
   onOpen: (id: string, tab: WorkspaceTab) => void;
   onDelete?: (strategy: StrategyCardBrief) => void;
 }) {
-  const { data: ws } = useStrategyWorkspace(strategy.id);
-  const w = ws as Record<string, unknown> | undefined;
-  const versions = (w?.versions as Record<string, unknown>[] | undefined) ?? [];
-  const latest = versions[0];
-  const readiness = w?.readiness as Record<string, unknown> | undefined;
-  const passed = Number(readiness?.passed_count ?? 0);
-  const total = Number(readiness?.total ?? 11);
-  const grand = String(readiness?.grand_status ?? "");
-  const backtests = (w?.recent_backtests as Record<string, unknown>[] | undefined) ?? [];
-  const bt = backtests[0];
-  const versionNo = latest ? String(latest.version_no ?? "—") : "—";
-  const pct = total > 0 ? Math.round((passed / total) * 100) : 0;
-
+  const { versionNo, passed, total, grand, pct, bt } = useStrategyMetrics(strategy.id);
   const open = (tab: WorkspaceTab) => (e: MouseEvent) => {
     e.stopPropagation();
     onOpen(strategy.id, tab);
   };
+  const ret = bt?.total_return != null ? Number(bt.total_return) : null;
+  const sharpe = bt?.sharpe_ratio != null ? Number(bt.sharpe_ratio) : null;
+  const mdd = bt?.max_drawdown != null ? Number(bt.max_drawdown) : null;
+  const tone = statusTone(strategy.status);
 
   return (
-    <GlareHover
-      width="100%"
-      height="auto"
-      borderRadius="14px"
-      background="var(--card)"
-      borderColor="var(--border)"
-      glareColor="#e5a93c"
-      glareOpacity={0.14}
-      rimGlint
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={() => onOpen(strategy.id, "canvas")}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onOpen(strategy.id, "canvas");
+        }
+      }}
+      className="group flex h-full cursor-pointer flex-col rounded-xl border border-border bg-card p-4 transition-colors hover:border-accent/50 hover:bg-surface-hover/40"
     >
-      <div
-        role="button"
-        tabIndex={0}
-        onClick={() => onOpen(strategy.id, "canvas")}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            onOpen(strategy.id, "canvas");
-          }
-        }}
-        className="obsidian-hairline w-full cursor-pointer p-5"
-      >
-      {/* 头部:名称 + 状态 + 删除 */}
       <div className="flex items-start justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-accent-soft">
-            <Cpu className="size-4 text-accent-text" />
-          </span>
-          <div className="min-w-0">
-            <div className="truncate text-[14px] font-bold text-text">{strategy.name}</div>
-            <div className="font-mono text-[10px] text-text-3">{strategy.strategy_type} · v{versionNo}</div>
+        <div className="min-w-0">
+          <div className="truncate text-[14.5px] font-bold text-text group-hover:text-accent-text">
+            {strategy.name}
+          </div>
+          <div className="mt-0.5 flex items-center gap-2 font-mono text-[11px] text-text-3">
+            <span>{TYPE_LABEL[strategy.strategy_type] ?? strategy.strategy_type}</span>
+            <span>·</span>
+            <span>v{versionNo}</span>
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
-          <span
-            className="rounded-md px-2 py-0.5 text-[10.5px] font-semibold"
-            style={{ color: statusTone(strategy.status), background: `color-mix(in srgb, ${statusTone(strategy.status)} 12%, transparent)` }}
-          >
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-medium" style={{ color: tone }}>
+            <span className="size-1.5 rounded-full" style={{ background: tone }} />
             {strategy.status}
           </span>
           {onDelete && (
@@ -110,7 +279,7 @@ function StrategyCard({
                 e.stopPropagation();
                 onDelete(strategy);
               }}
-              className="flex size-7 items-center justify-center rounded-lg border border-border/70 bg-surface/60 text-text-2 transition-colors hover:border-bear/45 hover:bg-bear/10 hover:text-bear"
+              className="flex size-7 items-center justify-center rounded-md text-text-3 transition-colors hover:bg-bear/10 hover:text-bear"
             >
               <Trash2 className="size-3.5" />
             </button>
@@ -118,72 +287,126 @@ function StrategyCard({
         </div>
       </div>
 
-      {/* 就绪度 */}
-      <div className="mt-4">
-        <div className="flex items-center justify-between font-mono text-[11px] text-text-3">
-          <span>就绪度</span>
-          <span className="tnum">
-            {passed}/{total}
-            {grand ? ` · ${GRAND_LABEL[grand] ?? grand}` : ""}
-          </span>
+      {/* 3-metric inline row */}
+      <div className="mt-4 grid grid-cols-3 divide-x divide-border border-y border-border/70 py-2.5">
+        <div className="pr-2">
+          <div className="text-[11px] text-text-3">收益</div>
+          <div className={cn("tnum mt-0.5 font-mono text-[14px] font-bold", ret != null ? (ret >= 0 ? "text-bull" : "text-bear") : "text-text-3")}>
+            {ret != null ? `${ret >= 0 ? "+" : ""}${ret.toFixed(1)}%` : "—"}
+          </div>
         </div>
-        <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface">
-          <div
-            className="h-full rounded-full transition-[width] duration-500"
-            style={{ width: `${pct}%`, background: "linear-gradient(to right, var(--accent-text), var(--bull))" }}
-          />
+        <div className="px-3">
+          <div className="text-[11px] text-text-3">Sharpe</div>
+          <div className="tnum mt-0.5 font-mono text-[14px] font-semibold text-text">
+            {sharpe != null ? sharpe.toFixed(2) : "—"}
+          </div>
+        </div>
+        <div className="pl-3">
+          <div className="text-[11px] text-text-3">回撤</div>
+          <div className="tnum mt-0.5 font-mono text-[14px] font-semibold text-bear">
+            {mdd != null ? `${mdd.toFixed(1)}%` : "—"}
+          </div>
         </div>
       </div>
 
-      {/* 最近回测 */}
-      <div className="tnum mt-3 font-mono text-[11px] text-text-2">
-        {bt ? (
-          <>
-            最近回测{" "}
-            <span className={Number(bt.total_return ?? 0) >= 0 ? "text-bull" : "text-bear"}>
-              {Number(bt.total_return ?? 0) >= 0 ? "+" : ""}
-              {Number(bt.total_return ?? 0).toFixed(1)}%
-            </span>{" "}
-            · SR {bt.sharpe_ratio != null ? Number(bt.sharpe_ratio).toFixed(2) : "—"}
-          </>
-        ) : (
-          <span className="text-text-3">暂无回测</span>
-        )}
+      {/* 就绪度 */}
+      <div className="mt-3 flex items-center gap-2.5">
+        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface">
+          <div
+            className="h-full rounded-full transition-[width] duration-500"
+            style={{ width: `${pct}%`, background: pct >= 80 ? "var(--bull)" : "var(--accent)" }}
+          />
+        </div>
+        <span className="tnum font-mono text-[11px] text-text-2">
+          {passed}/{total}
+          {grand ? ` · ${GRAND_LABEL[grand] ?? grand}` : ""}
+        </span>
       </div>
 
       {/* 快捷操作 */}
-      <div className="mt-4 flex flex-wrap items-center gap-1.5 border-t border-border/60 pt-3">
-        <MiniBtn icon={<Cpu className="size-3.5" />} label="画布" onClick={open("canvas")} />
-        <MiniBtn icon={<ShieldCheck className="size-3.5" />} label="校验" onClick={open("validation")} />
-        <MiniBtn icon={<History className="size-3.5" />} label="回测" onClick={open("backtest")} />
-        <MiniBtn icon={<PlayCircle className="size-3.5" />} label="模拟" onClick={open("dryrun")} />
+      <div className="mt-auto flex items-center gap-1 pt-3.5">
         <button
+          type="button"
+          onClick={open("canvas")}
+          className="rounded-md px-2 py-1 text-[11.5px] font-medium text-text-2 transition-colors hover:bg-surface hover:text-text"
+        >
+          画布
+        </button>
+        <button
+          type="button"
+          onClick={open("validation")}
+          className="rounded-md px-2 py-1 text-[11.5px] font-medium text-text-2 transition-colors hover:bg-surface hover:text-text"
+        >
+          校验
+        </button>
+        <button
+          type="button"
+          onClick={open("backtest")}
+          className="rounded-md px-2 py-1 text-[11.5px] font-medium text-text-2 transition-colors hover:bg-surface hover:text-text"
+        >
+          回测
+        </button>
+        <button
+          type="button"
+          onClick={open("dryrun")}
+          className="rounded-md px-2 py-1 text-[11.5px] font-medium text-text-2 transition-colors hover:bg-surface hover:text-text"
+        >
+          模拟
+        </button>
+        <button
+          type="button"
           onClick={open("publish")}
-          className="ml-auto flex items-center gap-1 rounded-lg bg-accent-soft px-2.5 py-1.5 text-[11px] font-semibold text-accent-text transition-colors hover:bg-accent-soft/80"
+          className="ml-auto inline-flex items-center gap-1 rounded-md bg-accent-soft px-2.5 py-1 text-[11.5px] font-semibold text-accent-text transition-colors hover:bg-accent/25"
         >
           <Rocket className="size-3" />
           发布
         </button>
       </div>
-      </div>
-    </GlareHover>
+    </div>
   );
 }
 
 export function StrategyCardGrid({
   strategies,
+  viewMode = "table",
   onOpen,
   onDelete,
 }: {
   strategies: StrategyCardBrief[];
+  viewMode?: StrategyViewMode;
   onOpen: (id: string, tab: WorkspaceTab) => void;
   onDelete?: (strategy: StrategyCardBrief) => void;
 }) {
+  if (viewMode === "cards") {
+    return (
+      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-3">
+        {strategies.map((s) => (
+          <StrategyCard key={s.id} strategy={s} onOpen={onOpen} onDelete={onDelete} />
+        ))}
+      </div>
+    );
+  }
+
   return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-      {strategies.map((s) => (
-        <StrategyCard key={s.id} strategy={s} onOpen={onOpen} onDelete={onDelete} />
-      ))}
+    <div className="overflow-x-auto rounded-xl border border-border bg-card">
+      <table className="w-full border-collapse text-left">
+        <thead>
+          <tr className="border-b border-border bg-surface/50 text-[11px] font-medium text-text-3">
+            <th className="py-2.5 pl-4 pr-3 font-medium">策略名称</th>
+            <th className="px-3 py-2.5 font-medium">版本 / 状态</th>
+            <th className="px-3 py-2.5 font-medium">准入就绪度</th>
+            <th className="px-3 py-2.5 text-right font-medium">最近回测收益</th>
+            <th className="px-3 py-2.5 text-right font-medium">Sharpe</th>
+            <th className="px-3 py-2.5 text-right font-medium">最大回撤</th>
+            <th className="pl-3 pr-4 py-2.5 text-right font-medium">快捷操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          {strategies.map((s) => (
+            <StrategyTableRow key={s.id} strategy={s} onOpen={onOpen} onDelete={onDelete} />
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }

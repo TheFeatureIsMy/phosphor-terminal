@@ -1,9 +1,8 @@
 import { lazy, Suspense, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { motion } from "motion/react";
-import { Cpu, Flame, GitBranch, History, ShieldCheck } from "lucide-react";
+import { ChevronRight, Cpu, Flame, GitBranch, History, ShieldCheck } from "lucide-react";
 import BorderGlow from "@/components/BorderGlow";
-import GlareHover from "@/components/GlareHover";
 import LatticeLoader from "@/components/LatticeLoader";
 import RubberSegment from "@/components/RubberSegment";
 import { WorkbenchEmbedProvider } from "@/components/shell/WorkbenchSection";
@@ -93,87 +92,64 @@ export default function QuantFactoryPage() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {/* 紧凑 Horizon 4 步向导导航栏（专注模式下收起为极简单行步骤条） */}
-      <div className={cn(
-        "sticky top-0 z-20 border-b border-border bg-card/90 px-5 backdrop-blur-xl xl:px-7 2xl:px-8",
-        zenMode ? "py-1.5" : "py-2"
-      )}>
-        {zenMode ? (
-          <div className="flex flex-wrap items-center gap-1.5">
-            {STEPS.map((s) => {
-              const Icon = s.icon;
-              const active = tab === s.id;
-              return (
+      {/* 极简 Linear 式单行 4 步进度导轨 */}
+      <nav
+        aria-label="量化工厂工作流"
+        className={cn(
+          "sticky top-0 z-20 flex items-center justify-between gap-4 border-b border-border bg-bg/90 px-5 backdrop-blur-xl xl:px-7 2xl:px-8",
+          zenMode ? "h-10" : "h-12"
+        )}
+      >
+        <div className="flex min-w-0 items-center gap-1 overflow-x-auto sm:gap-2">
+          {STEPS.map((s, idx) => {
+            const Icon = s.icon;
+            const active = tab === s.id;
+            return (
+              <div key={s.id} className="flex shrink-0 items-center gap-1 sm:gap-2">
+                {idx > 0 && <ChevronRight className="size-3.5 shrink-0 text-text-3/60" />}
                 <button
-                  key={s.id}
                   type="button"
                   onClick={() => setTab(s.id)}
                   className={cn(
-                    "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 font-mono text-[11px] font-semibold transition",
-                    active ? "bg-accent text-on-accent" : "text-text-2 hover:bg-surface-hover hover:text-text"
+                    "relative inline-flex items-center gap-2 whitespace-nowrap px-2.5 text-[12.5px] transition-colors",
+                    zenMode ? "h-10" : "h-12",
+                    active
+                      ? "font-semibold text-text"
+                      : "font-medium text-text-2 hover:text-text"
                   )}
                 >
-                  <Icon className="size-3.5" />
-                  {s.step} · {s.title}
-                </button>
-              );
-            })}
-          </div>
-        ) : (
-          <div className="relative grid w-full grid-cols-2 gap-2 lg:grid-cols-4">
-            {STEPS.map((s, idx) => {
-              const Icon = s.icon;
-              const active = tab === s.id;
-              return (
-                <GlareHover
-                  key={s.id}
-                  width="100%"
-                  height="auto"
-                  borderRadius="10px"
-                  background={active ? "var(--accent-soft)" : "var(--card)"}
-                  borderColor={active ? "var(--accent)" : "var(--border)"}
-                  glareColor="#e5a93c"
-                  glareOpacity={active ? 0.16 : 0.08}
-                >
-                  <button
-                    type="button"
-                    onClick={() => setTab(s.id)}
+                  <span
                     className={cn(
-                      "relative flex w-full items-center gap-2.5 px-3 py-1.5 text-left transition-colors",
-                      active ? "text-accent-text" : "text-text-2 hover:text-text"
+                      "grid size-5 shrink-0 place-items-center rounded-full font-mono text-[11px] font-bold transition-colors",
+                      active
+                        ? "bg-accent text-on-accent"
+                        : "bg-surface text-text-3 ring-1 ring-border"
                     )}
                   >
-                    {active && (
-                      <motion.span
-                        layoutId="factory-step-bar"
-                        transition={{ type: "spring", stiffness: 460, damping: 36 }}
-                        className="absolute inset-x-3 bottom-0 h-[2px] rounded-full bg-accent"
-                      />
-                    )}
-                    <span
-                      className={cn(
-                        "grid size-5 shrink-0 place-items-center rounded-md font-mono text-[10px] font-bold",
-                        active ? "bg-accent text-on-accent" : "bg-surface text-text-3"
-                      )}
-                    >
-                      {idx + 1}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5 truncate font-mono text-[11px] font-bold">
-                        <Icon className="size-3.5 shrink-0" />
-                        <span className="truncate">{s.title}</span>
-                      </div>
-                      <div className="hidden truncate text-[10px] opacity-75 xl:block">
-                        {s.desc}
-                      </div>
-                    </div>
-                  </button>
-                </GlareHover>
-              );
-            })}
+                    {idx + 1}
+                  </span>
+                  <Icon className={cn("hidden size-3.5 shrink-0 sm:block", active ? "text-accent-text" : "text-text-3")} />
+                  <span>{s.title}</span>
+                  {active && (
+                    <motion.span
+                      layoutId="factory-step-bar"
+                      transition={{ type: "spring", stiffness: 500, damping: 38 }}
+                      className="absolute inset-x-1 bottom-0 h-[2px] rounded-full bg-accent"
+                    />
+                  )}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+        {!zenMode && (
+          <div className="hidden shrink-0 items-center gap-2 text-[11.5px] text-text-3 lg:flex">
+            <span className="truncate max-w-[240px]">
+              {STEPS.find((s) => s.id === tab)?.desc}
+            </span>
           </div>
         )}
-      </div>
+      </nav>
 
       {hotspotKeyword && !zenMode && (
         <div className="mt-3 w-full px-5 xl:px-7 2xl:px-8">
@@ -207,10 +183,10 @@ export default function QuantFactoryPage() {
           {tab === "backtest" && <BacktestSimulationPage />}
           {tab === "readiness" && <LiveReadinessPage />}
           {tab === "evolve" && (
-            <div className="w-full space-y-3 py-3">
-              <div className="mx-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-2.5 shadow-card xl:mx-7 2xl:mx-8">
-                <div className="font-mono text-[11px] font-semibold uppercase tracking-[0.1em] text-text-2">
-                  EVOLUTION PIPELINE · 策略自适应进化流
+            <div className="w-full space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-2.5 xl:px-7 2xl:px-8">
+                <div className="text-[12px] font-medium text-text-2">
+                  策略自适应进化流
                 </div>
                 <RubberSegment
                   items={[

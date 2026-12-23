@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, History, PlayCircle, Plus, Radar, RefreshCcw, ShieldCheck, TrendingDown, TrendingUp } from "lucide-react";
+import { ArrowRight, History, PlayCircle, Plus, Radar, RefreshCcw, Search, ShieldCheck, TrendingDown, TrendingUp } from "lucide-react";
 import { api } from "@/lib/api";
 import { backtestRequestBody } from "@/lib/backtest-request";
 import Counter from "@/components/Counter";
@@ -9,9 +9,7 @@ import HoldButton from "@/components/HoldButton";
 import LatticeLoader from "@/components/LatticeLoader";
 import RubberSegment from "@/components/RubberSegment";
 import SpecularButton from "@/components/SpecularButton";
-import { PageHeader } from "@/components/shell/PageHeader";
 import { ObsidianModal } from "@/components/shell/ObsidianModal";
-import { Skeleton } from "@/components/shell/Skeleton";
 import { VoltCard } from "@/components/shell/VoltCard";
 import { EmptyState } from "@/components/shell/EmptyState";
 import { VoltButton } from "@/components/shell/VoltButton";
@@ -28,7 +26,6 @@ import { MARKET_LIST, sectorsForMarket, useMarketScope } from "@/lib/market";
 import { useThesisStore } from "@/lib/thesisStore";
 import { useToast } from "@/lib/toast";
 import { useZenMode } from "@/lib/zen";
-import { useTheme } from "@/theme/ThemeProvider";
 import { cn } from "@/lib/utils";
 
 
@@ -275,7 +272,6 @@ function UniverseBacktestDialog({
   initialSymbols?: string[];
 }) {
   const { notify } = useToast();
-  const { isDark } = useTheme();
   const { market } = useMarketScope();
   const { demoMode, excludedSymbols } = useThesisStore();
   const { data: strategies } = useQuery({
@@ -473,10 +469,10 @@ function UniverseBacktestDialog({
             value={mode}
             onChange={(v) => setMode(v as "dynamic_screener" | "scanner_replay")}
             size="sm"
-            trackColor={isDark ? "#121620" : "#eef2f6"}
-            thumbColor="#e5a93c"
-            textColor={isDark ? "#949ba6" : "#475569"}
-            activeTextColor="#08090c"
+            trackColor="var(--surface)"
+            thumbColor="var(--accent)"
+            textColor="var(--text-2)"
+            activeTextColor="var(--on-accent)"
           />
         </div>
 
@@ -612,7 +608,6 @@ export default function BacktestSimulationPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { notify } = useToast();
   const { zenMode } = useZenMode();
-  const { isDark } = useTheme();
   const { market } = useMarketScope();
   const queryClient = useQueryClient();
   const { data: runs } = useStrategyRuns();
@@ -640,7 +635,27 @@ export default function BacktestSimulationPage() {
     const raw = searchParams.get("symbols");
     return raw ? raw.split(",").map((s) => s.trim()).filter(Boolean) : undefined;
   });
-  const [selectedRunId, setSelectedRunId] = useState<number | null>(null);
+  const runParam = searchParams.get("run");
+  const [selectedRunId, setSelectedRunId] = useState<number | null>(() => {
+    const parsed = runParam ? Number(runParam) : NaN;
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+  });
+  const [railSearch, setRailSearch] = useState("");
+  const [railStatus, setRailStatus] = useState<"all" | "completed" | "running" | "failed">("all");
+
+  useEffect(() => {
+    const parsed = runParam ? Number(runParam) : NaN;
+    if (Number.isFinite(parsed) && parsed > 0) {
+      setSelectedRunId(parsed);
+    }
+  }, [runParam]);
+
+  const selectRun = (id: number) => {
+    setSelectedRunId(id);
+    const next = new URLSearchParams(searchParams);
+    next.set("run", String(id));
+    setSearchParams(next, { replace: true });
+  };
 
   useEffect(() => {
     if (searchParams.get("universe") === "1") {
@@ -660,53 +675,64 @@ export default function BacktestSimulationPage() {
     () => (runs ?? []).filter((run) => /dry.?run|paper/i.test(run.mode)),
     [runs],
   );
-  const visibleBacktests = tab === "dryrun" ? [] : backtestRows;
+  const visibleBacktests = useMemo(() => {
+    if (tab === "dryrun") return [];
+    const q = railSearch.trim().toLowerCase();
+    return backtestRows.filter((row) => {
+      if (railStatus === "completed" && !["completed", "finished"].includes(row.status)) return false;
+      if (railStatus === "running" && !["running", "pending"].includes(row.status)) return false;
+      if (railStatus === "failed" && !["failed", "error"].includes(row.status)) return false;
+      if (!q) return true;
+      return String(row.id).includes(q) || row.symbols.some((s) => s.toLowerCase().includes(q));
+    });
+  }, [tab, backtestRows, railSearch, railStatus]);
   const showProcess = tab === "dryrun" || (tab === "all" && (process?.reachable || simRuns.length > 0));
-  const activeRunId = selectedRunId ?? visibleBacktests[0]?.id ?? null;
+  const activeRunId = selectedRunId ?? visibleBacktests[0]?.id ?? backtestRows[0]?.id ?? null;
 
   useEffect(() => {
-    if (visibleBacktests.length > 0 && selectedRunId == null) {
-      setSelectedRunId(visibleBacktests[0].id);
+    if (backtestRows.length > 0 && selectedRunId == null) {
+      setSelectedRunId(backtestRows[0].id);
     }
-  }, [visibleBacktests, selectedRunId]);
+  }, [backtestRows, selectedRunId]);
 
   return (
-    <div className="w-full space-y-3.5 px-5 py-3.5 xl:px-7 2xl:px-8">
+    <div className="w-full space-y-4 px-5 py-5 xl:px-7 2xl:px-8">
       <FadeIn index={0}>
-        <PageHeader
-          eyebrow="BACKTEST & DRYRUN"
-          title="回测 / 模拟"
-          subtitle={`${backtestRows.length} 次回测 · ${process?.reachable ? "模拟进程在跑" : "模拟进程未连接"}`}
-          trailing={
-            <div className="flex flex-wrap items-center gap-2">
-              <SpecularButton
-                size="sm"
-                tint="#e5a93c"
-                tintOpacity={0.28}
-                onClick={() => setShowUniverseNew(true)}
-              >
-                <Radar className="size-3.5" /> 全市场回测
-              </SpecularButton>
-              <VoltButton size="md" icon={<Plus />} onClick={() => setShowNew(true)}>
-                新建运行
-              </VoltButton>
-            </div>
-          }
-        />
-      </FadeIn>
-
-      {/* tab 切换 */}
-      <FadeIn index={1}>
-          <RubberSegment
-          items={TABS.map((t) => ({ value: t.id, label: t.label }))}
-          value={tab}
-          onChange={(v) => setTab(v as (typeof TABS)[number]["id"])}
-          size="sm"
-          trackColor={isDark ? "#121620" : "#eef2f6"}
-          thumbColor="#e5a93c"
-          textColor={isDark ? "#949ba6" : "#475569"}
-          activeTextColor="#08090c"
-        />
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
+          <div className="flex min-w-0 flex-wrap items-center gap-3">
+            <h1 className="font-display text-[20px] font-bold tracking-tight text-text">
+              回测与模拟
+            </h1>
+            <span className="tnum rounded-md bg-surface px-2 py-0.5 font-mono text-[11px] font-medium text-text-2">
+              {backtestRows.length} 次回测
+            </span>
+            <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-text-2">
+              <span
+                className="size-1.5 rounded-full"
+                style={{ background: process?.reachable ? "var(--bull)" : "var(--text-3)" }}
+              />
+              {process?.reachable ? "模拟进程在线" : "模拟进程未连接"}
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <RubberSegment
+              items={TABS.map((t) => ({ value: t.id, label: t.label }))}
+              value={tab}
+              onChange={(v) => setTab(v as (typeof TABS)[number]["id"])}
+              size="sm"
+              trackColor="var(--surface)"
+              thumbColor="var(--accent)"
+              textColor="var(--text-2)"
+              activeTextColor="var(--on-accent)"
+            />
+            <VoltButton size="sm" variant="secondary" icon={<Radar />} onClick={() => setShowUniverseNew(true)}>
+              全市场回测
+            </VoltButton>
+            <VoltButton size="sm" variant="primary" icon={<Plus />} onClick={() => setShowNew(true)}>
+              新建运行
+            </VoltButton>
+          </div>
+        </div>
       </FadeIn>
 
       {showProcess && (
@@ -813,82 +839,120 @@ export default function BacktestSimulationPage() {
 
       {tab !== "dryrun" && (
         <FadeIn index={3}>
-          {visibleBacktests.length === 0 ? (
-            <VoltCard spotlight className="overflow-hidden">
+          {backtestRows.length === 0 ? (
+            <div className="rounded-xl border border-border bg-card">
               <EmptyState
                 icon={<History />}
                 title="暂无回测记录"
                 description="可点击右上角「全市场回测」按行业赛道与当前净池一键检验，或「新建运行」单组策略。"
                 action={
                   <div className="flex flex-wrap justify-center gap-2">
-                    <SpecularButton size="sm" tint="#e5a93c" tintOpacity={0.28} onClick={() => setShowUniverseNew(true)}>
-                      <Radar className="size-3.5" /> 发起全市场 / 行业回测
-                    </SpecularButton>
+                    <VoltButton variant="primary" icon={<Radar />} onClick={() => setShowUniverseNew(true)}>
+                      发起全市场 / 行业回测
+                    </VoltButton>
                     <VoltButton variant="secondary" onClick={() => setShowNew(true)}>
                       新建第一次运行
                     </VoltButton>
                   </div>
                 }
               />
-            </VoltCard>
+            </div>
           ) : (
-            <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[400px_minmax(0,1fr)]">
-              {/* Left Rail: Run List Selector */}
-              <VoltCard spotlight className="overflow-hidden">
-                <div className="flex items-center justify-between border-b border-border px-4 py-3 font-mono text-[10.5px] font-semibold uppercase tracking-[0.08em] text-text-2">
-                  <span>历史回测记录 ({visibleBacktests.length})</span>
-                  <span className="text-accent-text">点击右侧实时看报告</span>
-                </div>
-                <div className="max-h-[680px] divide-y divide-border/50 overflow-y-auto">
-                  {visibleBacktests.map((row) => {
-                    const isActive = activeRunId === row.id;
-                    return (
+            <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[320px_minmax(0,1fr)]">
+              {/* Left Rail: Searchable & Filterable Run List */}
+              <div className="overflow-hidden rounded-xl border border-border bg-card">
+                <div className="space-y-2.5 border-b border-border p-3">
+                  <div className="flex items-center justify-between text-[12px]">
+                    <span className="font-semibold text-text">历史记录</span>
+                    <span className="tnum font-mono text-[11px] text-text-3">
+                      {visibleBacktests.length} / {backtestRows.length}
+                    </span>
+                  </div>
+                  <div className="relative">
+                    <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-text-3" />
+                    <input
+                      value={railSearch}
+                      onChange={(e) => setRailSearch(e.target.value)}
+                      placeholder="搜索标的或 #ID…"
+                      className="h-8 w-full rounded-lg border border-border bg-surface pl-8 pr-2.5 text-[12px] text-text placeholder:text-text-3 outline-none focus:border-accent"
+                    />
+                  </div>
+                  <div className="flex items-center gap-1">
+                    {(
+                      [
+                        { id: "all", label: "全部" },
+                        { id: "completed", label: "完成" },
+                        { id: "running", label: "进行中" },
+                        { id: "failed", label: "失败" },
+                      ] as const
+                    ).map((st) => (
                       <button
-                        key={row.id}
+                        key={st.id}
                         type="button"
-                        onClick={() => setSelectedRunId(row.id)}
+                        onClick={() => setRailStatus(st.id)}
                         className={cn(
-                          "flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors",
-                          isActive ? "bg-accent-soft/60" : "hover:bg-surface-hover"
+                          "rounded-md px-2 py-1 text-[11px] font-medium transition-colors",
+                          railStatus === st.id
+                            ? "bg-accent-soft text-accent-text"
+                            : "text-text-3 hover:bg-surface hover:text-text"
                         )}
                       >
-                        <div className="min-w-0 space-y-1">
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono text-xs font-bold text-text">#{row.id}</span>
-                            <span
-                              className="rounded px-1.5 py-0.5 text-[10px] font-semibold"
-                              style={{
-                                color: statusTone(row.status),
-                                background: `color-mix(in srgb, ${statusTone(row.status)} 12%, transparent)`,
-                              }}
-                            >
-                              {RUN_LABEL[row.status] ?? row.status}
-                            </span>
-                            <span className="truncate font-mono text-[11px] font-semibold text-text">
-                              {row.symbols.length > 3
-                                ? `${row.symbols[0]} 等 ${row.symbols.length} 标的`
-                                : row.symbols.join(", ") || "—"}
-                            </span>
-                          </div>
-                          <div className="tnum font-mono text-[10.5px] text-text-3">
-                            {row.start_date} – {row.end_date} · {row.total_trades} 笔 · 胜率 {asWinRate(row.win_rate, row.total_trades > 0 && row.win_rate != null && !String(row.symbols?.[0] ?? "").includes(".") && row.win_rate > 0 && row.win_rate < 1)}
-                          </div>
-                        </div>
-                        <span
+                        {st.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="max-h-[680px] divide-y divide-border/50 overflow-y-auto">
+                  {visibleBacktests.length === 0 ? (
+                    <div className="px-4 py-8 text-center text-[12px] text-text-3">
+                      无匹配筛选条件的回测
+                    </div>
+                  ) : (
+                    visibleBacktests.map((row) => {
+                      const isActive = activeRunId === row.id;
+                      const tone = statusTone(row.status);
+                      return (
+                        <button
+                          key={row.id}
+                          type="button"
+                          onClick={() => selectRun(row.id)}
                           className={cn(
-                            "tnum shrink-0 font-mono text-xs font-bold",
-                            Number(row.total_return ?? 0) >= 0 ? "text-bull" : "text-bear"
+                            "flex w-full items-center justify-between gap-2.5 border-l-2 px-3.5 py-3 text-left transition-colors",
+                            isActive
+                              ? "border-accent bg-accent-soft/50"
+                              : "border-transparent hover:bg-surface-hover/70"
                           )}
                         >
-                          {asPercent(row.total_return)}
-                        </span>
-                      </button>
-                    );
-                  })}
+                          <div className="min-w-0 space-y-1">
+                            <div className="flex items-center gap-1.5">
+                              <span className="size-1.5 shrink-0 rounded-full" style={{ background: tone }} />
+                              <span className="font-mono text-[12px] font-bold text-text">#{row.id}</span>
+                              <span className="truncate font-mono text-[11.5px] font-medium text-text-2">
+                                {row.symbols.length > 2
+                                  ? `${row.symbols[0]} 等 ${row.symbols.length} 只`
+                                  : row.symbols.join(", ") || "—"}
+                              </span>
+                            </div>
+                            <div className="tnum font-mono text-[11px] text-text-3">
+                              {row.start_date} – {row.end_date} · {row.total_trades} 笔
+                            </div>
+                          </div>
+                          <span
+                            className={cn(
+                              "tnum shrink-0 font-mono text-[12.5px] font-bold",
+                              Number(row.total_return ?? 0) >= 0 ? "text-bull" : "text-bear"
+                            )}
+                          >
+                            {asPercent(row.total_return)}
+                          </span>
+                        </button>
+                      );
+                    })
+                  )}
                 </div>
-              </VoltCard>
+              </div>
 
-              {/* Right Hero Stage: Institutional QuantConnect-Style Portfolio Tearsheet */}
+              {/* Right Hero Stage: Institutional Portfolio Tearsheet */}
               {activeRunId != null && (
                 <BacktestTearsheetPanel
                   backtestId={activeRunId}
@@ -1055,76 +1119,59 @@ function BacktestTearsheetPanel({
   const symbolsList = (Array.isArray(d?.symbols) ? d.symbols : []) as string[];
 
   return (
-    <VoltCard voltBorder className="space-y-4 p-5">
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-3.5">
+    <div className="space-y-5 rounded-xl border border-border bg-card p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-4">
         <div className="min-w-0 space-y-1">
-          <div className="flex flex-wrap items-center gap-2 font-mono text-[10.5px]">
+          <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
             <span className="rounded bg-accent-soft px-2 py-0.5 font-semibold text-accent-text">
-              {universeMode ? `UNIVERSE TEARSHEET · ${universeMode.toUpperCase()}` : "PORTFOLIO TEARSHEET"}
+              {universeMode ? `组合回测 · ${universeMode}` : "回测报告"}
             </span>
             {dsMode === "offline_benchmark" && (
-              <span className="rounded bg-surface px-2 py-0.5 text-warn">离线多体制基准集</span>
+              <span className="rounded bg-warn/15 px-2 py-0.5 text-warn">离线多体制基准集</span>
+            )}
+            {(benchmarkPct != null || alphaPct != null) && (
+              <span className="tnum text-text-2">
+                {benchmarkPct != null ? `基准 ${benchmarkPct >= 0 ? "+" : ""}${benchmarkPct.toFixed(2)}%` : ""}
+                {benchmarkPct != null && alphaPct != null ? " · " : ""}
+                {alphaPct != null ? (
+                  <span className={alphaPct >= 0 ? "font-semibold text-bull" : "font-semibold text-bear"}>
+                    Alpha {alphaPct >= 0 ? "+" : ""}{alphaPct.toFixed(2)}%
+                  </span>
+                ) : null}
+              </span>
             )}
           </div>
-          <h3 className="font-display text-[18px] font-bold text-text">
-            回测报告 #{backtestId} ·{" "}
-            <span className="font-mono text-sm font-normal text-text-2">
+          <h2 className="font-display text-[19px] font-bold tracking-tight text-text">
+            回测 #{backtestId}
+            <span className="ml-2 font-mono text-[13px] font-normal text-text-2">
               {symbolsList.length > 4
                 ? `${symbolsList.slice(0, 3).join(", ")} 等 ${symbolsList.length} 只标的`
                 : symbolsList.join(", ") || "—"}
             </span>
-          </h3>
+          </h2>
         </div>
-        <SpecularButton
-          size="sm"
-          tint="#14c878"
-          tintOpacity={0.25}
-          onClick={onProceedReadiness}
-        >
-          <ShieldCheck className="size-3.5" />
-          <span>前往实盘准入检查</span>
+        <VoltButton size="sm" variant="secondary" icon={<ShieldCheck />} onClick={onProceedReadiness}>
+          前往实盘准入检查
           <ArrowRight className="size-3.5" />
-        </SpecularButton>
+        </VoltButton>
       </div>
 
       {isLoading ? (
         <div className="flex justify-center py-16">
-          <LatticeLoader pattern="spiral" color="#e5a93c" label="LOADING TEARSHEET" />
+          <LatticeLoader pattern="spiral" color="var(--accent)" label="LOADING TEARSHEET" />
         </div>
       ) : !d ? (
         <EmptyState compact icon={<History />} title="加载失败" description="无法获取回测报告详情。" />
       ) : (
-        <div className="space-y-4">
-          {/* Alpha Banner */}
-          {(benchmarkPct != null || alphaPct != null) && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface px-3.5 py-2 font-mono text-[11px]">
-              <span className="text-text-2">多标的动态组合 vs 基准参照</span>
-              <div className="flex items-center gap-4">
-                {benchmarkPct != null && (
-                  <span className="text-text-3">
-                    基准收益 <strong className="text-text">{benchmarkPct >= 0 ? "+" : ""}{benchmarkPct.toFixed(2)}%</strong>
-                  </span>
-                )}
-                {alphaPct != null && (
-                  <span className={alphaPct >= 0 ? "text-bull" : "text-bear"}>
-                    超额 Alpha <strong>{alphaPct >= 0 ? "+" : ""}{alphaPct.toFixed(2)}%</strong>
-                  </span>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* Zone A: Kinetic Individual Metric Cards */}
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+        <div className="space-y-5">
+          {/* Zone A: Single Hairline-Divided Metric Strip */}
+          <div className="grid grid-cols-2 divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface/40 sm:grid-cols-3 lg:grid-cols-6 lg:divide-x lg:divide-y-0">
             {metrics.map((m) => (
-              <div
-                key={m.label}
-                className="obsidian-hairline rounded-xl border border-border bg-surface p-3 shadow-card transition-all duration-200 hover:-translate-y-0.5 hover:border-border-hover hover:shadow-elevated"
-              >
-                <div className="font-mono text-[10px] font-medium text-text-3">{m.label}</div>
-                <div className="tnum mt-1 font-display text-[17px] font-bold" style={{ color: m.color ?? "var(--text)" }}>
+              <div key={m.label} className="px-4 py-3.5">
+                <div className="text-[11px] font-medium text-text-3">{m.label}</div>
+                <div className="tnum mt-1.5 font-display text-[20px] font-bold leading-none" style={{ color: m.color ?? "var(--text)" }}>
                   {m.label === "总交易" && d.total_trades != null ? (
-                    <Counter value={Number(d.total_trades)} fontSize={17} fontWeight={700} textColor="var(--text)" tabular />
+                    <Counter value={Number(d.total_trades)} fontSize={20} fontWeight={700} textColor="var(--text)" tabular />
                   ) : (
                     m.value
                   )}
@@ -1134,8 +1181,8 @@ function BacktestTearsheetPanel({
           </div>
 
           {sectorBreakdown.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card px-3.5 py-2 font-mono text-[10.5px]">
-              <span className="text-text-3">板块盈亏归因</span>
+            <div className="flex flex-wrap items-center gap-2 text-[11.5px]">
+              <span className="text-text-3">板块贡献</span>
               <div className="flex flex-1 flex-wrap items-center gap-1.5">
                 {sectorBreakdown.slice(0, 5).map((sb) => {
                   const pos = sb.total_profit >= 0;
@@ -1143,8 +1190,8 @@ function BacktestTearsheetPanel({
                     <span
                       key={sb.sector_id}
                       className={cn(
-                        "tnum inline-flex items-center gap-1.5 rounded border px-2 py-0.5",
-                        pos ? "border-bull/30 bg-bull-soft/60 text-bull" : "border-bear/30 bg-bear-soft/60 text-bear"
+                        "tnum inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 font-mono text-[11px]",
+                        pos ? "bg-bull-soft/70 text-bull" : "bg-bear-soft/70 text-bear"
                       )}
                     >
                       <span className="font-semibold text-text">{sb.sector_name}</span>
@@ -1156,29 +1203,17 @@ function BacktestTearsheetPanel({
             </div>
           )}
 
-          {/* Zone B: Dual Stacked Growth Equity + Underwater Drawdown (Interactive Crosshair) */}
+          {/* Zone B: Enlarged Equity + Underwater Drawdown Chart with Floating Tooltip */}
           {equityCurve.length >= 2 && (
-            <div className="space-y-2 rounded-xl border border-border bg-surface p-3.5">
-              <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px]">
-                <span className="font-semibold uppercase tracking-[0.06em] text-text-2">
-                  净值成长曲线 vs 水下回撤
-                </span>
-                <span className="tnum text-text-2">
-                  {hoverIdx != null && equityCurve[hoverIdx] ? (
-                    <>
-                      <span className="text-text-3">{equityCurve[hoverIdx].date.slice(0, 10)}</span>
-                      {" · "}
-                      <span className="font-semibold text-text">{equityCurve[hoverIdx].value.toFixed(2)}</span>
-                      {" · "}
-                      <span className="text-bear">回撤 {(ddVals[hoverIdx] ?? 0).toFixed(2)}%</span>
-                    </>
-                  ) : (
-                    <span className="text-bear">峰值最大水下回撤 {maxUnderwaterPct.toFixed(1)}%</span>
-                  )}
+            <div className="space-y-2 border-y border-border/70 py-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
+                <span className="font-semibold text-text">净值曲线与水下回撤</span>
+                <span className="tnum font-mono text-[11.5px] text-bear">
+                  峰值最大回撤 {maxUnderwaterPct.toFixed(2)}%
                 </span>
               </div>
               <div
-                className="relative"
+                className="relative select-none"
                 onMouseMove={(e) => {
                   const rect = e.currentTarget.getBoundingClientRect();
                   const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / Math.max(rect.width, 1)));
@@ -1186,13 +1221,57 @@ function BacktestTearsheetPanel({
                 }}
                 onMouseLeave={() => setHoverIdx(null)}
               >
-                <svg viewBox={`0 0 ${W} ${H}`} className="h-36 w-full cursor-crosshair" preserveAspectRatio="none">
+                {hoverIdx != null && equityCurve[hoverIdx] && (() => {
+                  const pctX = (hoverIdx / Math.max(equityCurve.length - 1, 1)) * 100;
+                  const baseVal = equityCurve[0].value;
+                  const curVal = equityCurve[hoverIdx].value;
+                  const relPct = baseVal > 0 ? ((curVal - baseVal) / baseVal) * 100 : 0;
+                  const dd = ddVals[hoverIdx] ?? 0;
+                  return (
+                    <div
+                      className="pointer-events-none absolute top-2 z-10 w-44 rounded-lg border border-border bg-card/95 px-3 py-2 font-mono text-[11px] shadow-elevated backdrop-blur"
+                      style={{
+                        left: pctX > 72 ? undefined : `calc(${pctX}% + 12px)`,
+                        right: pctX > 72 ? `calc(${100 - pctX}% + 12px)` : undefined,
+                      }}
+                    >
+                      <div className="text-text-3">{equityCurve[hoverIdx].date.slice(0, 10)}</div>
+                      <div className="tnum mt-1 flex items-center justify-between">
+                        <span className="text-text-2">净值</span>
+                        <span className="font-bold text-text">{curVal.toFixed(2)}</span>
+                      </div>
+                      <div className="tnum mt-0.5 flex items-center justify-between">
+                        <span className="text-text-2">累计</span>
+                        <span className={relPct >= 0 ? "font-semibold text-bull" : "font-semibold text-bear"}>
+                          {relPct >= 0 ? "+" : ""}{relPct.toFixed(2)}%
+                        </span>
+                      </div>
+                      <div className="tnum mt-0.5 flex items-center justify-between">
+                        <span className="text-text-2">回撤</span>
+                        <span className="font-semibold text-bear">{dd.toFixed(2)}%</span>
+                      </div>
+                    </div>
+                  );
+                })()}
+                <svg viewBox={`0 0 ${W} ${H}`} className="h-52 w-full cursor-crosshair" preserveAspectRatio="none">
                   <defs>
                     <linearGradient id={`btEqFill-${backtestId}`} x1="0" y1="0" x2="0" y2="1">
                       <stop offset="0%" stopColor="var(--accent)" stopOpacity="0.22" />
                       <stop offset="100%" stopColor="var(--accent)" stopOpacity="0" />
                     </linearGradient>
                   </defs>
+                  {[0.25, 0.5, 0.75].map((g) => (
+                    <line
+                      key={g}
+                      x1="0"
+                      y1={H * g}
+                      x2={W}
+                      y2={H * g}
+                      stroke="var(--border)"
+                      strokeWidth="0.75"
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  ))}
                   <line
                     x1="0"
                     y1={H - PAD - ((equityCurve[0].value - eqMin) / eqSpan) * (H - PAD * 2)}
@@ -1201,7 +1280,8 @@ function BacktestTearsheetPanel({
                     stroke="var(--text-3)"
                     strokeWidth="1"
                     strokeDasharray="4 3"
-                    opacity="0.45"
+                    opacity="0.5"
+                    vectorEffect="non-scaling-stroke"
                   />
                   <path d={area} fill={`url(#btEqFill-${backtestId})`} />
                   <path d={line} fill="none" stroke="var(--accent-text)" strokeWidth="2.2" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
@@ -1218,9 +1298,9 @@ function BacktestTearsheetPanel({
                     />
                   )}
                 </svg>
-                <svg viewBox={`0 0 ${W} ${DH}`} className="h-14 w-full cursor-crosshair border-t border-border/50 pt-1" preserveAspectRatio="none">
-                  <path d={ddArea} fill="color-mix(in srgb, var(--bear) 20%, transparent)" />
-                  <path d={ddLine} fill="none" stroke="var(--bear)" strokeWidth="1.4" vectorEffect="non-scaling-stroke" />
+                <svg viewBox={`0 0 ${W} ${DH}`} className="h-16 w-full cursor-crosshair border-t border-border/60 pt-1" preserveAspectRatio="none">
+                  <path d={ddArea} fill="color-mix(in srgb, var(--bear) 22%, transparent)" />
+                  <path d={ddLine} fill="none" stroke="var(--bear)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
                   {hoverIdx != null && (
                     <line
                       x1={(W * hoverIdx) / Math.max(equityCurve.length - 1, 1)}
@@ -1242,8 +1322,8 @@ function BacktestTearsheetPanel({
             </div>
           )}
 
-          {/* Zone C: Tabbed Diagnostics */}
-          <div className="flex flex-wrap gap-1.5 border-b border-border pb-2 font-mono text-[11px]">
+          {/* Zone C: Clean Underline Diagnostic Tabs */}
+          <div className="flex flex-wrap gap-5 border-b border-border text-[12.5px]">
             {(
               [
                 { id: "attribution", label: `行业与标的归因 (${sectorBreakdown.length + symbolBreakdown.length})` },
@@ -1256,10 +1336,10 @@ function BacktestTearsheetPanel({
                 type="button"
                 onClick={() => setDiagTab(t.id)}
                 className={cn(
-                  "rounded-md border px-2.5 py-1 transition",
+                  "-mb-px border-b-2 pb-2.5 font-medium transition-colors",
                   diagTab === t.id
-                    ? "border-accent bg-accent-soft font-semibold text-accent-text"
-                    : "border-transparent bg-surface text-text-2 hover:text-text"
+                    ? "border-accent font-semibold text-text"
+                    : "border-transparent text-text-3 hover:text-text"
                 )}
               >
                 {t.label}
@@ -1392,37 +1472,55 @@ function BacktestTearsheetPanel({
                       </button>
                     </div>
                   </div>
-                  <div className="max-h-[380px] space-y-1.5 overflow-y-auto">
-                    {(showAllTrades ? trades : trades.slice(0, 30)).map((t, i) => {
-                      const hasPct = t.profit_pct != null;
-                      const profit = Number(t.profit_pct ?? t.profit ?? 0);
-                      const isWin = profit >= 0;
-                      const rawClose = t.close_time ?? t.close_date;
-                      const closeStr = rawClose ? new Date(String(rawClose)) : null;
-                      return (
-                        <div key={i} className="flex items-center gap-3 rounded-lg border border-border bg-surface px-3 py-2">
-                          {isWin ? (
-                            <TrendingUp className="size-3.5 shrink-0 text-bull" />
-                          ) : (
-                            <TrendingDown className="size-3.5 shrink-0 text-bear" />
-                          )}
-                          <span className="font-mono text-[12px] font-semibold text-text">
-                            {String(t.symbol ?? t.pair ?? "—")}
-                          </span>
-                          {t.exit_reason != null && String(t.exit_reason) !== "" && (
-                            <span className="rounded bg-card px-1.5 py-0.5 font-mono text-[10.5px] text-text-3">
-                              {String(t.exit_reason)}
-                            </span>
-                          )}
-                          <span className={cn("ml-auto tnum font-mono text-[12px] font-bold", isWin ? "text-bull" : "text-bear")}>
-                            {isWin ? "+" : ""}{profit.toFixed(2)}{hasPct ? "%" : ""}
-                          </span>
-                          <span className="tnum font-mono text-[11px] text-text-3">
-                            {closeStr && !Number.isNaN(closeStr.getTime()) ? closeStr.toLocaleDateString("zh-CN") : ""}
-                          </span>
-                        </div>
-                      );
-                    })}
+                  <div className="max-h-[400px] overflow-auto rounded-lg border border-border">
+                    <table className="w-full border-collapse text-left">
+                      <thead className="sticky top-0 bg-surface">
+                        <tr className="border-b border-border text-[11px] font-medium text-text-3">
+                          <th className="py-2 pl-3 pr-2 font-medium">标的</th>
+                          <th className="px-2 py-2 font-medium">退出原因</th>
+                          <th className="px-2 py-2 text-right font-medium">收益率</th>
+                          <th className="pl-2 pr-3 py-2 text-right font-medium">平仓日期</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-border/50">
+                        {(showAllTrades ? trades : trades.slice(0, 30)).map((t, i) => {
+                          const hasPct = t.profit_pct != null;
+                          const profit = Number(t.profit_pct ?? t.profit ?? 0);
+                          const isWin = profit >= 0;
+                          const rawClose = t.close_time ?? t.close_date;
+                          const closeStr = rawClose ? new Date(String(rawClose)) : null;
+                          return (
+                            <tr key={i} className="transition-colors hover:bg-surface-hover/60">
+                              <td className="py-2 pl-3 pr-2">
+                                <span className="inline-flex items-center gap-1.5 font-mono text-[12px] font-semibold text-text">
+                                  {isWin ? (
+                                    <TrendingUp className="size-3.5 shrink-0 text-bull" />
+                                  ) : (
+                                    <TrendingDown className="size-3.5 shrink-0 text-bear" />
+                                  )}
+                                  {String(t.symbol ?? t.pair ?? "—")}
+                                </span>
+                              </td>
+                              <td className="px-2 py-2">
+                                {t.exit_reason != null && String(t.exit_reason) !== "" ? (
+                                  <span className="rounded bg-surface px-1.5 py-0.5 font-mono text-[11px] text-text-3">
+                                    {String(t.exit_reason)}
+                                  </span>
+                                ) : (
+                                  <span className="text-[11px] text-text-3">—</span>
+                                )}
+                              </td>
+                              <td className={cn("tnum px-2 py-2 text-right font-mono text-[12px] font-bold", isWin ? "text-bull" : "text-bear")}>
+                                {isWin ? "+" : ""}{profit.toFixed(2)}{hasPct ? "%" : ""}
+                              </td>
+                              <td className="tnum pl-2 pr-3 py-2 text-right font-mono text-[11.5px] text-text-3">
+                                {closeStr && !Number.isNaN(closeStr.getTime()) ? closeStr.toLocaleDateString("zh-CN") : "—"}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
                   </div>
                 </>
               )}
@@ -1430,7 +1528,7 @@ function BacktestTearsheetPanel({
           )}
         </div>
       )}
-    </VoltCard>
+    </div>
   );
 }
 
@@ -1490,7 +1588,7 @@ function MonthlyHeatmap({ equityCurve }: { equityCurve: { date: string; value: n
                 return (
                   <div
                     key={m}
-                    className="tnum flex aspect-square items-center justify-center rounded-sm text-[10.5px] font-mono font-semibold"
+                    className="tnum flex aspect-square items-center justify-center rounded-sm text-[11px] font-mono font-semibold"
                     style={{ background: cellColor(ret), color: ret != null ? "var(--text)" : "var(--text-3)" }}
                     title={ret != null ? `${monthLabels[i]}: ${ret >= 0 ? "+" : ""}${ret.toFixed(1)}%` : monthLabels[i]}
                   >
@@ -1501,7 +1599,7 @@ function MonthlyHeatmap({ equityCurve }: { equityCurve: { date: string; value: n
             </div>
           </div>
         ))}
-        <div className="mt-2 flex items-center gap-3 font-mono text-[10.5px] text-text-3">
+        <div className="mt-2 flex items-center gap-3 font-mono text-[11px] text-text-3">
           <span>亏损</span>
           <div className="flex gap-0.5">
             {[-5, -2, 0, 2, 5].map((v) => (
@@ -1581,23 +1679,34 @@ function DrawdownTable({ equityCurve }: { equityCurve: { date: string; value: nu
 
   return (
     <div>
-      <div className="mb-2 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-text-3">
+      <div className="mb-2 text-[11.5px] font-semibold text-text-2">
         回撤区间 · Top {periods.length}
       </div>
-      <div className="space-y-1.5">
-        {periods.map((p, i) => (
-          <div key={i} className="flex items-center gap-3 rounded-lg border border-border bg-surface px-3 py-2">
-            <span className="tnum font-mono text-[12px] font-bold text-bear">
-              {p.depth.toFixed(1)}%
-            </span>
-            <span className="font-mono text-[11px] text-text-2">
-              {p.start} → {p.end}
-            </span>
-            <span className="ml-auto font-mono text-[11px] text-text-3">
-              {p.recoveryDays != null ? `${p.recoveryDays}天恢复` : "未恢复"}
-            </span>
-          </div>
-        ))}
+      <div className="overflow-hidden rounded-lg border border-border">
+        <table className="w-full border-collapse text-left">
+          <thead>
+            <tr className="border-b border-border bg-surface/50 text-[11px] font-medium text-text-3">
+              <th className="py-2 pl-3 pr-2 font-medium">深度</th>
+              <th className="px-2 py-2 font-medium">区间</th>
+              <th className="pl-2 pr-3 py-2 text-right font-medium">恢复周期</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border/50">
+            {periods.map((p, i) => (
+              <tr key={i} className="transition-colors hover:bg-surface-hover/60">
+                <td className="tnum py-2 pl-3 pr-2 font-mono text-[12px] font-bold text-bear">
+                  {p.depth.toFixed(1)}%
+                </td>
+                <td className="px-2 py-2 font-mono text-[11.5px] text-text-2">
+                  {p.start} → {p.end}
+                </td>
+                <td className="tnum pl-2 pr-3 py-2 text-right font-mono text-[11.5px] text-text-3">
+                  {p.recoveryDays != null ? `${p.recoveryDays} 天恢复` : "未恢复"}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
     </div>
   );
