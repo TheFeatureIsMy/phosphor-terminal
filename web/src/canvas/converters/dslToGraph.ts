@@ -281,7 +281,11 @@ function dslV3ToGraph(dsl: RulePackageDSLV3): { nodes: Node[]; edges: Edge[] } {
 
   // Structure defense placeholder (from stop_policy.mode if structural)
   let yExtra = Math.max(yFilter, yExit) + 340
-  if (dsl.stop_policy.mode === 'structure_based' || dsl.stop_policy.priority?.includes('structure')) {
+  if (
+    dsl.stop_policy.mode === 'structure_based' ||
+    dsl.stop_policy.mode === 'structure_invalidated' ||
+    dsl.stop_policy.priority?.includes('structure')
+  ) {
     const sdId = nextId()
     nodes.push({
       id: sdId,

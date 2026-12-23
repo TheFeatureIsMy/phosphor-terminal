@@ -583,13 +583,59 @@ export function StrategyGroupPanel({ strategies }: { strategies: StrategyOption[
                                 >
                                   {ROLE_OPTIONS.map((r) => (
                                     <option key={r.value} value={r.value}>
-                                      {r.value}
+                                      {r.label}
                                     </option>
                                   ))}
                                 </select>
                               </td>
-                              <td className="px-3 py-2 font-mono">{pct(m.base_weight)}</td>
-                              <td className="px-3 py-2 font-mono">{pct(m.max_weight_cap)}</td>
+                              <td className="px-3 py-2">
+                                <input
+                                  key={`${m.id}-bw-${m.base_weight}`}
+                                  type="number"
+                                  min={0}
+                                  max={100}
+                                  step={5}
+                                  defaultValue={Math.round(m.base_weight * 100)}
+                                  aria-label="基础权重百分比"
+                                  onBlur={(e) => {
+                                    const num = parseFloat(e.target.value);
+                                    if (!Number.isFinite(num)) return;
+                                    const clamped = Math.min(100, Math.max(0, num)) / 100;
+                                    if (Math.abs(clamped - m.base_weight) > 1e-4) {
+                                      updateMember.mutate(
+                                        { memberId: m.id, body: { base_weight: clamped } },
+                                        { onError: (err) => notify("更新权重失败", err instanceof Error ? err.message : "未知错误", "bear") },
+                                      );
+                                    }
+                                  }}
+                                  className="tnum w-16 rounded border border-border bg-surface px-1.5 py-0.5 text-right font-mono text-[11px] text-text"
+                                />
+                                <span className="ml-0.5 text-[10.5px] text-text-3">%</span>
+                              </td>
+                              <td className="px-3 py-2">
+                                <input
+                                  key={`${m.id}-cap-${m.max_weight_cap}`}
+                                  type="number"
+                                  min={0}
+                                  max={100}
+                                  step={5}
+                                  defaultValue={Math.round(m.max_weight_cap * 100)}
+                                  aria-label="权重上限百分比"
+                                  onBlur={(e) => {
+                                    const num = parseFloat(e.target.value);
+                                    if (!Number.isFinite(num)) return;
+                                    const clamped = Math.min(100, Math.max(0, num)) / 100;
+                                    if (Math.abs(clamped - m.max_weight_cap) > 1e-4) {
+                                      updateMember.mutate(
+                                        { memberId: m.id, body: { max_weight_cap: clamped } },
+                                        { onError: (err) => notify("更新上限失败", err instanceof Error ? err.message : "未知错误", "bear") },
+                                      );
+                                    }
+                                  }}
+                                  className="tnum w-16 rounded border border-border bg-surface px-1.5 py-0.5 text-right font-mono text-[11px] text-text"
+                                />
+                                <span className="ml-0.5 text-[10.5px] text-text-3">%</span>
+                              </td>
                               <td className="px-3 py-2 text-right">
                                 <button
                                   type="button"

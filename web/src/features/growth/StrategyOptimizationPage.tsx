@@ -244,7 +244,7 @@ export default function StrategyOptimizationPage() {
   const [msg, setMsg] = useState("");
 
   return (
-    <div className="w-full space-y-3.5 px-5 py-3.5 xl:px-7 2xl:px-8">
+    <div className="w-full space-y-3.5 px-5 xl:px-7 2xl:px-8">
       <FadeIn index={0}>
         <PageHeader
           eyebrow="STRATEGY OPTIMIZATION"
@@ -332,14 +332,20 @@ export default function StrategyOptimizationPage() {
                         label="右滑确认为策略版本"
                         doneLabel="已写入策略版本"
                         disabled={confirm.isPending}
-                        successColor="#14c878"
-                        trackColor="#181c26"
-                        handleColor="#e5a93c"
+                        successColor="var(--bull)"
+                        trackColor="var(--surface-elevated)"
+                        handleColor="var(--accent)"
                         width={220}
                         onConfirm={async () => {
-                          await confirm.mutateAsync(c.id);
-                          setMsg(`候选 #${c.id.slice(0, 8)} 已确认为策略版本`);
-                          notify("候选已确认", "已进入策略版本流水线", "bull");
+                          try {
+                            await confirm.mutateAsync(c.id);
+                            setMsg(`候选 #${c.id.slice(0, 8)} 已确认为策略版本`);
+                            notify("候选已确认", "已进入策略版本流水线", "bull");
+                          } catch (e) {
+                            const m = e instanceof Error ? e.message : "确认失败";
+                            setMsg(m);
+                            notify("确认失败", m, "bear");
+                          }
                         }}
                       />
                     </>

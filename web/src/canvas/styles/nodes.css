@@ -3,7 +3,7 @@
    Spec ref: docs/superpowers/specs/2026-06-17-strategy-workbench-canvas-first-design.md §4.3 */
 
 .pa-node {
-  width: 188px;
+  width: 224px;
   background: var(--pa-card);
   border: 1px solid var(--pa-border);
   border-radius: var(--pa-radius-md);
@@ -20,7 +20,9 @@
 
 .pa-node.is-selected {
   border-color: var(--pa-accent);
-  box-shadow: 0 0 0 1px var(--pa-border-accent);
+  box-shadow:
+    0 0 0 1px var(--pa-border-accent),
+    0 6px 18px -6px color-mix(in srgb, var(--pa-accent) 28%, transparent);
 }
 
 .pa-node.is-invalid {
@@ -55,7 +57,7 @@
 }
 
 .pa-node-type {
-  font-size: 10px;
+  font-size: 10.5px;
   color: var(--pa-text-muted);
   font-weight: 500;
 }
@@ -105,14 +107,14 @@
   font-family: var(--pa-font-mono);
 }
 
-/* Ports — 8px circles, card-color background, subtle border */
+/* Ports — 10px circles, crisp hit target */
 .pa-handle {
-  width: 8px !important;
-  height: 8px !important;
+  width: 10px !important;
+  height: 10px !important;
   background: var(--pa-card) !important;
-  border: 1px solid var(--pa-border-strong) !important;
+  border: 1.5px solid var(--pa-border-strong) !important;
   border-radius: 50% !important;
-  transition: background 140ms ease, border-color 140ms ease !important;
+  transition: background 140ms ease, border-color 140ms ease, transform 140ms ease !important;
 }
 
 .pa-handle:hover {
@@ -149,31 +151,30 @@
 select.pa-edit {
   appearance: none;
   -webkit-appearance: none;
-}
-
-/* 编辑行布局：key 左、控件右 */
-.pa-node-body .pa-row-edit {
-  display: contents;
-}
-.pa-node-body .pa-row-edit .pa-edit {
-  grid-column: 2;
+  padding-right: 18px;
+  background-image: linear-gradient(45deg, transparent 50%, var(--pa-text-muted) 50%),
+    linear-gradient(135deg, var(--pa-text-muted) 50%, transparent 50%);
+  background-position: calc(100% - 10px) 50%, calc(100% - 6px) 50%;
+  background-size: 4px 4px, 4px 4px;
+  background-repeat: no-repeat;
 }
 
 /* ── 开关 ─────────────────────────────────────────────────────── */
 .pa-toggle {
   position: relative;
-  width: 26px;
-  height: 14px;
+  width: 28px;
+  height: 16px;
   border-radius: 999px;
-  background: var(--pa-border);
-  border: none;
+  background: var(--surface-2, var(--pa-border-strong));
+  border: 1px solid var(--pa-border-strong);
   padding: 0;
   cursor: pointer;
-  transition: background 140ms ease;
+  transition: background 140ms ease, border-color 140ms ease;
   justify-self: end;
 }
 .pa-toggle.is-on {
   background: var(--pa-accent);
+  border-color: var(--pa-accent);
 }
 .pa-toggle-knob {
   position: absolute;
@@ -187,14 +188,6 @@ select.pa-edit {
 }
 .pa-toggle.is-on .pa-toggle-knob {
   transform: translateX(12px);
-}
-
-/* ── 选中增强：发光 + 轻微放大 ────────────────────────────────── */
-.pa-node.is-selected {
-  border-color: var(--pa-accent);
-  box-shadow:
-    0 0 0 1px var(--pa-border-accent),
-    0 0 14px 0 color-mix(in srgb, var(--pa-accent) 22%, transparent);
 }
 
 /* 可编辑行右列：占满、不裁剪 */

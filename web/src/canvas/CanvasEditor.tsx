@@ -124,7 +124,7 @@ const PALETTE: { type: string; label: string; group: "core" | "alphaloop" | "hot
       id: `n_${Date.now()}_flt`,
       type: "filter",
       position: { x: 300, y: 300 },
-      data: { ruleType: "manipulation_score", maxScore: 0.5 },
+      data: { ruleType: "manipulation_score_filter", maxScore: 0.5 },
     }),
   },
   {
@@ -338,34 +338,61 @@ export function CanvasEditor({
   }, [edges, traced])
 
   const onConnect = useCallback(
-    (conn: Connection) => setEdges((eds) => addEdge({ ...conn, id: `e_${conn.source}_${conn.target}` }, eds)),
+    (conn: Connection) =>
+      setEdges((eds) =>
+        addEdge(
+          {
+            ...conn,
+            id: `e_${conn.source}_${conn.sourceHandle ?? "out"}_${conn.target}_${conn.targetHandle ?? "in"}`,
+          },
+          eds
+        )
+      ),
     [setEdges]
   );
 
   const addNode = (make: () => Node) => {
-    setNodes((ns) => [...ns, make()]);
+    setNodes((ns) => {
+      const n = make();
+      const offset = (ns.length % 6) * 28;
+      return [
+        ...ns,
+        {
+          ...n,
+          id: `${n.id}_${Math.random().toString(36).slice(2, 6)}`,
+          position: { x: n.position.x + offset, y: n.position.y + offset },
+        },
+      ];
+    });
   };
 
   const deleteSelected = () => {
+    const removedIds = new Set(nodes.filter((n) => n.selected).map((n) => n.id));
     setNodes((ns) => ns.filter((n) => !n.selected));
-    setEdges((eds) => eds.filter((e) => !e.selected));
+    setEdges((eds) =>
+      eds.filter((e) => !e.selected && !removedIds.has(e.source) && !removedIds.has(e.target))
+    );
   };
 
   const handleSave = () => {
     setSaveMsg("");
     const result = graphToDsl(nodes, edges);
     if (!result.dsl) {
-      setSaveMsg(`无法保存: ${result.errors.map((e) => e.message).join("; ")}`);
+      setSaveMsg(`无法保存：${result.errors.map((e) => e.message).join("；")}`);
       return;
     }
     validate.mutate(result.dsl as unknown as Record<string, unknown>, {
       onSuccess: (v) => {
         if (v.valid) {
           onSave?.(result.dsl as unknown as Record<string, unknown>);
-          setSaveMsg("已保存为草稿版本");
+          setSaveMsg("已提交保存请求");
         } else {
-          setSaveMsg(`DSL 有 ${v.error_count} 个错误，未保存`);
+          const detail = v.errors?.slice(0, 2).map((e) => e.message).join("；");
+          setSaveMsg(`DSL 有 ${v.error_count} 个错误，未保存${detail ? `：${detail}` : ""}`);
         }
+      },
+      onError: (e) => {
+        setSaveMsg(`校验请求失败：${e instanceof Error ? e.message : "网络错误"}`);
       },
     });
   };
@@ -416,7 +443,7 @@ export function CanvasEditor({
           ] as const
         ).map((grp) => (
           <div key={grp.key} className="space-y-1">
-            <div className="mb-1 mt-2 font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-text-3">
+            <div className="mb-1 mt-2 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-3">
               {grp.label}
             </div>
             {PALETTE.filter((p) => p.group === grp.key).map((p) => (
@@ -473,9 +500,15 @@ export function CanvasEditor({
           deleteKeyCode={["Backspace", "Delete"]}
           proOptions={{ hideAttribution: true }}
         >
-          <Background variant={BackgroundVariant.Dots} gap={22} size={1} color={isDark ? "#1f2533" : "#cbd5e1"} />
+          <Background variant={BackgroundVariant.Dots} gap={22} size={1} color="var(--border-hover)" />
           <Controls position="bottom-left" />
-          <MiniMap position="bottom-right" pannable zoomable />
+          <MiniMap
+            position="bottom-right"
+            pannable
+            zoomable
+            nodeColor={isDark ? "#2d3548" : "#cbd5e1"}
+            maskColor={isDark ? "rgba(7,9,13,0.72)" : "rgba(246,247,249,0.72)"}
+          />
         </ReactFlow>
       </div>
 
@@ -489,8 +522,7 @@ export function CanvasEditor({
             setEdges(g.edges);
           }}
           onModifySelected={(prompt) => {
-            // AI 修改选中节点：把选中节点数据 + 提示发给后端，返回修改后的 DSL
-            setSaveMsg(`AI 修改选中 ${selectedNodes.length} 节点: ${prompt}`);
+            setSaveMsg(`暂不支持单节点局部 AI 改写（"${prompt.slice(0, 24)}"），请切换至「生成」模式重写完整策略。`);
           }}
         />
       )}
@@ -526,7 +558,10 @@ function AIPanel({
 
     if (mode === "modify") {
       onModifySelected(prompt);
-      setMessages((m) => [...m, { role: "ai", text: `已发送修改指令，影响 ${selectedCount} 个选中节点。` }]);
+      setMessages((m) => [
+        ...m,
+        { role: "ai", text: "当前暂未接入单节点局部改写接口，请切换到「生成」模式生成完整策略后微调。" },
+      ]);
       setTimeout(() => scrollRef.current?.scrollTo({ top: 99999, behavior: "smooth" }), 50);
       return;
     }
@@ -537,9 +572,11 @@ function AIPanel({
         onSuccess: (res) => {
           const status = res.valid
             ? `已生成有效策略 DSL（${res.warning_count} 个警告），已渲染到画布。`
-            : `生成的 DSL 有 ${res.error_count} 个错误：${res.errors.map((e) => e.message).join("; ")}`;
+            : `生成的 DSL 有 ${res.error_count} 个错误（未覆盖当前画布）：${res.errors.map((e) => e.message).join("；")}`;
           setMessages((m) => [...m, { role: "ai", text: status }]);
-          onGenerated(res.dsl);
+          if (res.valid) {
+            onGenerated(res.dsl);
+          }
           setTimeout(() => scrollRef.current?.scrollTo({ top: 99999, behavior: "smooth" }), 50);
         },
         onError: (e) => {
@@ -631,13 +668,17 @@ function AIPanel({
         <input
           value={symbol}
           onChange={(e) => setSymbol(e.target.value)}
+          placeholder="目标标的（如 BTC/USDT 或 600036.SH）"
+          aria-label="目标标的"
           className="w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 font-mono text-[11px] text-text outline-none focus:border-accent-text/60"
         />
         <div className="flex gap-1.5">
           <input
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && send()}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.nativeEvent.isComposing) send();
+            }}
             placeholder="描述你的策略…"
             className="min-w-0 flex-1 rounded-lg border border-border bg-surface px-2.5 py-2 text-[12px] text-text outline-none focus:border-accent-text/60"
           />

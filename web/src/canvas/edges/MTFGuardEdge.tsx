@@ -91,12 +91,12 @@ export default function MTFGuardEdge({
         >
           <span
             style={{
-              background: 'rgba(0, 0, 0, 0.75)',
+              background: 'color-mix(in srgb, var(--card) 92%, transparent)',
               backdropFilter: 'blur(8px)',
               border: `1px solid ${style.stroke}`,
               borderRadius: '6px',
               padding: '2px 8px',
-              fontSize: '10px',
+              fontSize: '10.5px',
               fontWeight: 600,
               color: style.stroke,
               whiteSpace: 'nowrap',

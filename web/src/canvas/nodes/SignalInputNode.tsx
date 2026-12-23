@@ -3,7 +3,7 @@ import type { DSLError, UniverseDSLConfig } from '../types'
 import { NodeShell } from './NodeShell'
 import { NodeSelect, NodeText, NodeNumber } from './EditableControls'
 
-const TIMEFRAMES = ['1m', '5m', '15m', '1h', '4h', '1d', '1w']
+const TIMEFRAMES = ['1m', '5m', '15m', '30m', '1h', '2h', '4h', '6h', '12h', '1d', '1w']
 const UNIVERSE_MODES = [
   { value: 'explicit', label: '指定标的' },
   { value: 'dynamic_screener', label: '全市场动态池' },
@@ -11,11 +11,20 @@ const UNIVERSE_MODES = [
 ]
 const RANK_FACTORS = [
   { value: 'low_vol_quality_momentum', label: '低波质量动量 (Q-Mom)' },
+  { value: 'momentum', label: '动量趋势 (Momentum)' },
   { value: 'volume_surge', label: '放量突破' },
   { value: 'rs_leaders', label: '相对强弱 (RS)' },
   { value: 'funding_squeeze', label: '费率挤压' },
   { value: 'oversold_reversal', label: '超卖反抽' },
   { value: 'composite', label: '综合多因子' },
+]
+const REBALANCE_OPTIONS = [
+  { value: '1h', label: '1h' },
+  { value: '4h', label: '4h' },
+  { value: '12h', label: '12h' },
+  { value: '1d', label: '1d' },
+  { value: '1w', label: '1w' },
+  { value: '1M', label: '1M' },
 ]
 
 export function SignalInputNode({ id, data, selected }: NodeProps) {
@@ -80,9 +89,10 @@ export function SignalInputNode({ id, data, selected }: NodeProps) {
             edit: true,
             v: (
               <NodeText
-                value={symbols.join(',')}
-                placeholder="BTC/USDT"
+                value={symbols.join(', ')}
+                placeholder="BTC/USDT, SOL/USDT"
                 ariaLabel="标的"
+                commitOnBlur
                 onChange={v => set({ symbols: v.split(',').map(s => s.trim()).filter(Boolean) })}
               />
             ),
@@ -108,8 +118,50 @@ export function SignalInputNode({ id, data, selected }: NodeProps) {
               <NodeNumber
                 value={universe?.top_k ?? 8}
                 ariaLabel="Top-K"
+                min={1}
+                max={50}
                 step={1}
                 onChange={v => setUniverse({ top_k: Math.min(50, Math.max(1, Math.round(v))) })}
+              />
+            ),
+          },
+          {
+            k: '换仓周期',
+            edit: true,
+            v: (
+              <NodeSelect
+                value={universe?.rebalance_interval ?? '1M'}
+                ariaLabel="换仓周期"
+                options={REBALANCE_OPTIONS}
+                onChange={v => setUniverse({ rebalance_interval: v })}
+              />
+            ),
+          },
+          {
+            k: '缓冲带 Top',
+            edit: true,
+            v: (
+              <NodeNumber
+                value={universe?.hold_rank_buffer ?? Math.max(universe?.top_k ?? 8, 20)}
+                ariaLabel="缓冲带排名"
+                min={1}
+                max={200}
+                step={1}
+                onChange={v => setUniverse({ hold_rank_buffer: Math.min(200, Math.max(1, Math.round(v))) })}
+              />
+            ),
+          },
+          {
+            k: '行业上限',
+            edit: true,
+            v: (
+              <NodeNumber
+                value={universe?.max_per_sector ?? 2}
+                ariaLabel="同行业最大持仓数"
+                min={1}
+                max={50}
+                step={1}
+                onChange={v => setUniverse({ max_per_sector: Math.min(50, Math.max(1, Math.round(v))) })}
               />
             ),
           },

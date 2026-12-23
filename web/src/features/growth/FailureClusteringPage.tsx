@@ -51,7 +51,7 @@ export default function FailureClusteringPage() {
       );
 
   return (
-    <div className="w-full space-y-3.5 px-5 py-3.5 xl:px-7 2xl:px-8">
+    <div className="w-full space-y-3.5 px-5 xl:px-7 2xl:px-8">
       <FadeIn index={0}>
         <PageHeader
           eyebrow="FAILURE CLUSTERING"
@@ -112,9 +112,9 @@ export default function FailureClusteringPage() {
                 width="100%"
                 height="auto"
                 borderRadius="12px"
-                background="#0f1218"
-                borderColor="rgba(255,255,255,0.08)"
-                glareColor="#ef455a"
+                background="var(--card)"
+                borderColor="var(--border)"
+                glareColor="var(--bear)"
                 glareOpacity={0.14}
               >
                 <div className="obsidian-hairline w-full p-5">

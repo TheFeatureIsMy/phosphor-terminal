@@ -1,4 +1,4 @@
-import { type ChangeEvent } from "react";
+import { useEffect, useState, type ChangeEvent } from "react";
 
 /**
  * 画布节点内联编辑控件。
@@ -38,21 +38,62 @@ export function NodeNumber({
   value,
   onChange,
   step = 1,
+  min,
+  max,
   ariaLabel,
 }: {
   value: number;
   onChange: (v: number) => void;
   step?: number;
+  min?: number;
+  max?: number;
   ariaLabel?: string;
 }) {
+  const [draft, setDraft] = useState(Number.isFinite(value) ? String(value) : "");
+  const [focused, setFocused] = useState(false);
+
+  useEffect(() => {
+    if (!focused) {
+      setDraft(Number.isFinite(value) ? String(value) : "");
+    }
+  }, [value, focused]);
+
+  const clamp = (n: number) => {
+    let out = n;
+    if (min != null && out < min) out = min;
+    if (max != null && out > max) out = max;
+    return out;
+  };
+
   return (
     <input
-      type="number"
+      type="text"
+      inputMode="decimal"
       className="pa-edit pa-edit-num nodrag nowheel"
-      value={Number.isFinite(value) ? value : 0}
-      step={step}
+      value={draft}
       aria-label={ariaLabel}
-      onChange={(e: ChangeEvent<HTMLInputElement>) => onChange(parseFloat(e.target.value) || 0)}
+      onFocus={() => setFocused(true)}
+      onChange={(e: ChangeEvent<HTMLInputElement>) => {
+        const raw = e.target.value;
+        setDraft(raw);
+        if (raw === "" || raw === "-" || raw.endsWith(".")) return;
+        const parsed = parseFloat(raw);
+        if (Number.isFinite(parsed)) {
+          onChange(clamp(parsed));
+        }
+      }}
+      onBlur={() => {
+        setFocused(false);
+        const parsed = parseFloat(draft);
+        if (Number.isFinite(parsed)) {
+          const clamped = clamp(parsed);
+          onChange(clamped);
+          setDraft(String(clamped));
+        } else {
+          setDraft(Number.isFinite(value) ? String(value) : "");
+        }
+      }}
+      data-step={step}
       onClick={(e) => e.stopPropagation()}
     />
   );
@@ -63,20 +104,43 @@ export function NodeText({
   onChange,
   placeholder,
   ariaLabel,
+  commitOnBlur = false,
 }: {
   value: string;
   onChange: (v: string) => void;
   placeholder?: string;
   ariaLabel?: string;
+  commitOnBlur?: boolean;
 }) {
+  const [draft, setDraft] = useState(value);
+  const [focused, setFocused] = useState(false);
+
+  useEffect(() => {
+    if (!focused) setDraft(value);
+  }, [value, focused]);
+
   return (
     <input
       type="text"
       className="pa-edit nodrag nowheel"
-      value={value}
+      value={commitOnBlur ? draft : value}
       placeholder={placeholder}
       aria-label={ariaLabel}
-      onChange={(e: ChangeEvent<HTMLInputElement>) => onChange(e.target.value)}
+      onFocus={() => setFocused(true)}
+      onChange={(e: ChangeEvent<HTMLInputElement>) => {
+        const v = e.target.value;
+        setDraft(v);
+        if (!commitOnBlur) onChange(v);
+      }}
+      onBlur={() => {
+        setFocused(false);
+        if (commitOnBlur) onChange(draft);
+      }}
+      onKeyDown={(e) => {
+        if (commitOnBlur && e.key === "Enter" && !e.nativeEvent.isComposing) {
+          (e.currentTarget as HTMLInputElement).blur();
+        }
+      }}
       onClick={(e) => e.stopPropagation()}
     />
   );

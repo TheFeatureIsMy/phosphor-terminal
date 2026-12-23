@@ -43,7 +43,7 @@ export default function GrowthReviewPage() {
   const shapList = Array.isArray(shap?.features) ? (shap.features as Array<Record<string, unknown>>) : [];
 
   return (
-    <div className="w-full space-y-3.5 px-5 py-3.5 xl:px-7 2xl:px-8">
+    <div className="w-full space-y-3.5 px-5 xl:px-7 2xl:px-8">
       <FadeIn index={0}>
         <PageHeader
           eyebrow="GROWTH REVIEW"
@@ -191,7 +191,7 @@ export default function GrowthReviewPage() {
                       { k: "最差单笔", v: `${fmt2(m.worst_trade_pct ?? 0)}%` },
                     ].map((it) => (
                       <div key={it.k}>
-                        <div className="font-mono text-[9.5px] uppercase tracking-[0.08em] text-text-3">{it.k}</div>
+                        <div className="font-mono text-[11px] uppercase tracking-[0.08em] text-text-3">{it.k}</div>
                         <div className="tnum mt-0.5 font-display text-[16px] font-bold text-text">{it.v}</div>
                       </div>
                     ))}
@@ -200,7 +200,7 @@ export default function GrowthReviewPage() {
               );
 
               return idx === 0 ? (
-                <BorderGlow key={r.id} glowColor={pnl >= 0 ? "152 80 43" : "353 84 60"} backgroundColor="#0f1218" borderRadius={12}>
+                <BorderGlow key={r.id} glowColor={pnl >= 0 ? "152 80 43" : "353 84 60"} backgroundColor="var(--card)" borderRadius={12}>
                   {cardBody}
                 </BorderGlow>
               ) : (

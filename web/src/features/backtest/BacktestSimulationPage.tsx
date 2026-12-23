@@ -766,7 +766,7 @@ export default function BacktestSimulationPage() {
                       <span className="font-mono text-text">DryRun #{sr.id}</span>
                       <span className="font-mono text-text-3">{sr.mode} · {sr.status}</span>
                       <div className="flex items-center gap-2">
-                        {Number.isFinite(idNum) && (
+                        {active && Number.isFinite(idNum) && (
                           <VoltButton
                             size="sm"
                             variant="secondary"
@@ -775,6 +775,7 @@ export default function BacktestSimulationPage() {
                             onClick={() =>
                               syncDryRun.mutate(idNum, {
                                 onSuccess: () => notify("Dry-run 已同步", `#${sr.id} 状态已刷新`, "bull"),
+                                onError: (e) => notify("同步失败", e instanceof Error ? e.message : "请重试", "bear"),
                               })
                             }
                           >
@@ -785,10 +786,10 @@ export default function BacktestSimulationPage() {
                           <HoldButton
                             size="sm"
                             holdTime={650}
-                            backgroundColor="#241318"
-                            fillColor="#ef455a"
-                            textColor="#fda4af"
-                            fillTextColor="#ffffff"
+                            backgroundColor="var(--bear-soft)"
+                            fillColor="var(--bear)"
+                            textColor="var(--bear)"
+                            fillTextColor="var(--on-bear)"
                             doneLabel="已停止"
                             disabled={stopDryRun.isPending}
                             onHold={() =>
@@ -933,6 +934,8 @@ function BacktestTearsheetPanel({
 }) {
   const { data: detail, isLoading } = useBacktestDetail(backtestId);
   const [diagTab, setDiagTab] = useState<"attribution" | "windows" | "trades">("attribution");
+  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+  const [showAllTrades, setShowAllTrades] = useState(false);
   const d = detail as Record<string, unknown> | undefined;
 
   const metrics = useMemo(() => {
@@ -959,9 +962,9 @@ function BacktestTearsheetPanel({
 
   // SVG equity curve + synchronized underwater drawdown curve
   const W = 600, H = 135, DH = 56, PAD = 4;
-  const { line, area, ddLine, ddArea, maxUnderwaterPct } = useMemo(() => {
+  const { line, area, ddLine, ddArea, maxUnderwaterPct, eqMin, eqSpan, ddVals } = useMemo(() => {
     if (equityCurve.length < 2) {
-      return { line: "", area: "", ddLine: "", ddArea: "", maxUnderwaterPct: 0 };
+      return { line: "", area: "", ddLine: "", ddArea: "", maxUnderwaterPct: 0, eqMin: 0, eqSpan: 1, ddVals: [] as number[] };
     }
     const vals = equityCurve.map((p) => p.value);
     const min = Math.min(...vals);
@@ -981,20 +984,35 @@ function BacktestTearsheetPanel({
     const eqArea = eqLine + ` L ${pts[pts.length - 1][0]},${H} L ${pts[0][0]},${H} Z`;
 
     let peak = vals[0];
-    const ddVals = vals.map((v) => {
+    const dds = vals.map((v) => {
       if (v > peak) peak = v;
       return peak > 0 ? ((v - peak) / peak) * 100 : 0;
     });
-    const actualMaxDD = Math.min(...ddVals, 0);
-    const scaleMinDD = Math.min(...ddVals, -0.5);
-    const ddPts = ddVals.map((dd, i) => [
-      (W * i) / Math.max(ddVals.length - 1, 1),
+    const actualMaxDD = Math.min(...dds, 0);
+    const scaleMinDD = Math.min(...dds, -0.5);
+    const ddPts = dds.map((dd, i) => [
+      (W * i) / Math.max(dds.length - 1, 1),
       2 + (dd / scaleMinDD) * (DH - 6),
     ] as [number, number]);
     const uLine = ddPts.map((pt, i) => `${i === 0 ? "M" : "L"} ${pt[0]},${pt[1]}`).join(" ");
     const uArea = `M 0,2 ${ddPts.map((pt) => `L ${pt[0]},${pt[1]}`).join(" ")} L ${ddPts[ddPts.length - 1][0]},2 Z`;
-    return { line: eqLine, area: eqArea, ddLine: uLine, ddArea: uArea, maxUnderwaterPct: actualMaxDD };
+    return { line: eqLine, area: eqArea, ddLine: uLine, ddArea: uArea, maxUnderwaterPct: actualMaxDD, eqMin: min, eqSpan: span, ddVals: dds };
   }, [equityCurve]);
+
+  const exportTradesCsv = () => {
+    if (trades.length === 0) return;
+    const headers = ["pair", "side", "open_time", "close_time", "open_price", "close_price", "quantity", "profit", "profit_pct", "exit_reason"];
+    const rows = trades.map((t) =>
+      headers.map((h) => JSON.stringify(t[h] ?? "")).join(","),
+    );
+    const blob = new Blob([[headers.join(","), ...rows].join("\n")], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `alphaloop-backtest-${backtestId}-trades.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   const resultObj = (d?.result ?? {}) as Record<string, unknown>;
   const sectorBreakdown = (Array.isArray(resultObj.sector_breakdown) ? resultObj.sector_breakdown : []) as Array<{
@@ -1138,42 +1156,88 @@ function BacktestTearsheetPanel({
             </div>
           )}
 
-          {/* Zone B: Dual Stacked Growth Equity + Underwater Drawdown */}
+          {/* Zone B: Dual Stacked Growth Equity + Underwater Drawdown (Interactive Crosshair) */}
           {equityCurve.length >= 2 && (
             <div className="space-y-2 rounded-xl border border-border bg-surface p-3.5">
-              <div className="flex items-center justify-between font-mono text-[10.5px]">
+              <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px]">
                 <span className="font-semibold uppercase tracking-[0.06em] text-text-2">
-                  净值成长曲线 vs 水下回撤 (Underwater Drawdown)
+                  净值成长曲线 vs 水下回撤
                 </span>
-                <span className="text-bear">峰值最大水下回撤 {maxUnderwaterPct.toFixed(1)}%</span>
+                <span className="tnum text-text-2">
+                  {hoverIdx != null && equityCurve[hoverIdx] ? (
+                    <>
+                      <span className="text-text-3">{equityCurve[hoverIdx].date.slice(0, 10)}</span>
+                      {" · "}
+                      <span className="font-semibold text-text">{equityCurve[hoverIdx].value.toFixed(2)}</span>
+                      {" · "}
+                      <span className="text-bear">回撤 {(ddVals[hoverIdx] ?? 0).toFixed(2)}%</span>
+                    </>
+                  ) : (
+                    <span className="text-bear">峰值最大水下回撤 {maxUnderwaterPct.toFixed(1)}%</span>
+                  )}
+                </span>
               </div>
-              <svg viewBox={`0 0 ${W} ${H}`} className="h-36 w-full" preserveAspectRatio="none">
-                <defs>
-                  <linearGradient id="btEqFill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="var(--accent)" stopOpacity="0.22" />
-                    <stop offset="100%" stopColor="var(--accent)" stopOpacity="0" />
-                  </linearGradient>
-                </defs>
-                <line
-                  x1="0"
-                  y1={H - PAD - ((equityCurve[0].value - Math.min(...equityCurve.map((p) => p.value))) / Math.max(Math.max(...equityCurve.map((p) => p.value)) - Math.min(...equityCurve.map((p) => p.value)), 0.0001)) * (H - PAD * 2)}
-                  x2={W}
-                  y2={H - PAD - ((equityCurve[0].value - Math.min(...equityCurve.map((p) => p.value))) / Math.max(Math.max(...equityCurve.map((p) => p.value)) - Math.min(...equityCurve.map((p) => p.value)), 0.0001)) * (H - PAD * 2)}
-                  stroke="var(--text-3)"
-                  strokeWidth="1"
-                  strokeDasharray="4 3"
-                  opacity="0.45"
-                />
-                <path d={area} fill="url(#btEqFill)" />
-                <path d={line} fill="none" stroke="var(--accent-text)" strokeWidth="2.2" strokeLinecap="round" />
-              </svg>
-              <svg viewBox={`0 0 ${W} ${DH}`} className="h-14 w-full border-t border-border/50 pt-1" preserveAspectRatio="none">
-                <path d={ddArea} fill="rgba(239, 69, 90, 0.2)" />
-                <path d={ddLine} fill="none" stroke="var(--bear)" strokeWidth="1.4" />
-              </svg>
-              <div className="flex justify-between font-mono text-[10px] text-text-3">
-                <span>{equityCurve[0]?.date ?? ""} · 期初 ${equityCurve[0]?.value.toFixed(0)}</span>
-                <span>{equityCurve[equityCurve.length - 1]?.date ?? ""} · 期末 ${equityCurve[equityCurve.length - 1]?.value.toFixed(0)}</span>
+              <div
+                className="relative"
+                onMouseMove={(e) => {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / Math.max(rect.width, 1)));
+                  setHoverIdx(Math.round(ratio * (equityCurve.length - 1)));
+                }}
+                onMouseLeave={() => setHoverIdx(null)}
+              >
+                <svg viewBox={`0 0 ${W} ${H}`} className="h-36 w-full cursor-crosshair" preserveAspectRatio="none">
+                  <defs>
+                    <linearGradient id={`btEqFill-${backtestId}`} x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="var(--accent)" stopOpacity="0.22" />
+                      <stop offset="100%" stopColor="var(--accent)" stopOpacity="0" />
+                    </linearGradient>
+                  </defs>
+                  <line
+                    x1="0"
+                    y1={H - PAD - ((equityCurve[0].value - eqMin) / eqSpan) * (H - PAD * 2)}
+                    x2={W}
+                    y2={H - PAD - ((equityCurve[0].value - eqMin) / eqSpan) * (H - PAD * 2)}
+                    stroke="var(--text-3)"
+                    strokeWidth="1"
+                    strokeDasharray="4 3"
+                    opacity="0.45"
+                  />
+                  <path d={area} fill={`url(#btEqFill-${backtestId})`} />
+                  <path d={line} fill="none" stroke="var(--accent-text)" strokeWidth="2.2" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+                  {hoverIdx != null && (
+                    <line
+                      x1={(W * hoverIdx) / Math.max(equityCurve.length - 1, 1)}
+                      x2={(W * hoverIdx) / Math.max(equityCurve.length - 1, 1)}
+                      y1="0"
+                      y2={H}
+                      stroke="var(--accent-text)"
+                      strokeWidth="1"
+                      strokeDasharray="3 2"
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  )}
+                </svg>
+                <svg viewBox={`0 0 ${W} ${DH}`} className="h-14 w-full cursor-crosshair border-t border-border/50 pt-1" preserveAspectRatio="none">
+                  <path d={ddArea} fill="color-mix(in srgb, var(--bear) 20%, transparent)" />
+                  <path d={ddLine} fill="none" stroke="var(--bear)" strokeWidth="1.4" vectorEffect="non-scaling-stroke" />
+                  {hoverIdx != null && (
+                    <line
+                      x1={(W * hoverIdx) / Math.max(equityCurve.length - 1, 1)}
+                      x2={(W * hoverIdx) / Math.max(equityCurve.length - 1, 1)}
+                      y1="0"
+                      y2={DH}
+                      stroke="var(--bear)"
+                      strokeWidth="1"
+                      strokeDasharray="3 2"
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  )}
+                </svg>
+              </div>
+              <div className="tnum flex justify-between font-mono text-[11px] text-text-3">
+                <span>{equityCurve[0]?.date.slice(0, 10) ?? ""} · 期初 {equityCurve[0]?.value.toFixed(0)}</span>
+                <span>{equityCurve[equityCurve.length - 1]?.date.slice(0, 10) ?? ""} · 期末 {equityCurve[equityCurve.length - 1]?.value.toFixed(0)}</span>
               </div>
             </div>
           )}
@@ -1205,6 +1269,11 @@ function BacktestTearsheetPanel({
 
           {diagTab === "attribution" && (
             <div className="space-y-4">
+              {!eventsSummary && sectorBreakdown.length === 0 && symbolBreakdown.length === 0 && (
+                <div className="rounded-lg border border-dashed border-border bg-surface/40 px-4 py-8 text-center text-xs text-text-3">
+                  当前为单策略回测，暂未生成行业/赛道归因明细；可在「成交明细」查看逐笔结果或发起「全市场/行业组合回测」。
+                </div>
+              )}
               {eventsSummary && (
                 <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                   <ProcessStat label="扫描触发" value={`${eventsSummary.signals_triggered ?? 0} 次`} />
@@ -1297,37 +1366,65 @@ function BacktestTearsheetPanel({
           )}
 
           {diagTab === "trades" && (
-            <div>
+            <div className="space-y-2">
               {trades.length === 0 ? (
                 <div className="py-6 text-center font-mono text-xs text-text-3">暂无成交明细记录</div>
               ) : (
-                <div className="max-h-[340px] space-y-1.5 overflow-y-auto">
-                  {trades.slice(0, 30).map((t, i) => {
-                    const hasPct = t.profit_pct != null;
-                    const profit = Number(t.profit_pct ?? t.profit ?? 0);
-                    const isWin = profit >= 0;
-                    return (
-                      <div key={i} className="flex items-center gap-3 rounded-lg border border-border bg-surface px-3 py-2">
-                        {isWin ? (
-                          <TrendingUp className="size-3.5 shrink-0 text-bull" />
-                        ) : (
-                          <TrendingDown className="size-3.5 shrink-0 text-bear" />
-                        )}
-                        <span className="font-mono text-[12px] font-semibold text-text">
-                          {String(t.symbol ?? t.pair ?? "—")}
-                        </span>
-                        <span className={cn("ml-auto tnum font-mono text-[12px] font-bold", isWin ? "text-bull" : "text-bear")}>
-                          {isWin ? "+" : ""}{profit.toFixed(2)}{hasPct ? "%" : " USDT"}
-                        </span>
-                        <span className="font-mono text-[10px] text-text-3">
-                          {t.close_time || t.close_date
-                            ? new Date(String(t.close_time ?? t.close_date)).toLocaleDateString("zh-CN")
-                            : ""}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
+                <>
+                  <div className="flex items-center justify-between font-mono text-[11px] text-text-3">
+                    <span>共 {trades.length} 笔成交{!showAllTrades && trades.length > 30 ? "（默认展示前 30 笔）" : ""}</span>
+                    <div className="flex items-center gap-2">
+                      {trades.length > 30 && (
+                        <button
+                          type="button"
+                          onClick={() => setShowAllTrades((v) => !v)}
+                          className="rounded border border-border bg-surface px-2 py-0.5 text-text-2 hover:text-text"
+                        >
+                          {showAllTrades ? "收起至 30 笔" : `展开全部 ${trades.length} 笔`}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={exportTradesCsv}
+                        className="rounded border border-border bg-surface px-2 py-0.5 text-accent-text hover:border-accent/50"
+                      >
+                        导出 CSV
+                      </button>
+                    </div>
+                  </div>
+                  <div className="max-h-[380px] space-y-1.5 overflow-y-auto">
+                    {(showAllTrades ? trades : trades.slice(0, 30)).map((t, i) => {
+                      const hasPct = t.profit_pct != null;
+                      const profit = Number(t.profit_pct ?? t.profit ?? 0);
+                      const isWin = profit >= 0;
+                      const rawClose = t.close_time ?? t.close_date;
+                      const closeStr = rawClose ? new Date(String(rawClose)) : null;
+                      return (
+                        <div key={i} className="flex items-center gap-3 rounded-lg border border-border bg-surface px-3 py-2">
+                          {isWin ? (
+                            <TrendingUp className="size-3.5 shrink-0 text-bull" />
+                          ) : (
+                            <TrendingDown className="size-3.5 shrink-0 text-bear" />
+                          )}
+                          <span className="font-mono text-[12px] font-semibold text-text">
+                            {String(t.symbol ?? t.pair ?? "—")}
+                          </span>
+                          {t.exit_reason != null && String(t.exit_reason) !== "" && (
+                            <span className="rounded bg-card px-1.5 py-0.5 font-mono text-[10.5px] text-text-3">
+                              {String(t.exit_reason)}
+                            </span>
+                          )}
+                          <span className={cn("ml-auto tnum font-mono text-[12px] font-bold", isWin ? "text-bull" : "text-bear")}>
+                            {isWin ? "+" : ""}{profit.toFixed(2)}{hasPct ? "%" : ""}
+                          </span>
+                          <span className="tnum font-mono text-[11px] text-text-3">
+                            {closeStr && !Number.isNaN(closeStr.getTime()) ? closeStr.toLocaleDateString("zh-CN") : ""}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </>
               )}
             </div>
           )}

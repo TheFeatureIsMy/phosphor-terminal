@@ -428,9 +428,9 @@ export default function LiveReadinessPage() {
                 label="右滑确认激活小仓实盘"
                 doneLabel="Live Small 已下发"
                 disabled={startLiveSmall.isPending}
-                successColor="#14c878"
-                trackColor="#181c26"
-                handleColor="#e5a93c"
+                successColor="var(--bull)"
+                trackColor="var(--surface-elevated)"
+                handleColor="var(--accent)"
                 width={235}
                 onConfirm={() => {
                   setConfirmAction(null);
@@ -473,10 +473,10 @@ export default function LiveReadinessPage() {
               <HoldButton
                 size="md"
                 holdTime={800}
-                backgroundColor="#261217"
-                fillColor="#ef455a"
-                textColor="#fda4af"
-                fillTextColor="#ffffff"
+                backgroundColor="var(--bear-soft)"
+                fillColor="var(--bear)"
+                textColor="var(--bear)"
+                fillTextColor="var(--on-bear)"
                 doneLabel="已停用自动交易"
                 disabled={disableAuto.isPending}
                 onHold={() => {
