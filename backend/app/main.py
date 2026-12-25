@@ -9,8 +9,14 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from app.config import settings
 from app.database import init_db
 from app.logging import setup_logging
-from app.middleware import ErrorHandlerMiddleware, RateLimitMiddleware, RequestLoggerMiddleware
+from app.middleware import (
+    ErrorHandlerMiddleware,
+    RateLimitMiddleware,
+    RequestLoggerMiddleware,
+    SecurityHeadersMiddleware,
+)
 from app.security import AuthMiddleware
+from app.security.secret_redactor import install_log_secret_redaction
 from app.security.deps import require_platform_admin, require_superuser, require_tenant_admin
 from app.routers import (
     manipulation,
@@ -105,18 +111,24 @@ async def lifespan(app: FastAPI):
         await loops.stop()
 
 
+install_log_secret_redaction()
+
+_is_prod = settings.app_env == "production"
+
 app = FastAPI(
     title="PulseDesk",
     description="AI-driven crypto quant trading API — v2.5",
     version="2.5.0",
     lifespan=lifespan,
-    docs_url="/docs",
-    redoc_url="/redoc",
+    docs_url=None if _is_prod else "/docs",
+    redoc_url=None if _is_prod else "/redoc",
+    openapi_url=None if _is_prod else "/openapi.json",
 )
 
 if settings.allowed_hosts and settings.allowed_hosts != ["*"]:
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.allowed_hosts)
 app.add_middleware(ErrorHandlerMiddleware)
+app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(
     RateLimitMiddleware,
     requests_per_minute=settings.rate_limit_per_minute,

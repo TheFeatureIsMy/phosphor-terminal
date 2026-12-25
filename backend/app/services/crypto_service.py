@@ -22,7 +22,12 @@ class CryptoService:
 
     def __init__(self, key: str | None = None) -> None:
         if key is None:
-            key = os.environ.get("PULSEDESK_ENCRYPTION_KEY") or settings.pulsedesk_encryption_key
+            key_file = os.environ.get("PULSEDESK_ENCRYPTION_KEY_FILE", "").strip()
+            if key_file and os.path.isfile(key_file):
+                with open(key_file, "r", encoding="utf-8") as fh:
+                    key = fh.read().strip()
+            else:
+                key = os.environ.get("PULSEDESK_ENCRYPTION_KEY") or settings.pulsedesk_encryption_key
         key = (key or "").strip()
         self._fernet = None
         self._master_key: bytes | None = None
@@ -79,13 +84,18 @@ class CryptoService:
         return fernet.encrypt(plaintext.encode()).decode()
 
     def decrypt(self, ciphertext: str, tenant_id: int | None = None) -> str:
-        """Decrypt a ciphertext string. Legacy plaintext passes through."""
+        """Decrypt a ciphertext string. Fails closed in production."""
         fernet = self._fernet_for(tenant_id)
         if not fernet:
+            if settings.app_env == "production":
+                raise RuntimeError("Encryption is not configured in production")
             return ciphertext
         try:
             return fernet.decrypt(ciphertext.encode()).decode()
-        except Exception:
+        except Exception as exc:
+            if settings.app_env == "production":
+                logger.error("Credential decryption failed in production (fail-closed)")
+                raise ValueError("Failed to decrypt stored credential") from exc
             # May be a legacy plaintext value stored before encryption was enabled
             logger.warning(
                 "Decryption failed, returning raw value (possible legacy plaintext)"

@@ -17,6 +17,9 @@ services:
   postgres:
     image: postgres:16-alpine
     command: ["postgres", "-c", "shared_buffers=128MB", "-c", "work_mem=4MB", "-c", "max_connections=80"]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-pulsedesk}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
@@ -37,6 +40,9 @@ services:
   redis:
     image: redis:7-alpine
     command: ["redis-server", "--appendonly", "yes", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 200m
     volumes:
       - redisdata:/data
     healthcheck:
@@ -64,6 +70,11 @@ services:
 
   api:
     image: ${BACKEND_IMAGE:?set BACKEND_IMAGE}
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 768m
     ports:
       - "127.0.0.1:8000:8000"
     environment:
@@ -111,6 +122,11 @@ services:
   worker:
     image: ${BACKEND_IMAGE:?set BACKEND_IMAGE}
     command: ["python", "-m", "app.worker_main"]
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 512m
     environment:
       DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL}
       DATABASE_URL_WORKER: ${DATABASE_URL_WORKER:?set DATABASE_URL_WORKER}
@@ -142,6 +158,9 @@ services:
 
   freqtrade:
     image: freqtradeorg/freqtrade:stable
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 640m
     volumes:
       - ./freqtrade/user_data:/freqtrade/user_data
       - ./backend:/backend:ro
@@ -163,6 +182,11 @@ services:
   cloudflared:
     image: cloudflare/cloudflared:latest
     command: ["tunnel", "--no-autoupdate", "run"]
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: 128m
     environment:
       TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?set CLOUDFLARE_TUNNEL_TOKEN}
     depends_on:

@@ -1,0 +1,24 @@
+title = "AlphaLoop Secret & AK Leak Prevention"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "aliyun-access-key-id"
+description = "Alibaba Cloud AccessKey ID (LTAI...)"
+regex = '''\bLTAI[A-Za-z0-9]{12,28}\b'''
+tags = ["key", "aliyun"]
+
+[[rules]]
+id = "pulsedesk-fernet-key"
+description = "Hardcoded PULSEDESK_ENCRYPTION_KEY assignment"
+regex = '''(?i)PULSEDESK_ENCRYPTION_KEY\s*[:=]\s*["']?[A-Za-z0-9_-]{40,}={0,2}["']?'''
+tags = ["key", "encryption"]
+
+[allowlist]
+description = "Ignore CI dummy keys and test fixtures"
+paths = [
+  '''^\.github/workflows/ci\.yml$''',
+  '''^backend/tests/''',
+  '''^\.env\.example$''',
+]
