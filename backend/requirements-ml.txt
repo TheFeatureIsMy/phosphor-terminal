@@ -11,6 +11,6 @@
 #   - app/services/factor_qlib.py (Qlib factor research)
 timesfm==1.0.0
 chronos-forecasting
-transformers==4.50.3
+transformers==5.27.1
 torch==2.6.0
 pyqlib
