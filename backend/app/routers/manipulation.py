@@ -90,6 +90,30 @@ def _merged_cases(
     return sorted(merged, key=lambda c: c["created_at"], reverse=True)
 
 
+def _infer_market_from_symbol(symbol: str) -> str:
+    s = (symbol or "").strip().upper()
+    if s.endswith((".SH", ".SZ", ".BJ")):
+        return "a_share"
+    if s.endswith(".HK"):
+        return "hk_stock"
+    if "/" in s or s.endswith(("USDT", "USDC", "FDUSD")):
+        return "crypto"
+    return "us_stock"
+
+
+def _candle_ts_iso(candles: list[dict], idx: int) -> str:
+    if not candles:
+        return datetime.now(timezone.utc).isoformat()
+    safe_idx = max(0, min(len(candles) - 1, int(idx)))
+    raw_ts = candles[safe_idx].get("timestamp") or candles[safe_idx].get("time")
+    if isinstance(raw_ts, (int, float)) and raw_ts > 0:
+        sec = raw_ts / 1000.0 if raw_ts > 10_000_000_000 else float(raw_ts)
+        return datetime.fromtimestamp(sec, tz=timezone.utc).isoformat()
+    if isinstance(raw_ts, str) and raw_ts.strip():
+        return raw_ts.strip()
+    return datetime.now(timezone.utc).isoformat()
+
+
 def _risk_level_from_stage(stage: str) -> str:
     if stage in ("distribute", "collapse"):
         return "high"
@@ -211,7 +235,7 @@ def _sync_case_from_scan(
 
     return repo.create_case(
         symbol=symbol,
-        market="crypto",
+        market=_infer_market_from_symbol(symbol),
         manipulation_type=primary.manipulation_type,
         confidence=round(primary.confidence, 4),
         evidence=primary.evidence,
@@ -549,17 +573,25 @@ async def historical_scan(
         persisted = 0
         for case_data in result.cases:
             peak_features = case_data.get("peak_features") or {}
+            base_idx = int(case_data.get("start_index") or 0)
+            end_idx = int(case_data.get("end_index") or base_idx)
             timeline = []
             for st in case_data.get("timeline") or []:
+                rel_idx = int(st.get("start_idx") or 0)
+                ts_iso = _candle_ts_iso(candles, base_idx + rel_idx)
                 timeline.append({
                     "stage": st.get("stage", "completed"),
-                    "entered_at": datetime.now(timezone.utc).isoformat(),
+                    "entered_at": ts_iso,
+                    "timestamp": ts_iso,
                     "confidence": case_data["confidence"],
                     "features_snapshot": st.get("features") or peak_features,
                 })
+            outcome = dict(case_data.get("outcome") or {})
+            outcome.setdefault("event_start_at", _candle_ts_iso(candles, base_idx))
+            outcome.setdefault("event_end_at", _candle_ts_iso(candles, end_idx))
             created = repo.create_case(
                 symbol=case_data["symbol"],
-                market=case_data["market"],
+                market=case_data.get("market") or _infer_market_from_symbol(case_data["symbol"]),
                 manipulation_type=case_data["manipulation_type"],
                 confidence=case_data["confidence"],
                 evidence=case_data["evidence"],
@@ -569,12 +601,16 @@ async def historical_scan(
                         "available": True,
                         "score": round(min(float(case_data.get("peak_anomaly_score", 0.0)) / 100.0, 1.0), 4),
                         "quality": 0.9,
-                        "features": {},
+                        "features": {
+                            k: round(float(v), 2)
+                            for k, v in peak_features.items()
+                            if isinstance(v, (int, float))
+                        },
                     }
                 },
                 initial_stage="completed",
                 timeline=timeline or None,
-                outcome=case_data.get("outcome") or {},
+                outcome=outcome,
             )
             persisted += 1
             pipeline.persist_samples(pipeline.extract_samples_from_case(created))

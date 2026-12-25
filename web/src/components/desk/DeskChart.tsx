@@ -47,9 +47,9 @@ export function DeskChart({
   background = "#0b0d10",
   text = "#949ba6",
   grid = "#141820",
-  up = "#14c878",
-  down = "#ef455a",
-  crosshairColor = "#e5a93c",
+  up = "#00a86b",
+  down = "#e5484d",
+  crosshairColor,
 }: {
   candles: DeskCandle[];
   priceLines?: DeskPriceLine[];
@@ -62,15 +62,37 @@ export function DeskChart({
   down?: string;
   crosshairColor?: string;
 }) {
-  const { isDark } = useTheme();
+  const { isCyber, isCnPolarity } = useTheme();
   const darkBgSet = new Set(["#07080b", "#090b0f", "#0b0d10", "#0e1116"]);
   const darkGridSet = new Set(["#141820", "#151922", "#171b24", "#1a2030"]);
-  const resolvedBg = !isDark && darkBgSet.has(background.toLowerCase()) ? "#ffffff" : background;
-  const resolvedText = !isDark && (text.toLowerCase() === "#949ba6" || text.toLowerCase() === "#8b93a3" || text.toLowerCase() === "#9aa3b2") ? "#475569" : text;
-  const resolvedGrid = !isDark && darkGridSet.has(grid.toLowerCase()) ? "#e2e8f0" : grid;
-  const resolvedScaleBorder = isDark ? "#202530" : "#cbd5e1";
-  const resolvedCrosshairLabelBg = isDark ? "#171b24" : "#f1f5f9";
-  const resolvedCrosshair = !isDark && crosshairColor.toLowerCase() === "#e5a93c" ? "#b45309" : crosshairColor;
+  const paletteBg = isCyber ? "#0e0e11" : "#121216";
+  const resolvedBg = darkBgSet.has(background.toLowerCase()) ? paletteBg : background;
+  const resolvedText =
+    text.toLowerCase() === "#949ba6" || text.toLowerCase() === "#8b93a3" || text.toLowerCase() === "#9aa3b2"
+      ? isCyber
+        ? "#a1a1aa"
+        : "#9ba0ae"
+      : text;
+  const themeGreen = isCyber ? "#00ff9d" : "#3df584";
+  const themeRed = isCyber ? "#ff3b3b" : "#ff4d6d";
+  const defaultPolarityUp = isCnPolarity ? themeRed : themeGreen;
+  const defaultPolarityDown = isCnPolarity ? themeGreen : themeRed;
+  const resolvedUp = up === "#00a86b" ? defaultPolarityUp : up;
+  const resolvedDown = down === "#e5484d" ? defaultPolarityDown : down;
+  const volUpRgba = isCnPolarity
+    ? isCyber ? "rgba(255, 59, 59, 0.28)" : "rgba(255, 77, 109, 0.3)"
+    : isCyber ? "rgba(0, 255, 157, 0.24)" : "rgba(61, 245, 132, 0.28)";
+  const volDownRgba = isCnPolarity
+    ? isCyber ? "rgba(0, 255, 157, 0.24)" : "rgba(61, 245, 132, 0.28)"
+    : isCyber ? "rgba(255, 59, 59, 0.28)" : "rgba(255, 77, 109, 0.3)";
+  const resolvedGrid = darkGridSet.has(grid.toLowerCase())
+    ? isCyber
+      ? "rgba(255,255,255,0.035)"
+      : "rgba(255,255,255,0.045)"
+    : grid;
+  const resolvedScaleBorder = isCyber ? "rgba(255,255,255,0.07)" : "#26262c";
+  const resolvedCrosshairLabelBg = isCyber ? "#111111" : "#17171c";
+  const resolvedCrosshair = crosshairColor ?? (isCyber ? "#00ff9d" : "#d8ff3d");
 
   const node = useRef<HTMLDivElement>(null);
   const chart = useRef<IChartApi | null>(null);
@@ -87,7 +109,9 @@ export function DeskChart({
       layout: {
         background: { type: ColorType.Solid, color: resolvedBg },
         textColor: resolvedText,
-        fontFamily: '"JetBrains Mono", ui-monospace, monospace',
+        fontFamily: isCyber
+          ? '"IBM Plex Mono", ui-monospace, monospace'
+          : '"JetBrains Mono", ui-monospace, monospace',
         fontSize: 11,
         attributionLogo: false,
       },
@@ -105,12 +129,12 @@ export function DeskChart({
       handleScale: true,
     });
     const price = next.addSeries(CandlestickSeries, {
-      upColor: up,
-      downColor: down,
-      borderUpColor: up,
-      borderDownColor: down,
-      wickUpColor: up,
-      wickDownColor: down,
+      upColor: resolvedUp,
+      downColor: resolvedDown,
+      borderUpColor: resolvedUp,
+      borderDownColor: resolvedDown,
+      wickUpColor: resolvedUp,
+      wickDownColor: resolvedDown,
     });
     const bars = volume
       ? next.addSeries(HistogramSeries, {
@@ -140,7 +164,7 @@ export function DeskChart({
       series.current = null;
       volumeSeries.current = null;
     };
-  }, [resolvedBg, resolvedText, resolvedGrid, resolvedScaleBorder, resolvedCrosshair, resolvedCrosshairLabelBg, up, down, volume]);
+  }, [resolvedBg, resolvedText, resolvedGrid, resolvedScaleBorder, resolvedCrosshair, resolvedCrosshairLabelBg, resolvedUp, resolvedDown, volume]);
 
   useEffect(() => {
     if (!series.current || candles.length === 0) return;
@@ -156,11 +180,11 @@ export function DeskChart({
       candles.map((bar) => ({
         time: bar.time as Time,
         value: bar.volume ?? 0,
-        color: bar.close >= bar.open ? "rgba(20,200,120,0.3)" : "rgba(239,69,90,0.3)",
+        color: bar.close >= bar.open ? volUpRgba : volDownRgba,
       }))
     );
     chart.current?.timeScale().fitContent();
-  }, [candles]);
+  }, [candles, volUpRgba, volDownRgba]);
 
   useEffect(() => {
     const s = series.current;

@@ -472,9 +472,10 @@ export interface ManipulationTradingSignal {
 
 export interface ManipulationEvidenceLayer {
   available: boolean;
-  data_quality: number;
+  data_quality?: number;
+  quality?: number;
   score: number | null;
-  features?: Array<{ name: string; value: number }>;
+  features?: Array<{ name: string; value: number }> | Record<string, unknown>;
   reason?: string | null;
 }
 
@@ -504,11 +505,21 @@ export interface ManipulationCaseDetail {
     conservative: ManipulationTradingSignal;
     aggressive: ManipulationTradingSignal;
   };
-  outcome: Record<string, unknown>;
+  outcome: Record<string, unknown> & {
+    was_manipulation?: boolean;
+    peak_price_change_pct?: number;
+    collapse_depth_pct?: number;
+    start_price?: number;
+    peak_price?: number;
+    trough_price?: number;
+    event_start_at?: string;
+    event_end_at?: string;
+  };
   affected_symbols?: string[];
   source: string;
   created_at: string;
   updated_at: string;
+  completed_at?: string | null;
 }
 
 export interface ManipulationTrainingStats {
@@ -781,6 +792,7 @@ export interface RadarWatchlistResponse {
   interval_s: number;
   sweep_triggered?: boolean;
   swept?: number;
+  scanned?: string[];
 }
 
 export interface BrokerRouteEntry {
@@ -926,7 +938,10 @@ export interface ManipulationRadarOverview {
 export interface ManipulationAlertItem {
   id?: string;
   case_id?: string;
-  symbol: string;
+  symbol?: string;
+  alert_type?: string;
+  title?: string;
+  detail?: string;
   manipulation_type?: string;
   lifecycle_stage?: string;
   severity?: string;
@@ -952,7 +967,18 @@ export interface ManipulationSignalItem {
 
 export interface StrategyImpactResponse {
   case_id: string;
-  affected_strategies: Array<{ strategy_id?: string; name?: string; impact?: string; action?: string }>;
+  affected_strategies: Array<{
+    strategy_id?: string;
+    name?: string;
+    matches_symbols?: boolean;
+    manipulation_filter?: {
+      enabled?: boolean;
+      would_block?: boolean;
+      reason_codes?: string[];
+    };
+    impact?: string;
+    action?: string;
+  }>;
   total_affected: number;
   total_protected: number;
 }

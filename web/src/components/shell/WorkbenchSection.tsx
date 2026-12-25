@@ -1,4 +1,6 @@
 import { createContext, useContext, type ReactNode } from "react";
+import DecryptedText from "@/components/DecryptedText";
+import { useTheme } from "@/theme/ThemeProvider";
 import { cn } from "@/lib/utils";
 
 const WorkbenchEmbedContext = createContext(false);
@@ -55,6 +57,7 @@ export function SectionBar({
   trailing?: ReactNode;
   className?: string;
 }) {
+  const { isCyber } = useTheme();
   return (
     <div
       className={cn(
@@ -63,15 +66,25 @@ export function SectionBar({
       )}
     >
       <div className="flex items-center gap-2.5">
-        <span className="h-4 w-[2px] rounded-full bg-accent" />
+        <span className={cn("h-4 bg-accent shadow-[0_0_8px_var(--accent)]", isCyber ? "w-[2px] rounded-none" : "w-[3px] rounded-[2px]")} />
         <div className="flex flex-wrap items-baseline gap-2">
           {eyebrow && (
-            <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-accent-text">
+            <span className="volt-eyebrow text-accent-text">
               {eyebrow}
             </span>
           )}
-          <h2 className="font-display text-[15px] font-bold tracking-tight text-text">
-            {title}
+          <h2 className="font-display text-[15.5px] font-bold tracking-tight text-text">
+            {isCyber ? (
+              <DecryptedText
+                text={title}
+                speed={30}
+                maxIterations={6}
+                animateOn="view"
+                scrambleColor="#00ff9d"
+              />
+            ) : (
+              title
+            )}
           </h2>
           {badge}
         </div>

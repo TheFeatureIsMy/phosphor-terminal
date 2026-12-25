@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pause, Play } from "lucide-react";
-import BorderGlow from "@/components/BorderGlow";
-import ShinyText from "@/components/ShinyText";
-import StatusMark from "@/components/StatusMark";
+import { VoltCard } from "@/components/shell/VoltCard";
 import type { ManipulationCaseSummary, ManipulationScore, ScannerHitItem } from "@/lib/types";
+import { cn } from "@/lib/utils";
 import { useTheme } from "@/theme/ThemeProvider";
 
 interface RibbonSlot {
@@ -32,8 +31,8 @@ function normalizeScore(val: number): number {
 }
 
 /**
- * 全市场实时狩猎声波带：
- * - 实时融合 scannerHits + manipulationScores + activeCases 生成 24 路脉冲矩阵
+ * 全市场实时狩猎声波带（三主题自适应 + 键盘无障碍支持）：
+ * - 实时融合 scannerHits + manipulationScores + activeCases 生成最多 24 路脉冲矩阵
  * - 支持悬停检视、点击波峰锁定标的、暂停/恢复扫描、遵循 prefers-reduced-motion
  */
 export function RadarScannerRibbon({
@@ -57,7 +56,7 @@ export function RadarScannerRibbon({
   scanning: boolean;
   onSelectSymbol: (symbol: string) => void;
 }) {
-  const { isDark } = useTheme();
+  const { palette, isDark } = useTheme();
   const [paused, setPaused] = useState(false);
   const [scanIdx, setScanIdx] = useState(0);
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
@@ -139,11 +138,19 @@ export function RadarScannerRibbon({
     let raf = 0;
     let phase = 0;
 
+    // Dual-theme aligned palette tokens (VOLT vs Cyber Terminal Glass)
+    const isCyber = palette === "cyber";
+    const accentColor = isCyber ? "#00ff9d" : "#d8ff3d";
+    const beamRgb = isCyber ? "0,255,157" : "216,255,61";
+    const dangerColor = isCyber ? "#ff3b3b" : "#ff4d6d";
+    const warnColor = isCyber ? "#ffb800" : "#ffb84d";
+    const safeColor = isCyber ? "#00ff9d" : "#3df584";
+
     const resize = () => {
       const rect = canvas.parentElement?.getBoundingClientRect();
       const dpr = window.devicePixelRatio || 1;
       const w = Math.max(360, rect?.width ?? 900);
-      const h = 72;
+      const h = 68;
       canvas.width = w * dpr;
       canvas.height = h * dpr;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -154,13 +161,13 @@ export function RadarScannerRibbon({
     const draw = () => {
       const rect = canvas.parentElement?.getBoundingClientRect();
       const w = rect?.width ?? 900;
-      const h = 72;
+      const h = 68;
       if (!reduce && !paused) phase += scanning ? 0.12 : 0.05;
 
       ctx.clearRect(0, 0, w, h);
       const padX = 18;
       const plotW = w - padX * 2;
-      const baseY = 50;
+      const baseY = 47;
       const n = Math.max(slots.length, 1);
       const slotW = plotW / n;
       const beamX = padX + (scanIdx + 0.5) * slotW;
@@ -174,9 +181,9 @@ export function RadarScannerRibbon({
 
       if (!paused && !reduce) {
         const grad = ctx.createLinearGradient(beamX - 48, 0, beamX + 16, 0);
-        grad.addColorStop(0, "rgba(229,169,60,0)");
-        grad.addColorStop(0.75, isDark ? "rgba(229,169,60,0.16)" : "rgba(217,119,6,0.18)");
-        grad.addColorStop(1, "rgba(229,169,60,0)");
+        grad.addColorStop(0, `rgba(${beamRgb},0)`);
+        grad.addColorStop(0.75, `rgba(${beamRgb},${isDark ? 0.18 : 0.14})`);
+        grad.addColorStop(1, `rgba(${beamRgb},0)`);
         ctx.fillStyle = grad;
         ctx.fillRect(beamX - 48, 4, 64, baseY - 4);
       }
@@ -186,21 +193,28 @@ export function RadarScannerRibbon({
         const isSel = slot.symbol === activeSymbol;
         const isBeam = idx === scanIdx && !paused && !reduce;
         const isHov = idx === hoveredIdx;
-        const jitter = reduce || paused ? 0 : slot.hasSignal ? Math.sin(phase + idx) * 2.6 : Math.sin(phase * 0.5 + idx) * 1.1;
-        const amp = Math.max(4, (slot.score / 100) * 38 + (isBeam ? 7 : 0) + jitter);
+        const jitter =
+          reduce || paused
+            ? 0
+            : slot.hasSignal
+            ? Math.sin(phase + idx) * 2.2
+            : Math.sin(phase * 0.5 + idx) * 0.9;
+        const amp = Math.max(4, (slot.score / 100) * 35 + (isBeam ? 5 : 0) + jitter);
         const topY = Math.max(6, baseY - amp);
 
         const col = !slot.hasSignal
           ? isBeam
-            ? isDark ? "#e5a93c" : "#b45309"
-            : isDark ? "rgba(255,255,255,0.22)" : "rgba(15,23,42,0.18)"
+            ? accentColor
+            : isDark
+            ? "rgba(255,255,255,0.22)"
+            : "rgba(15,23,42,0.20)"
           : slot.score >= 70
-          ? isDark ? "#ef455a" : "#dc2626"
+          ? dangerColor
           : slot.score >= 45
-          ? isDark ? "#e5a93c" : "#d97706"
-          : isDark ? "#14c878" : "#059669";
+          ? warnColor
+          : safeColor;
 
-        ctx.strokeStyle = isSel ? (isDark ? "#e5a93c" : "#b45309") : col;
+        ctx.strokeStyle = isSel ? accentColor : col;
         ctx.lineWidth = isSel ? 2.5 : slot.hasSignal ? 1.8 : 1.1;
         ctx.beginPath();
         ctx.moveTo(cx, baseY);
@@ -208,20 +222,24 @@ export function RadarScannerRibbon({
         ctx.stroke();
 
         if (slot.hasSignal || isBeam || isHov) {
-          ctx.fillStyle = isSel ? (isDark ? "#ffffff" : "#0f172a") : col;
+          ctx.fillStyle = isSel ? accentColor : col;
           ctx.fillRect(cx - 2, topY - 2, 4, 4);
         }
 
-        ctx.font = isSel || slot.hasSignal ? "700 9.5px monospace" : "500 9px monospace";
+        ctx.font = isSel || slot.hasSignal ? "700 10px monospace" : "500 9.5px monospace";
         ctx.textAlign = "center";
         ctx.fillStyle = isSel
-          ? isDark ? "#e5a93c" : "#b45309"
+          ? accentColor
           : slot.hasSignal
-          ? isDark ? "#eef0f3" : "#0f172a"
+          ? isDark
+            ? "#f4f4f6"
+            : "#0f172a"
           : isBeam
-          ? isDark ? "#e5a93c" : "#b45309"
-          : isDark ? "#6b7280" : "#64748b";
-        ctx.fillText(slot.label, cx, 64);
+          ? accentColor
+          : isDark
+          ? "#8a8b99"
+          : "#4e5c72";
+        ctx.fillText(slot.label, cx, 61);
       });
 
       if (!reduce) raf = requestAnimationFrame(draw);
@@ -232,7 +250,7 @@ export function RadarScannerRibbon({
       cancelAnimationFrame(raf);
       window.removeEventListener("resize", resize);
     };
-  }, [slots, scanIdx, activeSymbol, hoveredIdx, paused, scanning, isDark]);
+  }, [slots, scanIdx, activeSymbol, hoveredIdx, paused, scanning, palette, isDark]);
 
   const slotAtX = (clientX: number): number | null => {
     const canvas = canvasRef.current;
@@ -249,61 +267,90 @@ export function RadarScannerRibbon({
   const hoveredSlot = hoveredIdx !== null ? slots[hoveredIdx] : null;
   const activeSignalsCount = slots.filter((s) => s.hasSignal).length;
 
-  return (
-    <BorderGlow glowColor="40 76 57" backgroundColor={isDark ? "#0f1218" : "var(--card)"} borderRadius={12}>
-      <div className="p-3.5">
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2.5 font-mono text-[11px]">
-            <StatusMark
-              status={paused ? "done" : "running"}
-              size={13}
-              color={scanning ? (isDark ? "#14c878" : "#059669") : isDark ? "#e5a93c" : "#c26d0b"}
-            />
-            <span className="font-bold uppercase tracking-[0.08em] text-accent-text">
-              {marketLabel} 实时狩猎声波带 · {scanning ? "全市场扫盘定位中…" : `巡检 ${currentScanningSlot?.symbol ?? "—"}`}
-            </span>
-            <span className="hidden text-text-2 sm:inline">
-              | 捕获 <strong className="text-text">{activeSignalsCount}</strong> 个异动目标（点击声波峰值切换主舞台）
-            </span>
-            {hoveredSlot && (
-              <span className="rounded border border-border bg-surface px-2 py-0.5 text-[10.5px] text-text">
-                {hoveredSlot.symbol} · {hoveredSlot.hasSignal ? `异动分 ${hoveredSlot.score}` : "平稳监控"}
-              </span>
-            )}
-          </div>
+  const stepActiveSymbol = (delta: number) => {
+    if (slots.length === 0) return;
+    const cur = slots.findIndex((s) => s.symbol === activeSymbol);
+    const next = cur < 0 ? 0 : (cur + delta + slots.length) % slots.length;
+    onSelectSymbol(slots[next].symbol);
+  };
 
-          <div className="flex items-center gap-2">
-            <ShinyText
-              text={wsLive ? "WS STREAM LIVE" : paused ? "PAUSED" : "POLLING ACTIVE"}
-              color={wsLive ? (isDark ? "#14c878" : "#059669") : isDark ? "#e5a93c" : "#9a4a06"}
-              shineColor={isDark ? "#ffffff" : "#f59e0b"}
-            />
-            <button
-              type="button"
-              onClick={() => setPaused((p) => !p)}
-              className="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-2.5 py-1 font-mono text-[10.5px] text-text-2 transition hover:border-accent/50 hover:text-text"
-            >
-              {paused ? <Play className="size-3" /> : <Pause className="size-3" />}
-              {paused ? "恢复" : "暂停"}
-            </button>
-          </div>
+  return (
+    <VoltCard className="p-3">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2 text-[11px]">
+          <span
+            className={cn(
+              "size-2 rounded-full",
+              paused ? "bg-text-3" : scanning ? "animate-ping bg-bull" : "bg-accent"
+            )}
+          />
+          <span className="font-semibold text-text">
+            {marketLabel} 狩猎声波带 ·{" "}
+            {scanning ? "全市场扫盘定位中…" : `巡检 ${currentScanningSlot?.symbol ?? "—"}`}
+          </span>
+          <span className="hidden text-text-2 sm:inline">
+            · 捕获 <strong className="tnum font-mono text-text">{activeSignalsCount}</strong> 个异动目标（点击或左右方向键切换）
+          </span>
+          {hoveredSlot && (
+            <span className="rounded-md border border-border bg-surface px-2 py-0.5 font-mono text-[11px] text-text">
+              {hoveredSlot.symbol} · {hoveredSlot.hasSignal ? `异动分 ${hoveredSlot.score}` : "平稳监控"}
+            </span>
+          )}
         </div>
 
-        <div className="relative h-[72px] w-full overflow-hidden rounded-lg border border-border/60 bg-surface">
-          <canvas
-            ref={canvasRef}
-            onMouseMove={(e) => setHoveredIdx(slotAtX(e.clientX))}
-            onMouseLeave={() => setHoveredIdx(null)}
-            onClick={(e) => {
-              const idx = slotAtX(e.clientX);
-              if (idx !== null && slots[idx]) {
-                onSelectSymbol(slots[idx].symbol);
-              }
-            }}
-            className="block h-[72px] w-full cursor-pointer"
-          />
+        <div className="flex items-center gap-2">
+          <span
+            className={cn(
+              "rounded-full border px-2 py-0.5 text-[11px] font-medium",
+              wsLive
+                ? "border-bull/30 bg-bull-soft text-bull"
+                : paused
+                ? "border-border bg-surface text-text-3"
+                : "border-accent/25 bg-accent-soft text-accent-text"
+            )}
+          >
+            {wsLive ? "实时推送" : paused ? "已暂停" : "高频轮询"}
+          </span>
+          <button
+            type="button"
+            onClick={() => setPaused((p) => !p)}
+            aria-label={paused ? "恢复声波扫描" : "暂停声波扫描"}
+            className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-2.5 py-1 text-[11px] font-medium text-text-2 transition hover:border-border-hover hover:text-text"
+          >
+            {paused ? <Play className="size-3" /> : <Pause className="size-3" />}
+            <span>{paused ? "恢复" : "暂停"}</span>
+          </button>
         </div>
       </div>
-    </BorderGlow>
+
+      <div
+        role="region"
+        tabIndex={0}
+        aria-label={`${marketLabel} 实时狩猎声波带，当前焦点 ${activeSymbol}，共 ${activeSignalsCount} 个异动标的，使用左右方向键切换`}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowRight") {
+            e.preventDefault();
+            stepActiveSymbol(1);
+          } else if (e.key === "ArrowLeft") {
+            e.preventDefault();
+            stepActiveSymbol(-1);
+          }
+        }}
+        className="relative h-[68px] w-full overflow-hidden rounded-xl border border-border/70 bg-surface"
+      >
+        <canvas
+          ref={canvasRef}
+          onMouseMove={(e) => setHoveredIdx(slotAtX(e.clientX))}
+          onMouseLeave={() => setHoveredIdx(null)}
+          onClick={(e) => {
+            const idx = slotAtX(e.clientX);
+            if (idx !== null && slots[idx]) {
+              onSelectSymbol(slots[idx].symbol);
+            }
+          }}
+          className="block h-[68px] w-full cursor-pointer"
+        />
+      </div>
+    </VoltCard>
   );
 }

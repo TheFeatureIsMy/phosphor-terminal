@@ -1,0 +1,128 @@
+name: Deploy Backend (GHCR + Aliyun ECS)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - "deploy/**"
+      - "freqtrade/**"
+      - "docker-compose.cloud.yml"
+      - "scripts/deploy-release.sh"
+      - ".github/workflows/deploy-backend.yml"
+  workflow_dispatch:
+    inputs:
+      rollback_tag:
+        description: "Optional existing image tag (e.g. sha-abc1234) to roll back to without rebuilding"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  packages: write
+  id-token: write
+  attestations: write
+
+concurrency:
+  group: deploy-backend-production
+  cancel-in-progress: false
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ghcr.io/${{ github.repository_owner }}/phosphor-terminal-backend
+
+jobs:
+  build-and-attest:
+    name: Build, Push GHCR & Attest Image
+    runs-on: ubuntu-latest
+    if: ${{ inputs.rollback_tag == '' }}
+    outputs:
+      image_ref: ${{ steps.meta.outputs.image_ref }}
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Lowercase repository owner for GHCR
+        id: meta
+        run: |
+          OWNER_LOWER="$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')"
+          SHORT_SHA="$(echo "${{ github.sha }}" | cut -c1-12)"
+          echo "image_base=ghcr.io/${OWNER_LOWER}/phosphor-terminal-backend" >> "$GITHUB_OUTPUT"
+          echo "image_ref=ghcr.io/${OWNER_LOWER}/phosphor-terminal-backend:sha-${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push immutable backend image
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: ./backend
+          file: ./backend/Dockerfile
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.image_ref }}
+            ${{ steps.meta.outputs.image_base }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          provenance: mode=max
+          sbom: true
+
+      - name: Generate SLSA Artifact Attestation
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-name: ${{ steps.meta.outputs.image_base }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+
+  deploy:
+    name: Rolling Deploy to Aliyun ECS
+    needs: [build-and-attest]
+    if: ${{ always() && (needs.build-and-attest.result == 'success' || (needs.build-and-attest.result == 'skipped' && inputs.rollback_tag != '')) }}
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://api.novspaceai.xyz
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve target image ref
+        id: target
+        run: |
+          if [ -n "${{ inputs.rollback_tag }}" ]; then
+            OWNER_LOWER="$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')"
+            echo "image_ref=ghcr.io/${OWNER_LOWER}/phosphor-terminal-backend:${{ inputs.rollback_tag }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "image_ref=${{ needs.build-and-attest.outputs.image_ref }}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup SSH deploy key
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "${{ secrets.ECS_SSH_KEY }}" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          ssh-keyscan -p "${{ vars.ECS_SSH_PORT || '22' }}" -H "${{ secrets.ECS_HOST }}" >> ~/.ssh/known_hosts
+
+      - name: Sync production compose, scripts, migrations & freqtrade config
+        run: |
+          SSH_OPTS="-i ~/.ssh/id_deploy -p ${{ vars.ECS_SSH_PORT || '22' }} -o StrictHostKeyChecking=yes"
+          TARGET="${{ secrets.ECS_USER }}@${{ secrets.ECS_HOST }}"
+          ssh $SSH_OPTS "$TARGET" "mkdir -p /opt/alphaloop/scripts /opt/alphaloop/deploy/postgres /opt/alphaloop/freqtrade/user_data /opt/alphaloop/backend"
+          rsync -az --delete -e "ssh $SSH_OPTS" docker-compose.cloud.yml "$TARGET:/opt/alphaloop/docker-compose.cloud.yml"
+          rsync -az -e "ssh $SSH_OPTS" scripts/deploy-release.sh scripts/bootstrap-server.sh "$TARGET:/opt/alphaloop/scripts/"
+          rsync -az -e "ssh $SSH_OPTS" deploy/postgres/ "$TARGET:/opt/alphaloop/deploy/postgres/"
+          rsync -az --exclude='*.sqlite*' --exclude='logs/*' --exclude='data/*' -e "ssh $SSH_OPTS" freqtrade/user_data/ "$TARGET:/opt/alphaloop/freqtrade/user_data/"
+          rsync -az --exclude='.venv' --exclude='__pycache__' --exclude='data/*.db*' --exclude='.env' -e "ssh $SSH_OPTS" backend/app/ "$TARGET:/opt/alphaloop/backend/app/"
+
+      - name: Pull image & execute zero-downtime release with auto-rollback
+        run: |
+          SSH_OPTS="-i ~/.ssh/id_deploy -p ${{ vars.ECS_SSH_PORT || '22' }} -o StrictHostKeyChecking=yes"
+          TARGET="${{ secrets.ECS_USER }}@${{ secrets.ECS_HOST }}"
+          printf '%s' "${{ secrets.GITHUB_TOKEN }}" | ssh $SSH_OPTS "$TARGET" \
+            "docker login ghcr.io -u '${{ github.actor }}' --password-stdin && chmod +x /opt/alphaloop/scripts/deploy-release.sh && /opt/alphaloop/scripts/deploy-release.sh '${{ steps.target.outputs.image_ref }}'"

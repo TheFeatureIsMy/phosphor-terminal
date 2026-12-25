@@ -230,7 +230,7 @@ function PriceChart({
           <div className="absolute left-0 top-0 size-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-accent shadow-[0_0_12px_var(--accent)]" />
           <div className="absolute left-2 top-2 w-px h-8 bg-accent/70" />
           <div className="absolute left-2 top-10 w-[220px] border border-accent/40 bg-card/92 px-3 py-2 backdrop-blur-sm">
-            <div className="font-mono text-[10px] tracking-[0.18em] text-accent-text">{callout.title}</div>
+            <div className="font-mono text-[11px] tracking-[0.14em] text-accent-text">{callout.title}</div>
             <div className="mt-1 font-mono text-[12px] leading-5 text-text">{callout.detail}</div>
           </div>
         </div>
@@ -269,7 +269,8 @@ function LiveDesk({ mode, setMode, tf, setTf }: { mode: "live" | "history"; setM
   const tick = useQuery({
     queryKey: ["trace", "tick", tf],
     queryFn: () => api.get<{ price: number; bar_time: number }>(`/api/v2/trace/tick?timeframe=${tf}`),
-    refetchInterval: 1000,
+    refetchInterval: 5_000,
+    refetchIntervalInBackground: false,
   });
   const [candles, setCandles] = useState<Candle[] | null>(null);
   useEffect(() => {
@@ -485,7 +486,7 @@ function Stage({
       </div>
       <header className="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-start justify-between px-6 py-4">
         <div>
-          <div className="font-mono text-[10px] tracking-[0.42em] text-accent-text">PHOSPHOR</div>
+          <div className="font-mono text-[11px] tracking-[0.26em] text-accent-text">ALPHALOOP</div>
           <div className="mt-1 font-mono text-[12px] text-text-3">{eyebrow}</div>
         </div>
         {tf && setTf && (
@@ -515,7 +516,7 @@ function Stage({
       <aside className="absolute bottom-16 right-8 z-10 w-[168px]">
         {rows.map((row) => (
           <div key={row.k} className="flex items-baseline justify-between border-t border-border py-2">
-            <span className="font-mono text-[10px] tracking-[0.16em] text-text-3">{row.k}</span>
+            <span className="font-mono text-[11px] tracking-[0.12em] text-text-3">{row.k}</span>
             <span className={`font-mono text-[12px] ${row.on ? "text-text" : "text-text-3"}`}>{row.v}</span>
           </div>
         ))}

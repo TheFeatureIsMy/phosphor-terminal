@@ -478,7 +478,7 @@ class LiveOnchainAdapter(OnchainAdapter):
                 res = None
             if isinstance(res, dict):
                 got_real_data = True
-                for k in ("exchange_inflow_24h", "exchange_outflow_24h", "whale_transfer_count", "new_holders_24h"):
+                for k in ("exchange_inflow_24h", "exchange_outflow_24h", "whale_transfer_count", "new_holders_24h", "contract_interactions"):
                     if res.get(k) is not None and res[k] > 0:
                         metrics[k] = res[k]
 

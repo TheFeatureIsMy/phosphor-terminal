@@ -61,7 +61,7 @@ export function ObsidianDrawer({
             exit={reduce ? { opacity: 0 } : { x: 32, opacity: 0 }}
             transition={{ duration: reduce ? 0.05 : 0.24, ease: EASE_OUT_EXPO }}
             className={cn(
-              "obsidian-hairline flex h-full w-full flex-col border-l border-border bg-card text-text shadow-modal outline-none",
+              "flex h-full w-full flex-col border-l border-border bg-surface-elevated text-text shadow-modal outline-none",
               maxWidth
             )}
             onClick={(e) => e.stopPropagation()}
@@ -69,12 +69,12 @@ export function ObsidianDrawer({
             <div className="flex items-start justify-between gap-3 border-b border-border px-6 py-4">
               <div className="min-w-0">
                 {eyebrow && (
-                  <div className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-accent-text">
+                  <div className="volt-eyebrow text-accent-text">
                     {eyebrow}
                   </div>
                 )}
                 {title && (
-                  <div id={titleId} className="mt-0.5 font-display text-[17px] font-bold text-text">
+                  <div id={titleId} className="mt-1 font-display text-[18px] font-extrabold text-text">
                     {title}
                   </div>
                 )}

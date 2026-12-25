@@ -515,14 +515,12 @@ export function CanvasEditor({
       {/* 右侧 AI 对话面板 */}
       {showAI && (
         <AIPanel
-          selectedCount={selectedNodes.length}
+          selectedNodes={selectedNodes}
+          getCurrentDsl={() => graphToDsl(nodes, edges) as unknown as Record<string, unknown>}
           onGenerated={(dsl) => {
             const g = dslToGraph(dsl as never);
             setNodes(g.nodes);
             setEdges(g.edges);
-          }}
-          onModifySelected={(prompt) => {
-            setSaveMsg(`暂不支持单节点局部 AI 改写（"${prompt.slice(0, 24)}"），请切换至「生成」模式重写完整策略。`);
           }}
         />
       )}
@@ -530,25 +528,23 @@ export function CanvasEditor({
   );
 }
 
-/* ---------- AI 对话面板（生成 + 修改选中） ---------- */
+/* ---------- AI 对话面板（自动继承画布上下文，无多余币种输入框） ---------- */
 
 function AIPanel({
-  selectedCount,
+  selectedNodes,
+  getCurrentDsl,
   onGenerated,
-  onModifySelected,
 }: {
-  selectedCount: number;
+  selectedNodes: Node[];
+  getCurrentDsl: () => Record<string, unknown>;
   onGenerated: (dsl: Record<string, unknown>) => void;
-  onModifySelected: (prompt: string) => void;
 }) {
   const generate = useCanvasAIGenerate();
   const [messages, setMessages] = useState<ChatMsg[]>([]);
   const [input, setInput] = useState("");
-  const [symbol, setSymbol] = useState("BTC/USDT");
   const [mode, setMode] = useState<"generate" | "modify">("generate");
   const scrollRef = useRef<HTMLDivElement>(null);
-
-  const canModify = mode === "modify" && selectedCount > 0;
+  const selectedCount = selectedNodes.length;
 
   const send = () => {
     const prompt = input.trim();
@@ -556,23 +552,31 @@ function AIPanel({
     setInput("");
     setMessages((m) => [...m, { role: "user", text: prompt }]);
 
-    if (mode === "modify") {
-      onModifySelected(prompt);
-      setMessages((m) => [
-        ...m,
-        { role: "ai", text: "当前暂未接入单节点局部改写接口，请切换到「生成」模式生成完整策略后微调。" },
-      ]);
-      setTimeout(() => scrollRef.current?.scrollTo({ top: 99999, behavior: "smooth" }), 50);
-      return;
-    }
+    const currentDsl = getCurrentDsl();
+    const currentSymbols = Array.isArray(currentDsl.symbols) ? currentDsl.symbols.map(String) : [];
+    const inferredSymbol = currentSymbols[0] || undefined;
+
+    const selectedSummary =
+      mode === "modify" && selectedCount > 0
+        ? `（仅围绕当前选中的 ${selectedCount} 个节点进行修改：${selectedNodes
+            .map((n) => String((n.data as { label?: string } | undefined)?.label ?? n.type ?? n.id))
+            .join("、")}）`
+        : "";
+    const finalPrompt = mode === "modify" ? `${prompt}${selectedSummary}` : prompt;
 
     generate.mutate(
-      { prompt, symbol },
+      {
+        prompt: finalPrompt,
+        symbol: inferredSymbol,
+        previous_dsl: mode === "modify" ? currentDsl : undefined,
+      },
       {
         onSuccess: (res) => {
           const status = res.valid
-            ? `已生成有效策略 DSL（${res.warning_count} 个警告），已渲染到画布。`
-            : `生成的 DSL 有 ${res.error_count} 个错误（未覆盖当前画布）：${res.errors.map((e) => e.message).join("；")}`;
+            ? mode === "modify"
+              ? `已基于当前画布完成修改（${res.warning_count} 个提示），节点已实时更新。`
+              : `已生成有效策略规则（${res.warning_count} 个提示），已渲染到画布。`
+            : `生成的规则包含 ${res.error_count} 项错误（未覆盖当前画布）：${res.errors.map((e) => e.message).join("；")}`;
           setMessages((m) => [...m, { role: "ai", text: status }]);
           if (res.valid) {
             onGenerated(res.dsl);
@@ -580,7 +584,7 @@ function AIPanel({
           setTimeout(() => scrollRef.current?.scrollTo({ top: 99999, behavior: "smooth" }), 50);
         },
         onError: (e) => {
-          setMessages((m) => [...m, { role: "ai", text: `生成失败: ${e instanceof Error ? e.message : "未知错误"}` }]);
+          setMessages((m) => [...m, { role: "ai", text: `生成失败：${e instanceof Error ? e.message : "请重试"}` }]);
         },
       }
     );
@@ -594,51 +598,49 @@ function AIPanel({
           <Sparkles className="size-4 text-accent-text" />
           <span className="text-[13px] font-semibold text-text">AI 策略助手</span>
         </div>
-        <div className="mt-2.5 flex gap-1 rounded-lg bg-surface p-0.5">
+        <div className="mt-2.5 flex gap-1 rounded-full bg-surface p-0.5">
           <button
+            type="button"
             onClick={() => setMode("generate")}
             className={cn(
-              "flex-1 rounded-md px-2.5 py-1.5 text-[11.5px] font-semibold transition-colors",
-              mode === "generate" ? "bg-accent-soft text-accent-text" : "text-text-3 hover:text-text"
+              "flex-1 rounded-full px-2.5 py-1.5 text-[11.5px] font-semibold transition-colors",
+              mode === "generate" ? "bg-card text-text shadow-card" : "text-text-3 hover:text-text"
             )}
           >
-            生成策略
+            重绘策略
           </button>
           <button
+            type="button"
             onClick={() => setMode("modify")}
             className={cn(
-              "flex-1 rounded-md px-2.5 py-1.5 text-[11.5px] font-semibold transition-colors",
-              mode === "modify" ? "bg-accent-soft text-accent-text" : "text-text-3 hover:text-text"
+              "flex-1 rounded-full px-2.5 py-1.5 text-[11.5px] font-semibold transition-colors",
+              mode === "modify" ? "bg-card text-text shadow-card" : "text-text-3 hover:text-text"
             )}
           >
-            修改选中 {selectedCount > 0 && `(${selectedCount})`}
+            修改当前 {selectedCount > 0 && `(${selectedCount})`}
           </button>
         </div>
       </div>
 
       {/* 对话流 */}
-      <div ref={scrollRef} className="flex-1 space-y-2.5 overflow-y-auto p-3">
+      <div ref={scrollRef} className="flex-1 space-y-2.5 overflow-y-auto p-3.5">
         {messages.length === 0 && (
-          <div className="rounded-lg bg-surface p-3 text-[12px] leading-relaxed text-text-2">
+          <div className="rounded-xl border border-border bg-surface/60 p-3.5 text-[12px] leading-relaxed text-text-2">
             {mode === "generate" ? (
               <>
-                用自然语言描述你的策略，例如：
-                <div className="mt-2 rounded bg-card p-2 font-mono text-[11px] text-text-3">
-                  "当 RSI 低于 30 时买入 BTC，高于 70 卖出，止损 5%"
+                直接描述你想搭建的策略逻辑，AI 会自动沿用当前画布标的池并生成节点：
+                <div className="mt-2 rounded-lg border border-border bg-card p-2.5 text-[11.5px] text-text-3">
+                  "均线多头排列且 RSI 低于 35 时入场，跌破 60 日线离场，硬止损 -8%"
                 </div>
-                AI 会生成对应的节点画布。
               </>
             ) : (
               <>
                 {selectedCount > 0
-                  ? `已选中 ${selectedCount} 个节点。描述要修改的内容，例如：`
-                  : "先在画布上选中要修改的节点，再描述修改内容。例如："}
-                <div className="mt-2 rounded bg-card p-2 font-mono text-[11px] text-text-3">
-                  "把 RSI 阈值从 30 改成 25，止损收紧到 3%"
+                  ? `已选中 ${selectedCount} 个节点，直接说明要调整的参数或过滤条件：`
+                  : "直接描述想在当前画布基础上微调的内容（也可先点选目标节点）："}
+                <div className="mt-2 rounded-lg border border-border bg-card p-2.5 text-[11.5px] text-text-3">
+                  "把 RSI 阈值从 30 改成 25，止损收紧到 -5%"
                 </div>
-                {selectedCount === 0 && (
-                  <div className="mt-2 text-[11px] text-warn">当前未选中任何节点</div>
-                )}
               </>
             )}
           </div>
@@ -647,47 +649,42 @@ function AIPanel({
           <div
             key={i}
             className={cn(
-              "max-w-[90%] rounded-lg px-3 py-2 text-[12px] leading-relaxed",
+              "max-w-[92%] rounded-xl px-3 py-2 text-[12px] leading-relaxed",
               m.role === "user"
-                ? "ml-auto bg-accent-soft text-accent-text"
-                : "bg-surface text-text-2"
+                ? "ml-auto bg-ink-cta text-on-ink-cta"
+                : "border border-border bg-surface text-text-2"
             )}
           >
             {m.text}
           </div>
         ))}
         {generate.isPending && (
-          <div className="rounded-lg bg-surface px-3 py-2 text-[12px] text-text-3">
-            AI 正在生成…
+          <div className="rounded-xl border border-border bg-surface px-3 py-2 text-[12px] text-text-3">
+            AI 正在同步画布节点…
           </div>
         )}
       </div>
 
-      {/* 输入区 */}
-      <div className="space-y-2 border-t border-border p-3">
-        <input
-          value={symbol}
-          onChange={(e) => setSymbol(e.target.value)}
-          placeholder="目标标的（如 BTC/USDT 或 600036.SH）"
-          aria-label="目标标的"
-          className="w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 font-mono text-[11px] text-text outline-none focus:border-accent-text/60"
-        />
-        <div className="flex gap-1.5">
+      {/* 简洁输入区（不再出现奇怪的币种选择框） */}
+      <div className="border-t border-border p-3">
+        <div className="flex items-center gap-1.5 rounded-xl border border-border bg-surface px-2.5 py-1.5 focus-within:border-accent focus-within:bg-card">
           <input
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.nativeEvent.isComposing) send();
             }}
-            placeholder="描述你的策略…"
-            className="min-w-0 flex-1 rounded-lg border border-border bg-surface px-2.5 py-2 text-[12px] text-text outline-none focus:border-accent-text/60"
+            placeholder={mode === "modify" ? "输入要修改的参数或规则…" : "描述你想生成的策略逻辑…"}
+            className="min-w-0 flex-1 bg-transparent py-1 text-[12.5px] text-text placeholder:text-text-3 outline-none"
           />
           <button
+            type="button"
             onClick={send}
             disabled={!input.trim() || generate.isPending}
-            className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent text-on-accent transition-colors hover:bg-accent-light disabled:opacity-50"
+            aria-label="发送给 AI 策略助手"
+            className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-ink-cta text-on-ink-cta transition-colors hover:bg-ink-cta-hover disabled:opacity-35"
           >
-            <Send className="size-4" />
+            <Send className="size-3.5" />
           </button>
         </div>
       </div>

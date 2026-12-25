@@ -681,7 +681,7 @@ const PromptBar: React.FC<PromptBarProps> = ({
                 >
                   {level}
                 </span>
-                <span className="ml-auto font-mono text-[10px] text-text-2">
+                <span className="ml-auto font-mono text-[11px] text-text-2">
                   {activeEffortDesc?.badge ?? tierTheme.badge}
                 </span>
                 <span

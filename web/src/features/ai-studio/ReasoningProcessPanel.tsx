@@ -1,61 +1,61 @@
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
-  Activity,
-  CheckCircle2,
-  ChevronDown,
-  Database,
-  Scale,
-  ShieldAlert,
-  Sparkles,
-  TrendingDown,
-  TrendingUp,
+ Activity,
+ CheckCircle2,
+ ChevronDown,
+ Database,
+ Scale,
+ ShieldAlert,
+ Sparkles,
+ TrendingDown,
+ TrendingUp,
 } from "lucide-react";
 import type { MarketMeta } from "@/lib/market";
 import type { AIResearchRun, ResearchReportResponse } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 export interface LiveMarketSnapshot {
-  symbol: string;
-  source: string;
-  timeframe: string;
-  bars: number;
-  bar_time: string;
-  last_close: number;
-  first_close: number;
-  change_pct: number;
-  win_high: number;
-  win_low: number;
-  ema7: number;
-  ema25: number;
-  rsi14: number;
-  vol_ratio: number;
-  anchors?: Array<{
-    symbol: string;
-    label: string;
-    last_close: number;
-    change_pct: number;
-    rsi14: number;
+ symbol: string;
+ source: string;
+ timeframe: string;
+ bars: number;
+ bar_time: string;
+ last_close: number;
+ first_close: number;
+ change_pct: number;
+ win_high: number;
+ win_low: number;
+ ema7: number;
+ ema25: number;
+ rsi14: number;
+ vol_ratio: number;
+ anchors?: Array<{
+ symbol: string;
+ label: string;
+ last_close: number;
+ change_pct: number;
+ rsi14: number;
   }>;
 }
 
 export function extractMarketSnapshot(run: AIResearchRun | null | undefined): LiveMarketSnapshot | null {
-  const liveStage = run?.runtime_config?.live_stage;
-  if (!liveStage || typeof liveStage !== "object") return null;
-  const snap = (liveStage as Record<string, unknown>).market_snapshot;
-  if (!snap || typeof snap !== "object") return null;
-  return snap as LiveMarketSnapshot;
+ const liveStage = run?.runtime_config?.live_stage;
+ if (!liveStage || typeof liveStage !== "object") return null;
+ const snap = (liveStage as Record<string, unknown>).market_snapshot;
+ if (!snap || typeof snap !== "object") return null;
+ return snap as LiveMarketSnapshot;
 }
 
 export function MarketSnapshotStrip({ snapshot }: { snapshot: LiveMarketSnapshot }) {
-  const isUp = (snapshot.change_pct ?? 0) >= 0;
-  const emaBull = (snapshot.ema7 ?? 0) >= (snapshot.ema25 ?? 0);
-  const rsiVal = snapshot.rsi14 ?? 50;
-  const rsiZone =
-    rsiVal >= 70 ? "超买区" : rsiVal <= 30 ? "超卖区" : "中性区间";
+ const isUp = (snapshot.change_pct ?? 0) >= 0;
+ const emaBull = (snapshot.ema7 ?? 0) >= (snapshot.ema25 ?? 0);
+ const rsiVal = snapshot.rsi14 ?? 50;
+ const rsiZone =
+ rsiVal >= 70 ? "超买区" : rsiVal <= 30 ? "超卖区" : "中性区间";
 
-  if (snapshot.anchors && snapshot.anchors.length > 0) {
-    return (
+ if (snapshot.anchors && snapshot.anchors.length > 0) {
+ return (
       <div className="rounded-xl border border-border bg-surface p-3.5">
         <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
           <span className="inline-flex items-center gap-1.5 font-mono font-semibold text-bull">
@@ -68,10 +68,10 @@ export function MarketSnapshotStrip({ snapshot }: { snapshot: LiveMarketSnapshot
         </div>
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
           {snapshot.anchors.map((a) => {
-            const up = (a.change_pct ?? 0) >= 0;
-            return (
+ const up = (a.change_pct ?? 0) >= 0;
+ return (
               <div key={a.symbol} className="rounded-lg border border-border bg-card px-3 py-2">
-                <div className="truncate text-[10.5px] text-text-2">
+                <div className="truncate text-[11px] text-text-2">
                   {a.symbol} · {a.label}
                 </div>
                 <div className="tnum mt-0.5 flex items-baseline justify-between font-mono text-[13px] font-bold text-text">
@@ -89,7 +89,7 @@ export function MarketSnapshotStrip({ snapshot }: { snapshot: LiveMarketSnapshot
     );
   }
 
-  return (
+ return (
     <div className="rounded-xl border border-border bg-surface p-3.5">
       <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
         <span className="inline-flex items-center gap-1.5 font-mono font-semibold text-bull">
@@ -103,18 +103,18 @@ export function MarketSnapshotStrip({ snapshot }: { snapshot: LiveMarketSnapshot
 
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
         <div className="rounded-lg border border-border bg-card px-3 py-2">
-          <div className="text-[10.5px] text-text-2">最新收盘价</div>
+          <div className="text-[11px] text-text-2">最新收盘价</div>
           <div className="tnum mt-0.5 font-mono text-[15px] font-bold text-text">
             {snapshot.last_close}
           </div>
         </div>
 
         <div className="rounded-lg border border-border bg-card px-3 py-2">
-          <div className="text-[10.5px] text-text-2">窗口涨跌幅</div>
+          <div className="text-[11px] text-text-2">窗口涨跌幅</div>
           <div
-            className={cn(
+ className={cn(
               "tnum mt-0.5 font-mono text-[15px] font-bold",
-              isUp ? "text-bull" : "text-bear"
+ isUp ? "text-bull" : "text-bear"
             )}
           >
             {isUp ? "+" : ""}
@@ -123,7 +123,7 @@ export function MarketSnapshotStrip({ snapshot }: { snapshot: LiveMarketSnapshot
         </div>
 
         <div className="rounded-lg border border-border bg-card px-3 py-2">
-          <div className="text-[10.5px] text-text-2">EMA(7 / 25)</div>
+          <div className="text-[11px] text-text-2">EMA(7 / 25)</div>
           <div className="tnum mt-0.5 font-mono text-[12.5px] font-semibold text-text">
             {(snapshot.ema7 ?? 0).toFixed(2)}{" "}
             <span className={emaBull ? "text-bull" : "text-bear"}>
@@ -134,14 +134,14 @@ export function MarketSnapshotStrip({ snapshot }: { snapshot: LiveMarketSnapshot
         </div>
 
         <div className="rounded-lg border border-border bg-card px-3 py-2">
-          <div className="text-[10.5px] text-text-2">RSI(14) 动量</div>
+          <div className="text-[11px] text-text-2">RSI(14) 动量</div>
           <div className="tnum mt-0.5 font-mono text-[13px] font-semibold text-accent-text">
             {snapshot.rsi14} · <span className="text-[11px] font-normal text-text-2">{rsiZone}</span>
           </div>
         </div>
 
         <div className="rounded-lg border border-border bg-card px-3 py-2">
-          <div className="text-[10.5px] text-text-2">量比 / 区间高低</div>
+          <div className="text-[11px] text-text-2">量比 / 区间高低</div>
           <div className="tnum mt-0.5 font-mono text-[12.5px] font-semibold text-text-2">
             {snapshot.vol_ratio}x · {snapshot.win_low}–{snapshot.win_high}
           </div>
@@ -152,85 +152,85 @@ export function MarketSnapshotStrip({ snapshot }: { snapshot: LiveMarketSnapshot
 }
 
 interface LiveReasoningPipelineProps {
-  run: AIResearchRun | null;
-  symbol: string;
-  marketMeta: MarketMeta;
-  modelName: string;
-  timeframe: string;
-  debateRounds: number;
-  riskRounds: number;
-  analysts: string[];
-  promptText: string;
+ run: AIResearchRun | null;
+ symbol: string;
+ marketMeta: MarketMeta;
+ modelName: string;
+ timeframe: string;
+ debateRounds: number;
+ riskRounds: number;
+ analysts: string[];
+ promptText: string;
 }
 
 function parseUtcMs(raw?: string | null): number {
-  if (!raw) return Date.now();
-  const s = raw.trim();
-  const normalized = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(s) ? s : `${s.replace(" ", "T")}Z`;
-  const parsed = Date.parse(normalized);
-  return Number.isFinite(parsed) ? parsed : Date.now();
+ if (!raw) return Date.now();
+ const s = raw.trim();
+ const normalized = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(s) ? s : `${s.replace(" ", "T")}Z`;
+ const parsed = Date.parse(normalized);
+ return Number.isFinite(parsed) ? parsed : Date.now();
 }
 
 export function LiveReasoningPipeline({
-  run,
-  symbol,
-  marketMeta,
-  modelName,
-  timeframe,
-  debateRounds,
-  riskRounds,
-  analysts,
-  promptText,
+ run,
+ symbol,
+ marketMeta,
+ modelName,
+ timeframe,
+ debateRounds,
+ riskRounds,
+ analysts,
+ promptText,
 }: LiveReasoningPipelineProps) {
-  const [elapsedSec, setElapsedSec] = useState(0.1);
-  const snapshot = extractMarketSnapshot(run);
+ const [elapsedSec, setElapsedSec] = useState(0.1);
+ const snapshot = extractMarketSnapshot(run);
 
-  useEffect(() => {
-    const baseMs = parseUtcMs(run?.started_at);
-    const update = () => setElapsedSec(Math.max(0.1, (Date.now() - baseMs) / 1000));
-    update();
-    const id = window.setInterval(update, 200);
-    return () => window.clearInterval(id);
+ useEffect(() => {
+ const baseMs = parseUtcMs(run?.started_at);
+ const update = () => setElapsedSec(Math.max(0.1, (Date.now() - baseMs) / 1000));
+ update();
+ const id = window.setInterval(update, 200);
+ return () => window.clearInterval(id);
   }, [run?.id, run?.started_at]);
 
   // Stage transitions grounded in actual snapshot presence + real elapsed progress
-  const step1Done = snapshot != null;
-  const activeStage = !step1Done ? 1 : elapsedSec < 7.0 ? 2 : elapsedSec < 14.0 ? 3 : 4;
+ const step1Done = snapshot != null;
+ const activeStage = !step1Done ? 1 : elapsedSec < 7.0 ? 2 : elapsedSec < 14.0 ? 3 : 4;
 
-  const stages = [
+ const stages = [
     {
-      num: 1,
-      title: "实盘行情与事实基线",
-      subtitle: snapshot ? `已锁定 ${snapshot.bars} 根真实 K 线` : `拉取 ${symbol} (${timeframe})…`,
+ num: 1,
+ title: "实盘行情与事实基线",
+ subtitle: snapshot ? `已锁定 ${snapshot.bars} 根真实 K 线` : `拉取 ${symbol} (${timeframe})…`,
     },
     {
-      num: 2,
-      title: `${analysts.length} 席分析师并行取证`,
-      subtitle: `${marketMeta.shortLabel} 规则与结构核验`,
+ num: 2,
+ title: `${analysts.length} 席分析师并行取证`,
+ subtitle: `${marketMeta.shortLabel} 规则与结构核验`,
     },
     {
-      num: 3,
-      title: `多空 ${debateRounds} 轮交叉辩论`,
-      subtitle: "多头逻辑 vs 空头反证",
+ num: 3,
+ title: `多空 ${debateRounds} 轮交叉辩论`,
+ subtitle: "多头逻辑 vs 空头反证",
     },
     {
-      num: 4,
-      title: `主理裁决与四层合成`,
-      subtitle: `风控 ${riskRounds} 轮置信度校准`,
+ num: 4,
+ title: `主理裁决与四层合成`,
+ subtitle: `风控 ${riskRounds} 轮置信度校准`,
     },
-  ];
+ ];
 
-  const emaHint = snapshot
+ const emaHint = snapshot
     ? snapshot.ema7 >= snapshot.ema25
       ? `均线多头排列（EMA7 ${snapshot.ema7} > EMA25 ${snapshot.ema25}）`
       : `均线空头压制（EMA7 ${snapshot.ema7} < EMA25 ${snapshot.ema25}）`
     : "正在比对短中期均线结构与量能斜率";
 
-  const rsiHint = snapshot
+ const rsiHint = snapshot
     ? `RSI(14)=${snapshot.rsi14}，当前价 ${snapshot.last_close} 距窗口低点 ${snapshot.win_low} / 高点 ${snapshot.win_high}`
     : "正在计算 RSI 动量拥挤度与近期关键支撑压力位";
 
-  return (
+ return (
     <div className="space-y-4 rounded-2xl border border-accent/25 bg-card p-5 shadow-card">
       {/* Master Header Row: Single Elapsed Clock + Status */}
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -254,14 +254,14 @@ export function LiveReasoningPipeline({
       {/* Horizontal 4-Stage Choreography Bar */}
       <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
         {stages.map((st) => {
-          const isDone = st.num < activeStage || (st.num === 1 && step1Done);
-          const isCurrent = st.num === activeStage && !(st.num === 1 && step1Done);
-          return (
+ const isDone = st.num < activeStage || (st.num === 1 && step1Done);
+ const isCurrent = st.num === activeStage && !(st.num === 1 && step1Done);
+ return (
             <div
-              key={st.num}
-              className={cn(
+ key={st.num}
+ className={cn(
                 "relative overflow-hidden rounded-xl border px-3.5 py-3 transition-colors duration-300",
-                isDone
+ isDone
                   ? "border-bull/35 bg-bull-soft/45"
                   : isCurrent
                   ? "border-accent/55 bg-accent-soft/60"
@@ -270,14 +270,14 @@ export function LiveReasoningPipeline({
             >
               <div className="flex items-center justify-between font-mono text-[11px]">
                 <span
-                  className={cn(
+ className={cn(
                     "font-semibold",
-                    isDone ? "text-bull" : isCurrent ? "text-accent-text" : "text-text-2"
+ isDone ? "text-bull" : isCurrent ? "text-accent-text" : "text-text-2"
                   )}
                 >
                   {isDone ? "✓" : isCurrent ? "●" : "○"} 阶段 {st.num}
                 </span>
-                <span className="text-[10px] text-text-2">
+                <span className="text-[11px] text-text-2">
                   {isDone ? "已完成" : isCurrent ? "进行中" : "等待接力"}
                 </span>
               </div>
@@ -287,10 +287,10 @@ export function LiveReasoningPipeline({
               <div className="mt-0.5 text-[11.5px] text-text-2">{st.subtitle}</div>
               {isCurrent && (
                 <motion.div
-                  className="absolute inset-x-0 bottom-0 h-[2px] bg-accent"
-                  initial={{ scaleX: 0.15, originX: 0 }}
-                  animate={{ scaleX: [0.2, 0.88, 0.45, 0.95] }}
-                  transition={{ duration: 4.5, repeat: Infinity, ease: "easeInOut" }}
+ className="absolute inset-x-0 bottom-0 h-[2px] bg-accent"
+ initial={{ scaleX: 0.15, originX: 0 }}
+ animate={{ scaleX: [0.2, 0.88, 0.45, 0.95] }}
+ transition={{ duration: 4.5, repeat: Infinity, ease: "easeInOut" }}
                 />
               )}
             </div>
@@ -369,72 +369,72 @@ export function LiveReasoningPipeline({
 }
 
 export function ReasoningReplayTimeline({
-  run,
-  report,
-  bullScore,
-  bearScore,
+ run,
+ report,
+ bullScore,
+ bearScore,
 }: {
-  run: AIResearchRun | null;
-  report: ResearchReportResponse;
-  bullScore: number;
-  bearScore: number;
+ run: AIResearchRun | null;
+ report: ResearchReportResponse;
+ bullScore: number;
+ bearScore: number;
 }) {
-  const [expanded, setExpanded] = useState(true);
-  const snapshot = extractMarketSnapshot(run);
-  const opinionsCount = Object.keys(report.agent_opinions ?? {}).length;
+ const [expanded, setExpanded] = useState(true);
+ const snapshot = extractMarketSnapshot(run);
+ const opinionsCount = Object.keys(report.agent_opinions ?? {}).length;
 
-  const traceNodes = [
+ const traceNodes = [
     {
-      step: "1. 客观行情取证",
-      status: snapshot ? `${snapshot.source} · 最新 ${snapshot.last_close}` : `${report.facts?.length ?? 0} 条客观事实锚点`,
-      detail: snapshot
+ step: "1. 客观行情取证",
+ status: snapshot ? `${snapshot.source} · 最新 ${snapshot.last_close}` : `${report.facts?.length ?? 0} 条客观事实锚点`,
+ detail: snapshot
         ? `拉取 ${snapshot.bars} 根 K 线（${snapshot.bar_time}），窗口涨跌 ${snapshot.change_pct >= 0 ? "+" : ""}${snapshot.change_pct}% · EMA7(${snapshot.ema7}) vs EMA25(${snapshot.ema25}) · RSI14=${snapshot.rsi14} · 量比 ${snapshot.vol_ratio}x。`
         : (report.facts ?? []).slice(0, 2).join("；") || "基于可观测盘口与价格结构构建基线。",
-      tone: "emerald" as const,
+ tone: "emerald" as const,
     },
     {
-      step: "2. 多维席位核查",
-      status: `${opinionsCount} 席专家独立举证`,
-      detail: Object.values(report.agent_opinions ?? {})
+ step: "2. 多维席位核查",
+ status: `${opinionsCount} 席专家独立举证`,
+ detail: Object.values(report.agent_opinions ?? {})
         .filter((op) => !op.role.includes("多头") && !op.role.includes("空头"))
         .map((op) => `${op.role}(${Math.round((op.confidence ?? 0) * 100)}%)`)
         .join(" · ") || "已完成技术、事件、情绪与基本面风控并行取证。",
-      tone: "blue" as const,
+ tone: "blue" as const,
     },
     {
-      step: "3. 多空辩论收敛",
-      status: `多头 ${bullScore}% vs 空头 ${bearScore}%`,
-      detail: `正反双方围绕关键位完成交叉质询，收敛分歧点并过滤缺少实证支持的单边臆测。`,
-      tone: "amber" as const,
+ step: "3. 多空辩论收敛",
+ status: `多头 ${bullScore}% vs 空头 ${bearScore}%`,
+ detail: `正反双方围绕关键位完成交叉质询，收敛分歧点并过滤缺少实证支持的单边臆测。`,
+ tone: "amber" as const,
     },
     {
-      step: "4. 裁决与风控校准",
-      status: `${report.rating} · 置信 ${Math.round((report.confidence ?? 0) * 100)}% / 不确定性 ${Math.round((report.uncertainty ?? 0.5) * 100)}%`,
-      detail: report.risk_warning || "已完成四层证据隔离并附带明确风险边界。",
-      tone: "crimson" as const,
+ step: "4. 裁决与风控校准",
+ status: `${report.rating} · 置信 ${Math.round((report.confidence ?? 0) * 100)}% / 不确定性 ${Math.round((report.uncertainty ?? 0.5) * 100)}%`,
+ detail: report.risk_warning || "已完成四层证据隔离并附带明确风险边界。",
+ tone: "crimson" as const,
     },
-  ];
+ ];
 
-  return (
+ return (
     <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-card">
       <button
-        type="button"
-        onClick={() => setExpanded((v) => !v)}
-        className="flex w-full items-center justify-between gap-3 px-5 py-3.5 text-left transition hover:bg-surface-hover"
+ type="button"
+ onClick={() => setExpanded((v) => !v)}
+ className="flex w-full items-center justify-between gap-3 px-5 py-3.5 text-left transition hover:bg-surface-hover"
       >
         <div className="flex items-center gap-2">
           <CheckCircle2 className="size-4 text-bull" />
           <span className="font-display text-[14.5px] font-bold text-text">
             推演过程与证据链路溯源
           </span>
-          <span className="rounded border border-border bg-surface px-2 py-0.5 font-mono text-[10.5px] text-text-2">
-            4 步推演闭环 · {snapshot ? "含实盘行情锚点" : `${report.facts?.length ?? 0} 条事实`}
+          <span className="rounded border border-border bg-surface px-2 py-0.5 font-mono text-[11px] text-text-2">
+ 4 步推演闭环 · {snapshot ? "含实盘行情锚点" : `${report.facts?.length ?? 0} 条事实`}
           </span>
         </div>
         <ChevronDown
-          className={cn(
+ className={cn(
             "size-4 text-text-2 transition-transform duration-200",
-            expanded && "rotate-180"
+ expanded && "rotate-180"
           )}
         />
       </button>
@@ -442,11 +442,11 @@ export function ReasoningReplayTimeline({
       <AnimatePresence initial={false}>
         {expanded && (
           <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: "auto" }}
-            exit={{ opacity: 0, height: 0 }}
-            transition={{ duration: 0.2 }}
-            className="overflow-hidden border-t border-border"
+ initial={{ opacity: 0, height: 0 }}
+ animate={{ opacity: 1, height: "auto" }}
+ exit={{ opacity: 0, height: 0 }}
+ transition={{ duration: 0.2 }}
+ className="overflow-hidden border-t border-border"
           >
             <div className="space-y-4 p-5">
               {snapshot && <MarketSnapshotStrip snapshot={snapshot} />}
@@ -454,14 +454,14 @@ export function ReasoningReplayTimeline({
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
                 {traceNodes.map((n) => (
                   <div
-                    key={n.step}
-                    className="rounded-xl border border-border bg-surface p-3.5"
+ key={n.step}
+ className="rounded-xl border border-border bg-surface p-3.5"
                   >
                     <div className="flex items-center justify-between gap-2 font-mono text-[11px]">
                       <span
-                        className={cn(
+ className={cn(
                           "font-semibold",
-                          n.tone === "emerald"
+ n.tone === "emerald"
                             ? "text-bull"
                             : n.tone === "blue"
                             ? "text-info"

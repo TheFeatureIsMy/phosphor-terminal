@@ -46,11 +46,13 @@
   --pa-node-mtf: var(--violet);
 }
 
-/* React Flow 主题适配(容器作用域) */
+/* React Flow 主题适配(容器作用域 — pane 保持透明以免盖住点阵网格) */
 .volt-canvas .react-flow,
-.volt-canvas .react-flow__background,
-.volt-canvas .react-flow__pane {
+.volt-canvas .react-flow__background {
   background: var(--pa-bg) !important;
+}
+.volt-canvas .react-flow__pane {
+  background: transparent !important;
 }
 
 .volt-canvas .react-flow__edge-path {
@@ -77,6 +79,7 @@
 .volt-canvas .react-flow__controls button {
   background: transparent !important;
   border-bottom: 1px solid var(--pa-border) !important;
+  color: var(--pa-text-secondary) !important;
   fill: var(--pa-text-secondary) !important;
 }
 

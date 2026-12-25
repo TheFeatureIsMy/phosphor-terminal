@@ -20,7 +20,7 @@ export function DomainSubNav() {
   return (
     <div className="border-b border-border bg-card/85 px-5 py-2 backdrop-blur-md xl:px-7 2xl:px-8">
       <div className="flex w-full flex-wrap items-center gap-1.5">
-        <span className="mr-1 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-text-3">
+        <span className="volt-eyebrow mr-1">
           {domain.shortLabel}
         </span>
         {subRoutes.map((route) => {
@@ -32,21 +32,21 @@ export function DomainSubNav() {
               to={route.path}
               aria-current={active ? "page" : undefined}
               className={cn(
-                "relative inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[12px] font-medium transition-colors",
+                "relative inline-flex items-center gap-1.5 rounded-[8px] px-2.5 py-1 text-[12px] transition-colors",
                 active
-                  ? "text-on-accent"
-                  : "text-text-2 hover:bg-surface-hover hover:text-text"
+                  ? "font-display font-bold text-on-nav-sel"
+                  : "font-semibold text-text-2 hover:bg-surface hover:text-text"
               )}
             >
               {active && (
                 <motion.span
                   layoutId={`domain-subnav-${domain.id}`}
-                  transition={{ type: "spring", stiffness: 460, damping: 36 }}
-                  className="absolute inset-0 rounded-lg bg-accent shadow-card"
+                  transition={{ type: "spring", stiffness: 480, damping: 36 }}
+                  className="absolute inset-0 rounded-[8px] bg-nav-sel shadow-card"
                 />
               )}
               <Icon className="relative z-10 size-3.5 shrink-0" />
-              <span className="relative z-10 whitespace-nowrap font-semibold">{route.label}</span>
+              <span className="relative z-10 whitespace-nowrap">{route.label}</span>
             </Link>
           );
         })}

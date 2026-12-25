@@ -1,81 +1,105 @@
-import { cn } from "@/lib/utils";
+import type { HTMLAttributes, ReactNode } from "react";
 import { useTheme } from "@/theme/ThemeProvider";
-import { useRef, useState, type HTMLAttributes } from "react";
+import { cn } from "@/lib/utils";
+import { CyberDepthCard } from "./CyberDepthCard";
 
 /**
- * 统一卡片(对应 Swift voltCardSurface / dashboard ProtocolCard):
- * card 底 + 1pt border + 卡片阴影;hover 边框加亮 + 阴影升格 + 浮起 2px。
- * voltBorder = 电光描边变体;spotlight = hover 追光(ReactBits SpotlightCard 融合)。
+ * Dual-Theme Primary Card:
+ * - VOLT Terminal: Matte charcoal (#121216), 14px corners, electric lime border + circuit trace.
+ * - Cyber Terminal Glass: Frosted obsidian glass (rgba(24,24,27,0.56), blur 14px), 8px corners,
+ *   cursor-tracking 360px emerald spotlight, top 1px emerald sheen hairline, optional 3D tilt & violet protocol glass.
  */
 export function VoltCard({
   className,
   voltBorder = false,
+  circuit = false,
   spotlight = false,
+  protocol = false,
   children,
   ...rest
 }: HTMLAttributes<HTMLDivElement> & {
   voltBorder?: boolean;
+  circuit?: boolean;
   spotlight?: boolean;
+  protocol?: boolean;
 }) {
-  const { isDark } = useTheme();
-  const ref = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState({ x: 0, y: 0 });
-  const [spotOpacity, setSpotOpacity] = useState(0);
+  const { isCyber } = useTheme();
+
+  if (isCyber) {
+    return (
+      <CyberDepthCard
+        tilt={voltBorder || spotlight}
+        maxRotation={2.8}
+        sheen={voltBorder || spotlight || !protocol}
+        spotlightColor={protocol ? "rgba(168, 85, 247, 0.11)" : "rgba(0, 255, 157, 0.09)"}
+        className={cn(
+          protocol ? "cyber-card-protocol" : "quant-card rounded-[8px]",
+          voltBorder && "volt-border-card",
+          className
+        )}
+        {...rest}
+      >
+        {children}
+      </CyberDepthCard>
+    );
+  }
 
   return (
     <div
-      ref={ref}
-      onMouseMove={(e) => {
-        if (!spotlight || !ref.current) return;
-        const rect = ref.current.getBoundingClientRect();
-        setPos({ x: e.clientX - rect.left, y: e.clientY - rect.top });
-      }}
-      onMouseEnter={() => spotlight && setSpotOpacity(1)}
-      onMouseLeave={() => spotlight && setSpotOpacity(0)}
       className={cn(
-        "obsidian-hairline relative overflow-hidden rounded-xl border bg-card shadow-card transition-all duration-200",
-        "hover:-translate-y-0.5 hover:shadow-elevated",
-        voltBorder
-          ? isDark
-            ? "border-accent/45 hover:border-accent/65 shadow-[0_0_28px_-8px_var(--glow-accent)]"
-            : "border-accent/35 hover:border-accent/60 shadow-card"
-          : "border-border hover:border-border-hover",
+        "quant-card relative overflow-hidden rounded-[14px]",
+        voltBorder && "volt-border-card",
         className
       )}
       {...rest}
     >
-      {spotlight && (
-        <div
-          className="pointer-events-none absolute inset-0 transition-opacity duration-300"
-          style={{
-            opacity: spotOpacity,
-            background: isDark
-              ? `radial-gradient(480px circle at ${pos.x}px ${pos.y}px, rgba(229, 169, 60, 0.11), transparent 65%)`
-              : `radial-gradient(440px circle at ${pos.x}px ${pos.y}px, rgba(15, 23, 42, 0.03), transparent 65%)`,
-          }}
-        />
+      {circuit && (
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 200 200"
+          fill="none"
+          className="pointer-events-none absolute -bottom-10 -right-8 size-64 opacity-40"
+        >
+          <path
+            d="M10 180 V100 H70 V60 H130 M10 180 H60 M70 100 H140 V140 M130 60 V20 H180 M140 140 H190"
+            stroke="var(--accent)"
+            strokeOpacity="0.22"
+            strokeWidth="1"
+          />
+          <circle cx="70" cy="100" r="3" fill="var(--accent)" fillOpacity="0.55" />
+          <circle cx="130" cy="60" r="3" fill="var(--accent)" fillOpacity="0.55" />
+          <circle cx="140" cy="140" r="3" fill="var(--violet)" fillOpacity="0.55" />
+        </svg>
       )}
       {children}
     </div>
   );
 }
 
-/** 卡片小标题(accent 图标 + mono 大写标签)— 对应 Swift ProtocolCardTitle */
+/** Card section header adapting cleanly between VOLT Archivo bold & Cyber Instrument Sans */
 export function VoltCardTitle({
   icon,
   children,
   className,
 }: {
-  icon?: React.ReactNode;
-  children: React.ReactNode;
+  icon?: ReactNode;
+  children: ReactNode;
   className?: string;
 }) {
+  const { isCyber } = useTheme();
   return (
-    <div className={cn("flex items-center gap-2.5", className)}>
-      {icon && <span className="text-accent-text [&>svg]:size-4">{icon}</span>}
-      <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
-        {children}
-      </span>
+    <div className={cn("flex items-center gap-2 font-sans", className)}>
+      {icon && (
+        <span
+          className={cn(
+            "inline-flex size-5 items-center justify-center bg-accent-soft text-accent-text [&>svg]:size-3.5",
+            isCyber ? "rounded-[2px] border border-accent/25" : "rounded-[6px]"
+          )}
+        >
+          {icon}
+        </span>
+      )}
+      <span className="font-display text-[14px] font-bold tracking-tight text-text">{children}</span>
     </div>
   );
 }

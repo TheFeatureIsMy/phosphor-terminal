@@ -1,0 +1,640 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AlphaLoop 核心交易数据模型</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Space+Grotesk:wght@400;500;600&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&family=Noto+Serif:ital@0;1&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      color-scheme: light;
+      --paper: #fafaf7;
+      --paper-2: #eff0f3;
+      --node: #ffffff;
+      --ink: #16181c;
+      --muted: #4a5058;
+      --soft: #5f6670;
+      --rule: rgba(22,24,28,0.12);
+      --rule-solid: #d8dadf;
+      --accent: #5a7a00;
+      --accent-tint: rgba(216,255,61,0.22);
+      --link: #6b54e8;
+      --font-sans: 'Space Grotesk', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+      --font-serif: 'Instrument Serif', 'Noto Serif', 'Songti SC', serif;
+      --font-mono: 'Geist Mono', ui-monospace, 'SFMono-Regular', monospace;
+    }
+    html:has(#theme-dark:checked) {
+      color-scheme: dark;
+      --paper: #0a0a0c;
+      --paper-2: #121216;
+      --node: #121216;
+      --ink: #f5f6f8;
+      --muted: #9ba0ae;
+      --soft: #8a9099;
+      --rule: rgba(245,246,248,0.12);
+      --rule-solid: #3a3a44;
+      --accent: #d8ff3d;
+      --accent-tint: rgba(216,255,61,0.12);
+      --link: #8b7cff;
+    }
+    body {
+      background: var(--paper);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      min-height: 100vh;
+      padding: 48px 32px 32px;
+    }
+    .page { max-width: 1440px; margin: 0 auto; }
+    .masthead { display: grid; grid-template-columns: 1fr auto; gap: 32px; align-items: end; margin-bottom: 32px; }
+    .eyebrow {
+      color: var(--muted);
+      font-family: var(--font-mono);
+      font-size: 10px;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      margin-bottom: 12px;
+    }
+    h1 {
+      font-family: var(--font-serif);
+      font-size: 40px;
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      line-height: 1.12;
+    }
+    .subtitle { max-width: 760px; margin-top: 12px; color: var(--muted); font-size: 14px; line-height: 1.7; }
+    .theme-switch { display: flex; border: 1px solid var(--rule-solid); border-radius: 6px; padding: 4px; gap: 4px; }
+    body > input[name="theme"] { position: absolute; opacity: 0; pointer-events: none; }
+    .theme-switch label {
+      cursor: pointer;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 8px 12px;
+      border-radius: 4px;
+    }
+    .theme-switch input:focus-visible + label { outline: 2px solid var(--link); outline-offset: 2px; }
+    html:has(#theme-light:checked) label[for="theme-light"],
+    html:has(#theme-dark:checked) label[for="theme-dark"] { background: var(--accent-tint); color: var(--ink); }
+    .toc { display: flex; flex-wrap: wrap; gap: 8px 24px; padding: 16px 0 24px; border-top: 1px solid var(--rule); }
+    .toc a { color: var(--muted); font-size: 12px; text-decoration: none; }
+    .toc a:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
+    .diagram-section { padding-top: 32px; margin-top: 32px; border-top: 1px solid var(--rule); min-width: 0; }
+    .section-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px; margin-bottom: 16px; }
+    .section-index { color: var(--accent); font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.12em; }
+    h2 { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; }
+    .section-note { color: var(--muted); font-size: 12px; line-height: 1.6; margin-bottom: 16px; }
+    .diagram-container { width: 100%; overflow-x: auto; }
+    svg { display: block; width: 100%; min-width: 1280px; }
+    .canvas { fill: var(--paper); }
+    .connector { fill: none; stroke: var(--muted); stroke-width: 1; }
+    .connector.logical { stroke-dasharray: 5,4; }
+    .entity .node-mask { fill: var(--paper); }
+    .entity .node-box { fill: var(--node); stroke: var(--muted); stroke-width: 1; }
+    .entity.focal .node-box { fill: var(--accent-tint); stroke: var(--accent); stroke-width: 1.2; }
+    .entity .header-rule { stroke: var(--rule-solid); stroke-width: 0.8; }
+    .entity .entity-tag { fill: none; stroke: var(--rule-solid); stroke-width: 0.8; }
+    .entity .entity-tag-text { fill: var(--soft); font-family: var(--font-mono); font-size: 7px; font-weight: 500; letter-spacing: 0.08em; }
+    .entity .entity-name { fill: var(--ink); font-family: var(--font-sans); font-size: 12px; font-weight: 600; }
+    .entity.focal .entity-name { fill: var(--ink); }
+    .entity .field { fill: var(--muted); font-family: var(--font-mono); font-size: 9px; font-weight: 400; }
+    .cardinality rect { fill: var(--paper); }
+    .cardinality text { fill: var(--soft); font-family: var(--font-mono); font-size: 8px; letter-spacing: 0.06em; text-anchor: middle; }
+    .legend-rule { stroke: var(--rule); stroke-width: 0.8; }
+    .legend text { fill: var(--muted); font-family: var(--font-mono); font-size: 8px; letter-spacing: 0.08em; }
+    .legend .legend-title { letter-spacing: 0.14em; }
+    .model-notes { display: grid; grid-template-columns: 1.2fr 1fr; gap: 32px; margin-top: 48px; padding: 24px 0; border-top: 1px solid var(--rule-solid); }
+    .model-notes h3 { font-size: 14px; font-weight: 600; margin-bottom: 8px; }
+    .model-notes p, .model-notes li { color: var(--muted); font-size: 12px; line-height: 1.7; }
+    .model-notes ul { padding-left: 18px; }
+    footer { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--rule); color: var(--muted); font-family: var(--font-mono); font-size: 9px; line-height: 1.7; overflow-wrap: anywhere; }
+    @media (max-width: 720px) {
+      body { padding: 32px 20px; }
+      .masthead { grid-template-columns: 1fr; align-items: start; }
+      h1 { font-size: 32px; }
+      .theme-switch { justify-self: start; }
+      .model-notes { grid-template-columns: 1fr; }
+    }
+    @media print {
+      body { padding: 0; }
+      .theme-switch, .toc { display: none; }
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; }
+      .diagram-section { break-before: page; }
+    }
+  </style>
+</head>
+<body>
+  <input type="radio" name="theme" id="theme-light" checked>
+  <input type="radio" name="theme" id="theme-dark">
+  <main class="page">
+    <header class="masthead">
+      <div>
+        <p class="eyebrow">AlphaLoop · Logical Data Model · v2.5</p>
+        <h1>核心交易数据模型</h1>
+        <p class="subtitle">从策略版本到信号快照、风控决策与执行账本。实体和字段以当前 SQLAlchemy 模型为准，关系区分数据库外键与逻辑 UUID 引用。</p>
+      </div>
+      <div class="theme-switch" role="group" aria-label="图表主题">
+        <label for="theme-light">VOLT Daylight</label>
+        <label for="theme-dark">VOLT Terminal</label>
+      </div>
+    </header>
+    <nav class="toc" aria-label="ER 图目录">
+      <a href="#overview">01 · 核心交易总览</a>
+      <a href="#strategy-risk">02 · 策略版本与风控绑定</a>
+      <a href="#signal-decision">03 · 信号快照与交易决策</a>
+      <a href="#execution-ledger">04 · 执行账本与订单物化</a>
+    </nav>
+
+    <section class="diagram-section" id="overview">
+      <div class="section-heading"><span class="section-index">01 / OVERVIEW</span><h2>核心交易总览</h2></div>
+      <p class="section-note">策略版本启动运行实例，交易意图经过风控后进入 Freqtrade 执行；执行账本是可重建订单事实的核心。</p>
+      <div class="diagram-container">
+        <svg viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="alphaloop-core-er-overview-title alphaloop-core-er-overview-desc">
+          <title id="alphaloop-core-er-overview-title">AlphaLoop 核心交易总览</title>
+          <desc id="alphaloop-core-er-overview-desc">展示策略、策略版本、运行实例、交易意图、风控决策、Freqtrade 运行、执行账本与执行订单之间的关系和基数。</desc>
+          <defs>
+            <marker id="overview-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="var(--muted)"/></marker>
+            <marker id="overview-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="var(--accent)"/></marker>
+            <marker id="overview-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="var(--link)"/></marker>
+          </defs>
+          <rect class="canvas" width="1280" height="720"/>
+
+          <g aria-label="关系连线">
+            <path class="connector" d="M432 120 H480"/>
+            <path class="connector" d="M800 120 H848"/>
+            <path class="connector" d="M1008 200 V248"/>
+            <path class="connector" d="M1168 160 H1192 Q1200 160 1200 168 V528 Q1200 536 1192 536 H1168"/>
+            <path class="connector" d="M848 536 H800"/>
+            <path class="connector logical" d="M848 328 H800"/>
+            <path class="connector logical" d="M480 328 H432"/>
+            <path class="connector logical" d="M900 200 V208 Q900 216 892 216 H608 Q600 216 600 224 V248"/>
+          </g>
+          <g class="cardinality" aria-label="关系基数">
+            <rect x="436" y="100" width="16" height="12" rx="2"/><text x="444" y="109">1</text>
+            <rect x="460" y="100" width="16" height="12" rx="2"/><text x="468" y="109">N</text>
+            <rect x="804" y="100" width="16" height="12" rx="2"/><text x="812" y="109">1</text>
+            <rect x="828" y="100" width="16" height="12" rx="2"/><text x="836" y="109">N</text>
+            <rect x="1020" y="204" width="16" height="12" rx="2"/><text x="1028" y="213">1</text>
+            <rect x="1020" y="224" width="16" height="12" rx="2"/><text x="1028" y="233">N</text>
+            <rect x="1172" y="140" width="16" height="12" rx="2"/><text x="1180" y="149">1</text>
+            <rect x="1172" y="516" width="16" height="12" rx="2"/><text x="1180" y="525">N</text>
+            <rect x="828" y="516" width="16" height="12" rx="2"/><text x="836" y="525">1</text>
+            <rect x="804" y="516" width="16" height="12" rx="2"/><text x="812" y="525">N</text>
+            <rect x="828" y="308" width="16" height="12" rx="2"/><text x="836" y="317">N</text>
+            <rect x="804" y="308" width="16" height="12" rx="2"/><text x="812" y="317">1</text>
+            <rect x="460" y="308" width="16" height="12" rx="2"/><text x="468" y="317">1</text>
+            <rect x="436" y="308" width="16" height="12" rx="2"/><text x="444" y="317">N</text>
+            <rect x="912" y="204" width="16" height="12" rx="2"/><text x="920" y="213">1</text>
+            <rect x="612" y="224" width="16" height="12" rx="2"/><text x="620" y="233">N</text>
+          </g>
+
+          <g class="entity" transform="translate(112 40)">
+            <rect class="node-mask" width="320" height="160" rx="6"/><rect class="node-box" width="320" height="160" rx="6"/>
+            <rect class="entity-tag" x="8" y="8" width="44" height="12" rx="2"/><text class="entity-tag-text" x="30" y="17" text-anchor="middle">ENTITY</text>
+            <text class="entity-name" x="16" y="40">strategies_v2</text><line class="header-rule" x1="0" y1="52" x2="320" y2="52"/>
+            <text class="field" x="16" y="72"># id UUID</text><text class="field" x="16" y="88">name VARCHAR(128)</text>
+            <text class="field" x="16" y="104">strategy_type VARCHAR(64)</text><text class="field" x="16" y="120">source_type VARCHAR(64)</text>
+            <text class="field" x="16" y="136">status VARCHAR(16)</text><text class="field" x="16" y="152">created_at TIMESTAMPTZ</text>
+          </g>
+          <g class="entity focal" transform="translate(480 40)">
+            <rect class="node-mask" width="320" height="160" rx="6"/><rect class="node-box" width="320" height="160" rx="6"/>
+            <rect class="entity-tag" x="8" y="8" width="44" height="12" rx="2"/><text class="entity-tag-text" x="30" y="17" text-anchor="middle">ENTITY</text>
+            <text class="entity-name" x="16" y="40">strategy_versions</text><line class="header-rule" x1="0" y1="52" x2="320" y2="52"/>
+            <text class="field" x="16" y="72"># id UUID</text><text class="field" x="16" y="88">→ strategy_id UUID</text>
+            <text class="field" x="16" y="104">version_no INTEGER</text><text class="field" x="16" y="120">status VARCHAR(24)</text>
+            <text class="field" x="16" y="136">rule_dsl JSONB</text><text class="field" x="16" y="152">dsl_hash VARCHAR(128)</text>
+          </g>
+          <g class="entity" transform="translate(848 40)">
+            <rect class="node-mask" width="320" height="160" rx="6"/><rect class="node-box" width="320" height="160" rx="6"/>
+            <rect class="entity-tag" x="8" y="8" width="44" height="12" rx="2"/><text class="entity-tag-text" x="30" y="17" text-anchor="middle">ENTITY</text>
+            <text class="entity-name" x="16" y="40">strategy_runs</text><line class="header-rule" x1="0" y1="52" x2="320" y2="52"/>
+            <text class="field" x="16" y="72"># id UUID</text><text class="field" x="16" y="88">→ strategy_version_id UUID</text>
+            <text class="field" x="16" y="104">→ capital_pool_id UUID?</text><text class="field" x="16" y="120">mode VARCHAR(16)</text>
+            <text class="field" x="16" y="136">status VARCHAR(32)</text><text class="field" x="16" y="152">created_at TIMESTAMPTZ</text>
+          </g>
+          <g class="entity" transform="translate(112 248)">
+            <rect class="node-mask" width="320" height="160" rx="6"/><rect class="node-box" width="320" height="160" rx="6"/>
+            <rect class="entity-tag" x="8" y="8" width="44" height="12" rx="2"/><text class="entity-tag-text" x="30" y="17" text-anchor="middle">ENTITY</text>
+            <text class="entity-name" x="16" y="40">execution_orders</text><line class="header-rule" x1="0" y1="52" x2="320" y2="52"/>
+            <text class="field" x="16" y="72"># id UUID</text><text class="field" x="16" y="88">→ latest_ledger_event_id UUID · logical</text>
+            <text class="field" x="16" y="104">→ strategy_run_id UUID?</text><text class="field" x="16" y="120">source_order_id VARCHAR(256)</text>
+            <text class="field" x="16" y="136">symbol VARCHAR(32)</text><text class="field" x="16" y="152">status VARCHAR(16)</text>
+          </g>
+          <g class="entity focal" transform="translate(480 248)">
+            <rect class="node-mask" width="320" height="160" rx="6"/><rect class="node-box" width="320" height="160" rx="6"/>
+            <rect class="entity-tag" x="8" y="8" width="44" height="12" rx="2"/><text class="entity-tag-text" x="30" y="17" text-anchor="middle">ENTITY</text>
+            <text class="entity-name" x="16" y="40">execution_ledger_events</text><line class="header-rule" x1="0" y1="52" x2="320" y2="52"/>
+            <text class="field" x="16" y="72"># id + event_time PK</text><text class="field" x="16" y="88">event_type VARCHAR(64)</text>
+            <text class="field" x="16" y="104">source_system VARCHAR(32)</text><text class="field" x="16" y="120">event_hash VARCHAR(128)</text>
+            <text class="field" x="16" y="136">→ strategy_run_id UUID · logical</text><text class="field" x="16" y="152">normalized_payload JSONB</text>
+          </g>
+          <g class="entity" transform="translate(848 248)">
+            <rect class="node-mask" width="320" height="160" rx="6"/><rect class="node-box" width="320" height="160" rx="6"/>
+            <rect class="entity-tag" x="8" y="8" width="44" height="12" rx="2"/><text class="entity-tag-text" x="30" y="17" text-anchor="middle">ENTITY</text>
+            <text class="entity-name" x="16" y="40">freqtrade_runs</text><line class="header-rule" x1="0" y1="52" x2="320" y2="52"/>
+            <text class="field" x="16" y="72"># id UUID</text><text class="field" x="16" y="88">→ strategy_run_id UUID</text>
+            <text class="field" x="16" y="104">rule_package_hash VARCHAR(128)</text><text class="field" x="16" y="120">status VARCHAR(32)</text>
+            <text class="field" x="16" y="136">last_heartbeat_at TIMESTAMPTZ</text><text class="field" x="16" y="152">api_base_url VARCHAR(256)</text>
+          </g>
+          <g class="entity" transform="translate(480 456)">
+            <rect class="node-mask" width="320" height="160" rx="6"/><rect class="node-box" width="320" height="160" rx="6"/>
+            <rect class="entity-tag" x="8" y="8" width="44" height="12" rx="2"/><text class="entity-tag-text" x="30" y="17" text-anchor="middle">ENTITY</text>
+            <text class="entity-name" x="16" y="40">risk_decisions</text><line class="header-rule" x1="0" y1="52" x2="320" y2="52"/>
+            <text class="field" x="16" y="72"># id UUID</text><text class="field" x="16" y="88">→ trade_intent_id UUID?</text>
+            <text class="field" x="16" y="104">→ strategy_run_id UUID?</text><text class="field" x="16" y="120">decision VARCHAR(32)</text>
+            <text class="field" x="16" y="136">final_position_pct NUMERIC</text><text class="field" x="16" y="152">risk_checks JSONB</text>
+          </g>
+          <g class="entity" transform="translate(848 456)">
+            <rect class="node-mask" width="320" height="160" rx="6"/><rect class="node-box" width="320" height="160" rx="6"/>
+            <rect class="entity-tag" x="8" y="8" width="44" height="12" rx="2"/><text class="entity-tag-text" x="30" y="17" text-anchor="middle">ENTITY</text>
+            <text class="entity-name" x="16" y="40">trade_intents</text><line class="header-rule" x1="0" y1="52" x2="320" y2="52"/>
+            <text class="field" x="16" y="72"># id UUID</text><text class="field" x="16" y="88">→ strategy_run_id UUID</text>
+            <text class="field" x="16" y="104">→ strategy_version_id UUID</text><text class="field" x="16" y="120">feature_snapshot_id UUID · logical</text>
+            <text class="field" x="16" y="136">symbol VARCHAR(32)</text><text class="field" x="16" y="152">status VARCHAR(16)</text>
+          </g>
+
+          <g class="legend">
+            <line class="legend-rule" x1="40" y1="652" x2="1240" y2="652"/>
+            <text class="legend-title" x="40" y="680">LEGEND</text>
+            <line class="connector" x1="120" y1="676" x2="156" y2="676"/><text x="168" y="680">PHYSICAL FK</text>
+            <line class="connector logical" x1="288" y1="676" x2="324" y2="676"/><text x="336" y="680">LOGICAL UUID REF</text>
+            <text x="520" y="680"># PRIMARY KEY</text><text x="680" y="680">→ FOREIGN KEY / REFERENCE</text>
+            <text x="960" y="680">1 / N / 0..1 · CARDINALITY</text>
+          </g>
+        </svg>
+      </div>
+    </section>
+
+    <section class="diagram-section" id="strategy-risk">
+      <div class="section-heading"><span class="section-index">02 / STRATEGY &amp; RISK</span><h2>策略版本与风控绑定</h2></div>
+      <p class="section-note">策略身份、画布草稿、DSL 版本和执行绑定分离；同一策略版本按运行模式绑定唯一的风控版本与资金池。</p>
+      <div class="diagram-container">
+        <svg viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="alphaloop-core-er-strategy-title alphaloop-core-er-strategy-desc">
+          <title id="alphaloop-core-er-strategy-title">策略版本与风控绑定</title>
+          <desc id="alphaloop-core-er-strategy-desc">展示策略身份、画布草稿、策略版本、DSL 历史、风控策略版本、资金池及运行模式绑定之间的外键关系。</desc>
+          <defs>
+            <marker id="strategy-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="var(--muted)"/></marker>
+            <marker id="strategy-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="var(--accent)"/></marker>
+            <marker id="strategy-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="var(--link)"/></marker>
+          </defs>
+          <rect class="canvas" width="1280" height="720"/>
+
+          <g aria-label="关系连线">
+            <path class="connector" d="M432 120 H480"/>
+            <path class="connector" d="M800 120 H848"/>
+            <path class="connector" d="M272 200 V248"/>
+            <path class="connector" d="M640 200 V248"/>
+            <path class="connector" d="M800 328 H848"/>
+            <path class="connector" d="M640 408 V456"/>
+            <path class="connector" d="M1008 408 V456"/>
+          </g>
+          <g class="cardinality" aria-label="关系基数">
+            <rect x="436" y="100" width="16" height="12" rx="2"/><text x="444" y="109">1</text>
+            <rect x="460" y="100" width="16" height="12" rx="2"/><text x="468" y="109">N</text>
+            <rect x="804" y="100" width="16" height="12" rx="2"/><text x="812" y="109">1</text>
+            <rect x="828" y="100" width="16" height="12" rx="2"/><text x="836" y="109">N</text>
+            <rect x="284" y="204" width="16" height="12" rx="2"/><text x="292" y="213">1</text>
+            <rect x="284" y="224" width="32" height="12" rx="2"/><text x="300" y="233">0..1</text>
+            <rect x="652" y="204" width="16" height="12" rx="2"/><text x="660" y="213">1</text>
+            <rect x="652" y="224" width="16" height="12" rx="2"/><text x="660" y="233">N</text>
+            <rect x="804" y="308" width="16" height="12" rx="2"/><text x="812" y="317">N</text>
+            <rect x="828" y="308" width="16" height="12" rx="2"/><text x="836" y="317">1</text>
+            <rect x="652" y="412" width="16" height="12" rx="2"/><text x="660" y="421">N</text>
+            <rect x="652" y="432" width="16" height="12" rx="2"/><text x="660" y="441">1</text>
+            <rect x="1020" y="412" width="16" height="12" rx="2"/><text x="1028" y="421">N</text>
+            <rect x="1020" y="432" width="16" height="12" rx="2"/><text x="1028" y="441">1</text>
+          </g>
+
+          <g class="entity" transform="translate(112 40)">
+            <rect class="node-mask" width="320" height="160" rx="6"/><rect class="node-box" width="320" height="160" rx="6"/>
+            <rect class="entity-tag" x="8" y="8" width="44" height="12" rx="2"/><text class="entity-tag-text" x="30" y="17" text-anchor="middle">ENTITY</text>
+            <text class="entity-name" x="16" y="40">strategies_v2</text><line class="header-rule" x1="0" y1="52" x2="320" y2="52"/>
+            <text class="field" x="16" y="72"># id UUID</text><text class="field" x="16" y="88">name VARCHAR(128)</text>
+            <text class="field" x="16" y="104">strategy_type VARCHAR(64)</text><text class="field" x="16" y="120">source_type VARCHAR(64)</text>
+            <text class="field" x="16" y="136">status VARCHAR(16)</text><text class="field" x="16" y="152">updated_at TIMESTAMPTZ</text>
+          </g>
+          <g class="entity focal" transform="translate(480 40)">
+            <rect class="node-mask" width="320" height="160" rx="6"/><rect class="node-box" width="320" height="160" rx="6"/>
+            <rect class="entity-tag" x="8" y="8" width="44" height="12" rx="2"/><text class="entity-tag-text" x="30" y="17" text-anchor="middle">ENTITY</text>
+            <text class="entity-name" x="16" y="40">strategy_versions</text><line class="header-rule" x1="0" y1="52" x2="320" y2="52"/>
+            <text class="field" x="16" y="72"># id UUID</text><text class="field" x="16" y="88">→ strategy_id UUID</text>
+            <text class="field" x="16" y="104">version_no INTEGER</text><text class="field" x="16" y="120">dsl_version VARCHAR(8)</text>
+            <text class="field" x="16" y="136">rule_dsl JSONB</text><text class="field" x="16" y="152">UNIQUE(strategy_id, version_no)</text>
+          </g>
+          <g class="entity" transform="translate(848 40)">
+            <rect class="node-mask" width="320" height="160" rx="6"/><rect class="node-box" width="320" height="160" rx="6"/>
+            <rect class="entity-tag" x="8" y="8" width="44" height="12" rx="2"/><text class="entity-tag-text" x="30" y="17" text-anchor="middle">ENTITY</text>
+            <text class="entity-name" x="16" y="40">strategy_rule_dsl_versions</text><line class="header-rule" x1="0" y1="52" x2="320" y2="52"/>
+            <text class="field" x="16" y="72"># id UUID</text><text class="field" x="16" y="88">→ strategy_version_id UUID</text>
+            <text class="field" x="16" y="104">dsl_version VARCHAR(8)</text><text class="field" x="16" y="120">rule_dsl JSONB</text>
+            <text class="field" x="16" y="136">validation_result JSONB?</text><text class="field" x="16" y="152">validator_version VARCHAR(8)</text>
+          </g>
+          <g class="entity" transform="translate(112 248)">
+            <rect class="node-mask" width="320" height="160" rx="6"/><rect class="node-box" width="320" height="160" rx="6"/>
+            <rect class="entity-tag" x="8" y="8" width="44" height="12" rx="2"/><text class="entity-tag-text" x="30" y="17" text-anchor="middle">ENTITY</text>
+            <text class="entity-name" x="16" y="40">canvas_drafts</text><line class="header-rule" x1="0" y1="52" x2="320" y2="52"/>
+            <text class="field" x="16" y="72"># id UUID</text><text class="field" x="16" y="88">→ strategy_id UUID · unique</text>
+            <text class="field" x="16" y="104">graph JSONB</text><text class="field" x="16" y="120">dsl JSONB?</text>
+            <text class="field" x="16" y="136">dsl_hash VARCHAR(128)?</text><text class="field" x="16" y="152">updated_by VARCHAR(128)</text>
+          </g>
+          <g class="entity focal" transform="translate(480 248)">
+            <rect class="node-mask" width="320" height="160" rx="6"/><rect class="node-box" width="320" height="160" rx="6"/>
+            <rect class="entity-tag" x="8" y="8" width="44" height="12" rx="2"/><text class="entity-tag-text" x="30" y="17" text-anchor="middle">ENTITY</text>
+            <text class="entity-name" x="16" y="40">strategy_risk_policy_bindings</text><line class="header-rule" x1="0" y1="52" x2="320" y2="52"/>
+            <text class="field" x="16" y="72"># id UUID</text><text class="field" x="16" y="88">→ strategy_version_id UUID</text>
+            <text class="field" x="16" y="104">→ risk_policy_version_id UUID</text><text class="field" x="16" y="120">→ capital_pool_id UUID</text>
+            <text class="field" x="16" y="136">mode VARCHAR(16)</text><text class="field" x="16" y="152">UNIQUE(strategy_version_id, mode)</text>
+          </g>
+          <g class="entity" transform="translate(848 248)">
+            <rect class="node-mask" width="320" height="160" rx="6"/><rect class="node-box" width="320" height="160" rx="6"/>
+            <rect class="entity-tag" x="8" y="8" width="44" height="12" rx="2"/><text class="entity-tag-text" x="30" y="17" text-anchor="middle">ENTITY</text>
+            <text class="entity-name" x="16" y="40">risk_policy_versions</text><line class="header-rule" x1="0" y1="52" x2="320" y2="52"/>
+            <text class="field" x="16" y="72"># id UUID</text><text class="field" x="16" y="88">→ risk_policy_id UUID</text>
+            <text class="field" x="16" y="104">version_no INTEGER</text><text class="field" x="16" y="120">policy_json JSONB</text>
+            <text class="field" x="16" y="136">policy_hash VARCHAR(128)</text><text class="field" x="16" y="152">status VARCHAR(16)</text>
+          </g>
+          <g class="entity" transform="translate(480 456)">
+            <rect class="node-mask" width="320" height="160" rx="6"/><rect class="node-box" width="320" height="160" rx="6"/>
+            <rect class="entity-tag" x="8" y="8" width="44" height="12" rx="2"/><text class="entity-tag-text" x="30" y="17" text-anchor="middle">ENTITY</text>
+            <text class="entity-name" x="16" y="40">capital_pools</text><line class="header-rule" x1="0" y1="52" x2="320" y2="52"/>
+            <text class="field" x="16" y="72"># id UUID</text><text class="field" x="16" y="88">name VARCHAR(128)</text>
+            <text class="field" x="16" y="104">pool_type VARCHAR(24)</text><text class="field" x="16" y="120">total_budget NUMERIC(20,8)</text>
+            <text class="field" x="16" y="136">requires_human_confirm BOOLEAN</text><text class="field" x="16" y="152">emergency_stop BOOLEAN</text>
+          </g>
+          <g class="entity" transform="translate(848 456)">
+            <rect class="node-mask" width="320" height="160" rx="6"/><rect class="node-box" width="320" height="160" rx="6"/>
+            <rect class="entity-tag" x="8" y="8" width="44" height="12" rx="2"/><text class="entity-tag-text" x="30" y="17" text-anchor="middle">ENTITY</text>
+            <text class="entity-name" x="16" y="40">risk_policies</text><line class="header-rule" x1="0" y1="52" x2="320" y2="52"/>
+            <text class="field" x="16" y="72"># id UUID</text><text class="field" x="16" y="88">name VARCHAR(128)</text>
+            <text class="field" x="16" y="104">policy_type VARCHAR(24)</text><text class="field" x="16" y="120">status VARCHAR(16)</text>
+            <text class="field" x="16" y="136">created_at TIMESTAMPTZ</text><text class="field" x="16" y="152">updated_at TIMESTAMPTZ</text>
+          </g>
+
+          <g class="legend">
+            <line class="legend-rule" x1="40" y1="652" x2="1240" y2="652"/>
+            <text class="legend-title" x="40" y="680">LEGEND</text>
+            <line class="connector" x1="120" y1="676" x2="156" y2="676"/><text x="168" y="680">PHYSICAL FK</text>
+            <line class="connector logical" x1="288" y1="676" x2="324" y2="676"/><text x="336" y="680">LOGICAL UUID REF</text>
+            <text x="520" y="680"># PRIMARY KEY</text><text x="680" y="680">→ FOREIGN KEY / REFERENCE</text>
+            <text x="960" y="680">1 / N / 0..1 · CARDINALITY</text>
+          </g>
+        </svg>
+      </div>
+    </section>
+
+    <section class="diagram-section" id="signal-decision">
+      <div class="section-heading"><span class="section-index">03 / SIGNAL &amp; DECISION</span><h2>信号快照与交易决策</h2></div>
+      <p class="section-note">SignalIdentity 是跨分区表的稳定引用点；交易意图冻结信号上下文，并保留风控决策与特征快照关联。</p>
+      <div class="diagram-container">
+        <svg viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="alphaloop-core-er-signal-title alphaloop-core-er-signal-desc">
+          <title id="alphaloop-core-er-signal-title">信号快照与交易决策</title>
+          <desc id="alphaloop-core-er-signal-desc">展示信号身份、分区信号、载荷、证据、交易意图信号快照、特征快照、交易意图和风控决策之间的关系。</desc>
+          <defs>
+            <marker id="signal-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="var(--muted)"/></marker>
+            <marker id="signal-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="var(--accent)"/></marker>
+            <marker id="signal-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="var(--link)"/></marker>
+          </defs>
+          <rect class="canvas" width="1280" height="720"/>
+
+          <g aria-label="关系连线">
+            <path class="connector logical" d="M432 120 H480"/>
+            <path class="connector" d="M800 120 H848"/>
+            <path class="connector" d="M520 200 V208 Q520 216 512 216 H200 Q192 216 192 224 V248"/>
+            <path class="connector" d="M640 200 V248"/>
+            <path class="connector" d="M800 328 H848"/>
+            <path class="connector" d="M1000 408 V412 Q1000 420 992 420 H308 Q300 420 300 428 V456"/>
+            <path class="connector" d="M700 456 V440 Q700 432 708 432 H1092 Q1100 432 1100 440 V408"/>
+          </g>
+          <g class="cardinality" aria-label="关系基数">
+            <rect x="436" y="100" width="16" height="12" rx="2"/><text x="444" y="109">N</text>
+            <rect x="460" y="100" width="16" height="12" rx="2"/><text x="468" y="109">1</text>
+            <rect x="804" y="100" width="16" height="12" rx="2"/><text x="812" y="109">1</text>
+            <rect x="816" y="128" width="32" height="12" rx="2"/><text x="832" y="137">0..1</text>
+            <rect x="532" y="204" width="16" height="12" rx="2"/><text x="540" y="213">1</text>
+            <rect x="204" y="224" width="16" height="12" rx="2"/><text x="212" y="233">N</text>
+            <rect x="652" y="204" width="16" height="12" rx="2"/><text x="660" y="213">1</text>
+            <rect x="652" y="224" width="16" height="12" rx="2"/><text x="660" y="233">N</text>
+            <rect x="804" y="308" width="16" height="12" rx="2"/><text x="812" y="317">N</text>
+            <rect x="828" y="308" width="16" height="12" rx="2"/><text x="836" y="317">1</text>
+            <rect x="1012" y="408" width="16" height="12" rx="2"/><text x="1020" y="417">1</text>
+            <rect x="312" y="432" width="16" height="12" rx="2"/><text x="320" y="441">N</text>
+            <rect x="1112" y="408" width="16" height="12" rx="2"/><text x="1120" y="417">1</text>
+            <rect x="712" y="432" width="16" height="12" rx="2"/><text x="720" y="441">N</text>
+          </g>
+
+          <g class="entity" transform="translate(112 40)">
+            <rect class="node-mask" width="320" height="160" rx="6"/><rect class="node-box" width="320" height="160" rx="6"/>
+            <rect class="entity-tag" x="8" y="8" width="44" height="12" rx="2"/><text class="entity-tag-text" x="30" y="17" text-anchor="middle">ENTITY</text>
+            <text class="entity-name" x="16" y="40">signals · partitioned</text><line class="header-rule" x1="0" y1="52" x2="320" y2="52"/>
+            <text class="field" x="16" y="72"># id + created_at PK</text><text class="field" x="16" y="88">source_type VARCHAR(64)</text>
+            <text class="field" x="16" y="104">symbol VARCHAR(32)</text><text class="field" x="16" y="120">direction VARCHAR(16)</text>
+            <text class="field" x="16" y="136">confidence NUMERIC(6,4)</text><text class="field" x="16" y="152">status VARCHAR(32)</text>
+          </g>
+          <g class="entity focal" transform="translate(480 40)">
+            <rect class="node-mask" width="320" height="160" rx="6"/><rect class="node-box" width="320" height="160" rx="6"/>
+            <rect class="entity-tag" x="8" y="8" width="44" height="12" rx="2"/><text class="entity-tag-text" x="30" y="17" text-anchor="middle">ENTITY</text>
+            <text class="entity-name" x="16" y="40">signal_identity</text><line class="header-rule" x1="0" y1="52" x2="320" y2="52"/>
+            <text class="field" x="16" y="72"># id UUID</text><text class="field" x="16" y="88">created_at TIMESTAMPTZ</text>
+          </g>
+          <g class="entity" transform="translate(848 40)">
+            <rect class="node-mask" width="320" height="160" rx="6"/><rect class="node-box" width="320" height="160" rx="6"/>
+            <rect class="entity-tag" x="8" y="8" width="44" height="12" rx="2"/><text class="entity-tag-text" x="30" y="17" text-anchor="middle">ENTITY</text>
+            <text class="entity-name" x="16" y="40">signal_payloads</text><line class="header-rule" x1="0" y1="52" x2="320" y2="52"/>
+            <text class="field" x="16" y="72">#→ signal_id UUID</text><text class="field" x="16" y="88">reasoning TEXT?</text>
+            <text class="field" x="16" y="104">structured_output JSONB?</text><text class="field" x="16" y="120">raw_output JSONB?</text>
+            <text class="field" x="16" y="136">trigger_condition JSONB?</text><text class="field" x="16" y="152">current_state JSONB?</text>
+          </g>
+          <g class="entity" transform="translate(112 248)">
+            <rect class="node-mask" width="320" height="160" rx="6"/><rect class="node-box" width="320" height="160" rx="6"/>
+            <rect class="entity-tag" x="8" y="8" width="44" height="12" rx="2"/><text class="entity-tag-text" x="30" y="17" text-anchor="middle">ENTITY</text>
+            <text class="entity-name" x="16" y="40">signal_evidence</text><line class="header-rule" x1="0" y1="52" x2="320" y2="52"/>
+            <text class="field" x="16" y="72"># id UUID</text><text class="field" x="16" y="88">→ signal_id UUID</text>
+            <text class="field" x="16" y="104">evidence_type VARCHAR(64)</text><text class="field" x="16" y="120">evidence_ref VARCHAR(256)?</text>
+            <text class="field" x="16" y="136">source_uri VARCHAR(512)?</text><text class="field" x="16" y="152">quality_score NUMERIC(6,4)</text>
+          </g>
+          <g class="entity" transform="translate(480 248)">
+            <rect class="node-mask" width="320" height="160" rx="6"/><rect class="node-box" width="320" height="160" rx="6"/>
+            <rect class="entity-tag" x="8" y="8" width="44" height="12" rx="2"/><text class="entity-tag-text" x="30" y="17" text-anchor="middle">ENTITY</text>
+            <text class="entity-name" x="16" y="40">trade_intent_signal_snapshots</text><line class="header-rule" x1="0" y1="52" x2="320" y2="52"/>
+            <text class="field" x="16" y="72"># id UUID</text><text class="field" x="16" y="88">→ trade_intent_id UUID</text>
+            <text class="field" x="16" y="104">→ signal_id UUID</text><text class="field" x="16" y="120">signal_status_at_trigger VARCHAR(16)</text>
+            <text class="field" x="16" y="136">evidence_snapshot JSONB?</text><text class="field" x="16" y="152">provider_trace_snapshot JSONB?</text>
+          </g>
+          <g class="entity focal" transform="translate(848 248)">
+            <rect class="node-mask" width="320" height="160" rx="6"/><rect class="node-box" width="320" height="160" rx="6"/>
+            <rect class="entity-tag" x="8" y="8" width="44" height="12" rx="2"/><text class="entity-tag-text" x="30" y="17" text-anchor="middle">ENTITY</text>
+            <text class="entity-name" x="16" y="40">trade_intents</text><line class="header-rule" x1="0" y1="52" x2="320" y2="52"/>
+            <text class="field" x="16" y="72"># id UUID</text><text class="field" x="16" y="88">feature_snapshot_id UUID · logical</text>
+            <text class="field" x="16" y="104">symbol VARCHAR(32)</text><text class="field" x="16" y="120">side VARCHAR(8)</text>
+            <text class="field" x="16" y="136">requested_position_pct NUMERIC</text><text class="field" x="16" y="152">status VARCHAR(16)</text>
+          </g>
+          <g class="entity" transform="translate(112 456)">
+            <rect class="node-mask" width="320" height="160" rx="6"/><rect class="node-box" width="320" height="160" rx="6"/>
+            <rect class="entity-tag" x="8" y="8" width="44" height="12" rx="2"/><text class="entity-tag-text" x="30" y="17" text-anchor="middle">ENTITY</text>
+            <text class="entity-name" x="16" y="40">risk_decisions</text><line class="header-rule" x1="0" y1="52" x2="320" y2="52"/>
+            <text class="field" x="16" y="72"># id UUID</text><text class="field" x="16" y="88">→ trade_intent_id UUID?</text>
+            <text class="field" x="16" y="104">→ strategy_run_id UUID?</text><text class="field" x="16" y="120">decision VARCHAR(32)</text>
+            <text class="field" x="16" y="136">risk_checks JSONB</text><text class="field" x="16" y="152">risk_codes JSONB?</text>
+          </g>
+          <g class="entity" transform="translate(480 456)">
+            <rect class="node-mask" width="320" height="160" rx="6"/><rect class="node-box" width="320" height="160" rx="6"/>
+            <rect class="entity-tag" x="8" y="8" width="44" height="12" rx="2"/><text class="entity-tag-text" x="30" y="17" text-anchor="middle">ENTITY</text>
+            <text class="entity-name" x="16" y="40">feature_snapshots · partitioned</text><line class="header-rule" x1="0" y1="52" x2="320" y2="52"/>
+            <text class="field" x="16" y="72"># id + snapshot_at PK</text><text class="field" x="16" y="88">feature_version VARCHAR(16)</text>
+            <text class="field" x="16" y="104">→ strategy_version_id UUID?</text><text class="field" x="16" y="120">→ trade_intent_id UUID?</text>
+            <text class="field" x="16" y="136">technical_features JSONB?</text><text class="field" x="16" y="152">data_quality VARCHAR(16)</text>
+          </g>
+
+          <g class="legend">
+            <line class="legend-rule" x1="40" y1="652" x2="1240" y2="652"/>
+            <text class="legend-title" x="40" y="680">LEGEND</text>
+            <line class="connector" x1="120" y1="676" x2="156" y2="676"/><text x="168" y="680">PHYSICAL FK</text>
+            <line class="connector logical" x1="288" y1="676" x2="324" y2="676"/><text x="336" y="680">LOGICAL UUID REF</text>
+            <text x="520" y="680"># PRIMARY KEY</text><text x="680" y="680">→ FOREIGN KEY / REFERENCE</text>
+            <text x="960" y="680">1 / N / 0..1 · CARDINALITY</text>
+          </g>
+        </svg>
+      </div>
+    </section>
+
+    <section class="diagram-section" id="execution-ledger">
+      <div class="section-heading"><span class="section-index">04 / EXECUTION LEDGER</span><h2>执行账本与订单物化</h2></div>
+      <p class="section-note">执行账本只追加、不可变；订单、成交和仓位是可从账本重建的物化表，而不是唯一事实源。</p>
+      <div class="diagram-container">
+        <svg viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="alphaloop-core-er-execution-title alphaloop-core-er-execution-desc">
+          <title id="alphaloop-core-er-execution-title">执行账本与订单物化</title>
+          <desc id="alphaloop-core-er-execution-desc">展示策略运行、Freqtrade 运行和命令如何逻辑关联到不可变执行账本，以及账本与订单、成交、仓位和成交明细的关系。</desc>
+          <defs>
+            <marker id="execution-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="var(--muted)"/></marker>
+            <marker id="execution-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="var(--accent)"/></marker>
+            <marker id="execution-arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="var(--link)"/></marker>
+          </defs>
+          <rect class="canvas" width="1280" height="720"/>
+
+          <g aria-label="关系连线">
+            <path class="connector" d="M432 120 H480"/>
+            <path class="connector logical" d="M360 200 V208 Q360 216 352 216 H588 Q580 216 580 224 V248"/>
+            <path class="connector logical" d="M920 200 V216 Q920 224 912 224 H708 Q700 224 700 232 V248"/>
+            <path class="connector logical" d="M640 200 V248"/>
+            <path class="connector logical" d="M480 328 H432"/>
+            <path class="connector logical" d="M800 328 H848"/>
+            <path class="connector" d="M272 408 V456"/>
+            <path class="connector logical" d="M640 408 V456"/>
+          </g>
+          <g class="cardinality" aria-label="关系基数">
+            <rect x="436" y="100" width="16" height="12" rx="2"/><text x="444" y="109">1</text>
+            <rect x="460" y="100" width="16" height="12" rx="2"/><text x="468" y="109">N</text>
+            <rect x="372" y="204" width="16" height="12" rx="2"/><text x="380" y="213">1</text>
+            <rect x="592" y="224" width="16" height="12" rx="2"/><text x="600" y="233">N</text>
+            <rect x="932" y="204" width="16" height="12" rx="2"/><text x="940" y="213">1</text>
+            <rect x="712" y="232" width="16" height="12" rx="2"/><text x="720" y="241">N</text>
+            <rect x="652" y="204" width="16" height="12" rx="2"/><text x="660" y="213">1</text>
+            <rect x="652" y="224" width="16" height="12" rx="2"/><text x="660" y="233">N</text>
+            <rect x="460" y="308" width="16" height="12" rx="2"/><text x="468" y="317">1</text>
+            <rect x="436" y="308" width="16" height="12" rx="2"/><text x="444" y="317">N</text>
+            <rect x="804" y="308" width="16" height="12" rx="2"/><text x="812" y="317">1</text>
+            <rect x="828" y="308" width="16" height="12" rx="2"/><text x="836" y="317">N</text>
+            <rect x="284" y="412" width="16" height="12" rx="2"/><text x="292" y="421">1</text>
+            <rect x="284" y="432" width="16" height="12" rx="2"/><text x="292" y="441">N</text>
+            <rect x="652" y="412" width="16" height="12" rx="2"/><text x="660" y="421">1</text>
+            <rect x="652" y="432" width="16" height="12" rx="2"/><text x="660" y="441">N</text>
+          </g>
+
+          <g class="entity" transform="translate(112 40)">
+            <rect class="node-mask" width="320" height="160" rx="6"/><rect class="node-box" width="320" height="160" rx="6"/>
+            <rect class="entity-tag" x="8" y="8" width="44" height="12" rx="2"/><text class="entity-tag-text" x="30" y="17" text-anchor="middle">ENTITY</text>
+            <text class="entity-name" x="16" y="40">strategy_runs</text><line class="header-rule" x1="0" y1="52" x2="320" y2="52"/>
+            <text class="field" x="16" y="72"># id UUID</text><text class="field" x="16" y="88">→ strategy_version_id UUID</text>
+            <text class="field" x="16" y="104">→ capital_pool_id UUID?</text><text class="field" x="16" y="120">mode VARCHAR(16)</text>
+            <text class="field" x="16" y="136">status VARCHAR(32)</text><text class="field" x="16" y="152">started_at TIMESTAMPTZ?</text>
+          </g>
+          <g class="entity" transform="translate(480 40)">
+            <rect class="node-mask" width="320" height="160" rx="6"/><rect class="node-box" width="320" height="160" rx="6"/>
+            <rect class="entity-tag" x="8" y="8" width="44" height="12" rx="2"/><text class="entity-tag-text" x="30" y="17" text-anchor="middle">ENTITY</text>
+            <text class="entity-name" x="16" y="40">freqtrade_runs</text><line class="header-rule" x1="0" y1="52" x2="320" y2="52"/>
+            <text class="field" x="16" y="72"># id UUID</text><text class="field" x="16" y="88">→ strategy_run_id UUID</text>
+            <text class="field" x="16" y="104">rule_package_hash VARCHAR(128)</text><text class="field" x="16" y="120">ft_db_url VARCHAR(512)?</text>
+            <text class="field" x="16" y="136">status VARCHAR(32)</text><text class="field" x="16" y="152">last_reconciled_at TIMESTAMPTZ?</text>
+          </g>
+          <g class="entity" transform="translate(848 40)">
+            <rect class="node-mask" width="320" height="160" rx="6"/><rect class="node-box" width="320" height="160" rx="6"/>
+            <rect class="entity-tag" x="8" y="8" width="44" height="12" rx="2"/><text class="entity-tag-text" x="30" y="17" text-anchor="middle">ENTITY</text>
+            <text class="entity-name" x="16" y="40">command_bus_commands</text><line class="header-rule" x1="0" y1="52" x2="320" y2="52"/>
+            <text class="field" x="16" y="72"># id UUID</text><text class="field" x="16" y="88">aggregate_type VARCHAR(64)</text>
+            <text class="field" x="16" y="104">aggregate_id UUID · logical</text><text class="field" x="16" y="120">idempotency_key VARCHAR(512)</text>
+            <text class="field" x="16" y="136">status VARCHAR(24)</text><text class="field" x="16" y="152">correlation_id UUID · logical</text>
+          </g>
+          <g class="entity" transform="translate(112 248)">
+            <rect class="node-mask" width="320" height="160" rx="6"/><rect class="node-box" width="320" height="160" rx="6"/>
+            <rect class="entity-tag" x="8" y="8" width="44" height="12" rx="2"/><text class="entity-tag-text" x="30" y="17" text-anchor="middle">ENTITY</text>
+            <text class="entity-name" x="16" y="40">execution_orders · materialized</text><line class="header-rule" x1="0" y1="52" x2="320" y2="52"/>
+            <text class="field" x="16" y="72"># id UUID</text><text class="field" x="16" y="88">→ latest_ledger_event_id UUID · logical</text>
+            <text class="field" x="16" y="104">→ strategy_run_id UUID?</text><text class="field" x="16" y="120">→ freqtrade_run_id UUID?</text>
+            <text class="field" x="16" y="136">source_order_id VARCHAR(256)</text><text class="field" x="16" y="152">UNIQUE(source_system, source_order_id)</text>
+          </g>
+          <g class="entity focal" transform="translate(480 248)">
+            <rect class="node-mask" width="320" height="160" rx="6"/><rect class="node-box" width="320" height="160" rx="6"/>
+            <rect class="entity-tag" x="8" y="8" width="44" height="12" rx="2"/><text class="entity-tag-text" x="30" y="17" text-anchor="middle">ENTITY</text>
+            <text class="entity-name" x="16" y="40">execution_ledger_events · append only</text><line class="header-rule" x1="0" y1="52" x2="320" y2="52"/>
+            <text class="field" x="16" y="72"># id + event_time PK</text><text class="field" x="16" y="88">event_type VARCHAR(64)</text>
+            <text class="field" x="16" y="104">source_event_id VARCHAR(256)?</text><text class="field" x="16" y="120">event_hash VARCHAR(128)</text>
+            <text class="field" x="16" y="136">correlation_id UUID · logical</text><text class="field" x="16" y="152">normalized_payload JSONB</text>
+          </g>
+          <g class="entity" transform="translate(848 248)">
+            <rect class="node-mask" width="320" height="160" rx="6"/><rect class="node-box" width="320" height="160" rx="6"/>
+            <rect class="entity-tag" x="8" y="8" width="44" height="12" rx="2"/><text class="entity-tag-text" x="30" y="17" text-anchor="middle">ENTITY</text>
+            <text class="entity-name" x="16" y="40">execution_trades · materialized</text><line class="header-rule" x1="0" y1="52" x2="320" y2="52"/>
+            <text class="field" x="16" y="72"># id UUID</text><text class="field" x="16" y="88">→ latest_ledger_event_id UUID · logical</text>
+            <text class="field" x="16" y="104">→ strategy_run_id UUID?</text><text class="field" x="16" y="120">→ freqtrade_run_id UUID?</text>
+            <text class="field" x="16" y="136">source_trade_id VARCHAR(256)</text><text class="field" x="16" y="152">profit_abs NUMERIC(28,12)</text>
+          </g>
+          <g class="entity" transform="translate(112 456)">
+            <rect class="node-mask" width="320" height="160" rx="6"/><rect class="node-box" width="320" height="160" rx="6"/>
+            <rect class="entity-tag" x="8" y="8" width="44" height="12" rx="2"/><text class="entity-tag-text" x="30" y="17" text-anchor="middle">ENTITY</text>
+            <text class="entity-name" x="16" y="40">order_fills</text><line class="header-rule" x1="0" y1="52" x2="320" y2="52"/>
+            <text class="field" x="16" y="72"># id UUID</text><text class="field" x="16" y="88">→ execution_order_id UUID</text>
+            <text class="field" x="16" y="104">source_fill_id VARCHAR(256)?</text><text class="field" x="16" y="120">price NUMERIC(28,12)</text>
+            <text class="field" x="16" y="136">amount NUMERIC(28,12)</text><text class="field" x="16" y="152">filled_at TIMESTAMPTZ</text>
+          </g>
+          <g class="entity" transform="translate(480 456)">
+            <rect class="node-mask" width="320" height="160" rx="6"/><rect class="node-box" width="320" height="160" rx="6"/>
+            <rect class="entity-tag" x="8" y="8" width="44" height="12" rx="2"/><text class="entity-tag-text" x="30" y="17" text-anchor="middle">ENTITY</text>
+            <text class="entity-name" x="16" y="40">execution_positions · materialized</text><line class="header-rule" x1="0" y1="52" x2="320" y2="52"/>
+            <text class="field" x="16" y="72"># id UUID</text><text class="field" x="16" y="88">→ latest_ledger_event_id UUID · logical</text>
+            <text class="field" x="16" y="104">→ strategy_run_id UUID?</text><text class="field" x="16" y="120">exchange VARCHAR(32)</text>
+            <text class="field" x="16" y="136">symbol VARCHAR(32)</text><text class="field" x="16" y="152">unrealized_pnl NUMERIC(28,12)</text>
+          </g>
+
+          <g class="legend">
+            <line class="legend-rule" x1="40" y1="652" x2="1240" y2="652"/>
+            <text class="legend-title" x="40" y="680">LEGEND</text>
+            <line class="connector" x1="120" y1="676" x2="156" y2="676"/><text x="168" y="680">PHYSICAL FK</text>
+            <line class="connector logical" x1="288" y1="676" x2="324" y2="676"/><text x="336" y="680">LOGICAL UUID REF</text>
+            <text x="520" y="680"># PRIMARY KEY</text><text x="680" y="680">→ FOREIGN KEY / REFERENCE</text>
+            <text x="960" y="680">1 / N / 0..1 · CARDINALITY</text>
+          </g>
+        </svg>
+      </div>
+    </section>
+
+    <aside class="model-notes" aria-label="建模说明">
+      <div>
+        <h3>关系口径</h3>
+        <p>实线表示 SQLAlchemy 中声明的真实 ForeignKey；虚线表示仅保存 UUID、未声明数据库外键的逻辑引用。基数按字段可空性和唯一约束推导，不把文档中的目标约束冒充为数据库强制约束。</p>
+      </div>
+      <div>
+        <h3>本版裁剪</h3>
+        <ul>
+          <li>未展开 legacy strategies、AI 研究、Provider、运营和增长分析表。</li>
+          <li>ExecutionLedger 的复合主键含 event_time，因此 latest_ledger_event_id 仅按逻辑引用绘制。</li>
+          <li>TradeIntent.feature_snapshot_id 未声明外键；FeatureSnapshot.trade_intent_id 则声明了真实外键。</li>
+          <li>Signal.id 与 SignalIdentity.id 按领域契约关联，但当前 ORM 未声明数据库外键，因此使用虚线。</li>
+        </ul>
+      </div>
+    </aside>
+    <footer>Sources · backend/app/domain/{strategy,risk,execution,signal,trade_intent,feature,command,ledger,order}.py · docs/architecture/10_database_erd_v2_5.md</footer>
+  </main>
+</body>
+</html>

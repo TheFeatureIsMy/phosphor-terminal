@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState, type ComponentType } from "react";
 import { useSearchParams } from "react-router-dom";
-import { motion } from "motion/react";
 import {
   Activity,
   Bell,
@@ -22,19 +21,12 @@ import {
   Trash2,
   Zap,
 } from "lucide-react";
-import BorderGlow from "@/components/BorderGlow";
-import CountUp from "@/components/CountUp";
-import GlareHover from "@/components/GlareHover";
-import RubberSegment from "@/components/RubberSegment";
-import SpecularButton from "@/components/SpecularButton";
-import SpotlightCard from "@/components/SpotlightCard";
-import SquishSwitch from "@/components/SquishSwitch";
-import StatusMark from "@/components/StatusMark";
-import WakeSlider from "@/components/WakeSlider";
+import { AnimatedNumber, SpringPillTabs } from "@/components/clarity/MotionPrimitives";
 import { ObsidianDrawer } from "@/components/shell/ObsidianDrawer";
 import { ObsidianModal } from "@/components/shell/ObsidianModal";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { VoltButton } from "@/components/shell/VoltButton";
+import { VoltCard } from "@/components/shell/VoltCard";
 import {
   useAdminProviders,
   useBulkImportProviders,
@@ -58,7 +50,6 @@ import {
   type ProviderSchema,
 } from "@/lib/provider-schemas";
 import type { AdminProvider, ProviderRoutingItem } from "@/lib/types";
-import { useTheme } from "@/theme/ThemeProvider";
 import { cn } from "@/lib/utils";
 
 const GROUP_ICONS: Record<string, ComponentType<{ className?: string }>> = {
@@ -138,6 +129,37 @@ async function startOpenRouterOAuth() {
   window.location.assign(authUrl);
 }
 
+function FlatToggle({
+  checked,
+  onChange,
+  ariaLabel,
+}: {
+  checked: boolean;
+  onChange: (next: boolean) => void;
+  ariaLabel: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={ariaLabel}
+      onClick={() => onChange(!checked)}
+      className={cn(
+        "relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors",
+        checked ? "border-accent bg-accent" : "border-border bg-surface"
+      )}
+    >
+      <span
+        className={cn(
+          "inline-block size-4 rounded-full bg-card shadow-sm transition-transform",
+          checked ? "translate-x-5" : "translate-x-1"
+        )}
+      />
+    </button>
+  );
+}
+
 function schemaMonogram(name: string, label: string): string {
   const clean = name.replace(/[^a-zA-Z0-9]/g, "");
   if (clean.length >= 2) return clean.slice(0, 2).toUpperCase();
@@ -145,7 +167,6 @@ function schemaMonogram(name: string, label: string): string {
 }
 
 export default function ConnectionsPage() {
-  const { isDark } = useTheme();
   const { data: providers, isError } = useAdminProviders();
   const routingQ = useProviderRoutingSummary();
   const [params, setParams] = useSearchParams();
@@ -239,7 +260,9 @@ export default function ConnectionsPage() {
       case "notify":
         return r.notification.channels.length > 0 ? `${r.notification.channels.length} 通道已激活` : "未绑告警群";
       case "model":
-        return r.llm.routes.primary ? `主力: ${r.llm.routes.primary.instance_name}` : "未配置模型";
+        return r.llm.routes.primary
+          ? `主力: ${r.llm.routes.primary.instance_name || r.llm.routes.primary.provider_name}`
+          : "未配置模型";
       default:
         return "按优先级调度";
     }
@@ -262,15 +285,7 @@ export default function ConnectionsPage() {
         title="连接与多资产数据源"
         subtitle="统一托管多市场券商、行情、情报与 AI 模型凭据，按租户加密落盘。"
         trailing={
-          <div className="flex flex-wrap items-center gap-2.5">
-            <div className="flex items-center gap-2 rounded-xl border border-border bg-surface px-3 py-1.5 font-mono text-[11.5px]">
-              <span className="size-2 rounded-full bg-bull" />
-              <span className="text-text-2">已激活</span>
-              <span className="tnum font-bold text-text">
-                <CountUp to={totalConfigured} from={0} duration={0.6} />
-              </span>
-              <span className="text-text-3">/ {ALL_PROVIDER_SCHEMAS.length}</span>
-            </div>
+          <div className="flex flex-wrap items-center gap-2">
             <VoltButton
               size="sm"
               variant="secondary"
@@ -291,41 +306,34 @@ export default function ConnectionsPage() {
             >
               {detectLocal.isPending ? "探测中…" : "探测本机服务"}
             </VoltButton>
-            <SpecularButton
+            <VoltButton
               size="sm"
-              tint="#e5a93c"
-              tintOpacity={0.28}
+              variant="primary"
+              icon={<FileCode2 className="size-3.5" />}
               onClick={() => setShowBulkModal(true)}
             >
-              <FileCode2 className="size-3.5" />
               批量导入 .env
-            </SpecularButton>
+            </VoltButton>
           </div>
         }
       />
 
       {/* Interactive Live Routing Strip */}
       {routingQ.data && (
-        <SpotlightCard
-          theme={isDark ? "dark" : "light"}
-          spotlightSize={360}
-          intensity={isDark ? 0.1 : 0.05}
-          borderGlow={0.35}
-          className="!rounded-2xl !border !border-border !bg-card !p-3.5 shadow-card"
-        >
+        <VoltCard className="p-3.5">
           <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 px-1">
             <div className="flex items-center gap-2 font-mono text-[11px] font-semibold text-text">
               <GitBranch className="size-3.5 text-accent-text" />
               <span>多源智能路由与分配总览</span>
             </div>
-            <span className="font-mono text-[10.5px] text-text-3">点击任意槽位直达对应分组配置</span>
+            <span className="font-mono text-[11px] text-text-3">点击任意槽位直达对应分组配置</span>
           </div>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
             <RouteSlotButton
               label="交易主力路由"
               value={
                 routingQ.data.execution.primary
-                  ? `${routingQ.data.execution.primary.provider_name} · P${routingQ.data.execution.primary.priority}`
+                  ? `${routingQ.data.execution.primary.provider_name}${routingQ.data.execution.primary.priority != null ? ` · P${routingQ.data.execution.primary.priority}` : ""}`
                   : "未绑定实盘/模拟"
               }
               active={Boolean(routingQ.data.execution.primary)}
@@ -345,7 +353,7 @@ export default function ConnectionsPage() {
               label="AI 大模型分工"
               value={
                 routingQ.data.llm.routes.primary
-                  ? `${routingQ.data.llm.routes.primary.instance_name}${routingQ.data.llm.routes.fallback ? ` / 备:${routingQ.data.llm.routes.fallback.instance_name}` : ""}`
+                  ? `${routingQ.data.llm.routes.primary.instance_name || routingQ.data.llm.routes.primary.provider_name}${routingQ.data.llm.routes.fallback ? ` / 备:${routingQ.data.llm.routes.fallback.instance_name || routingQ.data.llm.routes.fallback.provider_name}` : ""}`
                   : "尚未绑定模型"
               }
               active={Boolean(routingQ.data.llm.routes.primary)}
@@ -372,7 +380,7 @@ export default function ConnectionsPage() {
               onClick={() => openRouteTarget("notify", routingQ.data.notification.channels[0])}
             />
           </div>
-        </SpotlightCard>
+        </VoltCard>
       )}
 
       {(bannerMsg || (detectLocal.data?.detected?.length ?? 0) > 0) && (
@@ -381,216 +389,183 @@ export default function ConnectionsPage() {
           {(detectLocal.data?.detected?.length ?? 0) > 0 && (
             <div className="mt-2.5 flex flex-wrap gap-2.5">
               {detectLocal.data!.detected.map((item) => (
-                <GlareHover
+                <div
                   key={`${item.provider_name}:${item.endpoint}`}
-                  width="auto"
-                  height="auto"
-                  borderRadius="10px"
-                  background="var(--card)"
-                  borderColor="var(--border)"
-                  glareColor={isDark ? "#e5a93c" : "#c26d0b"}
-                  glareOpacity={0.12}
+                  className="flex items-center gap-2.5 rounded-xl border border-border bg-card px-3 py-2 shadow-card"
                 >
-                  <div className="flex items-center gap-2.5 px-3 py-2">
-                    <span className="size-2 rounded-full bg-bull" />
-                    <span className="font-mono text-[11.5px] font-semibold text-text">{item.label}</span>
-                    <span className="font-mono text-[11px] text-text-3">{item.endpoint}</span>
-                    {(item.category === "llm" || item.provider_name === "qmt_bridge" || item.provider_name === "futu") && (
-                      <VoltButton
-                        size="sm"
-                        variant="primary"
-                        disabled={createProvider.isPending}
-                        onClick={() => {
-                          createProvider.mutate(
-                            {
-                              category: item.category,
-                              provider_name: item.provider_name,
-                              ...(item.category === "llm" ? { instance_name: item.provider_name } : {}),
-                              enabled: true,
-                              config:
+                  <span className="size-2 rounded-full bg-bull" />
+                  <span className="font-mono text-[11.5px] font-semibold text-text">{item.label}</span>
+                  <span className="font-mono text-[11px] text-text-3">{item.endpoint}</span>
+                  {(item.category === "llm" || item.provider_name === "qmt_bridge" || item.provider_name === "futu") && (
+                    <VoltButton
+                      size="sm"
+                      variant="primary"
+                      disabled={createProvider.isPending}
+                      onClick={() => {
+                        createProvider.mutate(
+                          {
+                            category: item.category,
+                            provider_name: item.provider_name,
+                            ...(item.category === "llm" ? { instance_name: item.provider_name } : {}),
+                            enabled: true,
+                            config:
+                              item.category === "llm"
+                                ? { base_url: item.endpoint, model: item.suggested_model || "default" }
+                                : item.provider_name === "futu"
+                                ? { mode: "simulate", opend_host: "127.0.0.1", opend_port: 11111 }
+                                : { base_url: item.endpoint },
+                          },
+                          {
+                            onSuccess: () =>
+                              setBannerMsg(
                                 item.category === "llm"
-                                  ? { base_url: item.endpoint, model: item.suggested_model || "default" }
-                                  : item.provider_name === "futu"
-                                  ? { mode: "simulate", opend_host: "127.0.0.1", opend_port: 11111 }
-                                  : { base_url: item.endpoint },
-                            },
-                            {
-                              onSuccess: () =>
-                                setBannerMsg(
-                                  item.category === "llm"
-                                    ? `已自动绑定 ${item.label} (${item.suggested_model || "default"})。`
-                                    : `已自动绑定 ${item.label} (${item.endpoint})。`,
-                                ),
-                              onError: (err) => setBannerMsg(explain(err)),
-                            },
-                          );
-                        }}
-                      >
-                        一键绑定
-                      </VoltButton>
-                    )}
-                  </div>
-                </GlareHover>
+                                  ? `已自动绑定 ${item.label} (${item.suggested_model || "default"})。`
+                                  : `已自动绑定 ${item.label} (${item.endpoint})。`,
+                              ),
+                            onError: (err) => setBannerMsg(explain(err)),
+                          },
+                        );
+                      }}
+                    >
+                      一键绑定
+                    </VoltButton>
+                  )}
+                </div>
               ))}
             </div>
           )}
         </div>
       )}
 
-      {/* Main 2-Column Studio Split */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[248px_minmax(0,1fr)]">
-        {/* Left Category Rail */}
-        <aside className="space-y-2">
-          <div
-            role="tablist"
-            aria-label="连接分组"
-            className="flex gap-2 overflow-x-auto pb-1 lg:flex-col lg:gap-1.5 lg:overflow-visible"
-          >
-            {CONNECTION_GROUPS.map((item) => {
-              const Icon = GROUP_ICONS[item.id] ?? Zap;
-              const active = item.id === group;
-              const schemasInGroup = ALL_PROVIDER_SCHEMAS.filter((s) => item.categories.includes(s.category));
-              const count = schemasInGroup.filter((s) => isConfiguredRow(s, rowsFor(s, rows)[0])).length;
-              const total = schemasInGroup.length;
-              const pct = total > 0 ? Math.round((count / total) * 100) : 0;
+      {/* Horizontal Category Strip (No double-sidebar clutter) */}
+      <div
+        role="tablist"
+        aria-label="连接分组"
+        className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6"
+      >
+        {CONNECTION_GROUPS.map((item) => {
+          const Icon = GROUP_ICONS[item.id] ?? Zap;
+          const active = item.id === group;
+          const schemasInGroup = ALL_PROVIDER_SCHEMAS.filter((s) => item.categories.includes(s.category));
+          const count = schemasInGroup.filter((s) => isConfiguredRow(s, rowsFor(s, rows)[0])).length;
+          const total = schemasInGroup.length;
+          const pct = total > 0 ? Math.round((count / total) * 100) : 0;
 
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => switchGroup(item.id)}
+          return (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => switchGroup(item.id)}
+              className={cn(
+                "flex flex-col gap-1.5 rounded-xl border px-3.5 py-2.5 text-left transition-all",
+                active
+                  ? "border-accent/45 bg-card text-text shadow-card ring-1 ring-accent/20"
+                  : "border-border bg-card/70 text-text-2 hover:border-border-hover hover:bg-card",
+              )}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5 text-[13px] font-semibold">
+                  <Icon className={cn("size-3.5 shrink-0", active ? "text-accent-text" : "text-text-3")} />
+                  <span className="truncate">{item.label}</span>
+                </span>
+                <span
                   className={cn(
-                    "relative flex shrink-0 flex-col gap-1.5 rounded-xl border px-3.5 py-2.5 text-left transition-colors lg:w-full",
-                    active
-                      ? "border-accent/45 bg-accent-soft/70 text-text shadow-card"
-                      : "border-border bg-card/70 text-text-2 hover:border-border-hover hover:bg-surface",
+                    "tnum rounded-full px-1.5 py-0.5 font-mono text-[11px]",
+                    count > 0 ? "bg-bull-soft font-semibold text-bull" : "bg-surface text-text-3",
                   )}
                 >
-                  {active && (
-                    <motion.span
-                      layoutId="connections-rail-indicator"
-                      transition={{ type: "spring", stiffness: 460, damping: 36 }}
-                      className="absolute inset-y-2 left-0 w-1 rounded-r-full bg-accent"
-                    />
-                  )}
-                  <div className="flex items-center justify-between gap-2 pl-1">
-                    <span className="flex items-center gap-2 text-[13.5px] font-semibold">
-                      <Icon className={cn("size-4", active ? "text-accent-text" : "text-text-3")} />
-                      <span>{item.label}</span>
-                    </span>
-                    <span
-                      className={cn(
-                        "tnum rounded-md px-1.5 py-0.5 font-mono text-[10.5px]",
-                        count > 0 ? "bg-bull/12 font-semibold text-bull" : "bg-surface text-text-3",
-                      )}
-                    >
-                      {count}/{total}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between gap-2 pl-1">
-                    <span className="truncate font-mono text-[10px] text-text-3">{groupRouteHint(item.id)}</span>
-                  </div>
-                  <div className="ml-1 h-0.5 w-full overflow-hidden rounded-full bg-surface">
-                    <div
-                      className="h-full rounded-full bg-accent transition-all duration-300"
-                      style={{ width: `${pct}%` }}
-                    />
-                  </div>
-                </button>
+                  {count}/{total}
+                </span>
+              </div>
+              <span className="truncate font-mono text-[11px] text-text-3">{groupRouteHint(item.id)}</span>
+              <div className="h-1 w-full overflow-hidden rounded-full bg-surface">
+                <div
+                  className={cn("h-full rounded-full transition-all duration-300", active ? "bg-accent" : "bg-text-3/35")}
+                  style={{ width: `${pct}%` }}
+                />
+              </div>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Full-Width Workspace Grid */}
+      <section className="min-w-0 space-y-4">
+        {/* Sub-header Toolbar */}
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-3 shadow-card">
+          <p className="min-w-0 flex-1 text-[12.5px] leading-5 text-text-2">
+            {GROUP_BENEFITS[group] ?? "按类别统一接入对应外部数据源。"}
+          </p>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <SpringPillTabs
+              size="sm"
+              value={statusFilter}
+              onChange={(v) => setStatusFilter(v)}
+              items={[
+                { id: "all" as const, label: "全部" },
+                { id: "configured" as const, label: "已配置" },
+                { id: "unconfigured" as const, label: "未配置" },
+              ]}
+            />
+            <label className="relative flex items-center">
+              <Search className="pointer-events-none absolute left-2.5 size-3.5 text-text-3" />
+              <input
+                type="search"
+                name="provider-filter"
+                autoComplete="off"
+                data-lpignore="true"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="筛选名称…"
+                className="w-[180px] rounded-full border border-border bg-surface py-1.5 pl-8 pr-3 font-mono text-[12px] text-text transition focus:border-accent/60"
+              />
+            </label>
+          </div>
+        </div>
+
+        {isError && (
+          <p className="rounded-xl border border-bear/30 bg-bear-soft px-4 py-2.5 font-mono text-[12px] text-bear">
+            已保存的连接列表暂时未能读取，请确认后端服务正在运行。
+          </p>
+        )}
+
+        {visible.length === 0 ? (
+          <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-card/50 py-14 text-center">
+            <Sparkles className="size-6 text-text-3" />
+            <p className="mt-2 font-mono text-[12.5px] text-text-2">当前筛选条件下没有匹配的连接项。</p>
+            {(query || statusFilter !== "all") && (
+              <button
+                type="button"
+                onClick={() => {
+                  setQuery("");
+                  setStatusFilter("all");
+                }}
+                className="mt-2 font-mono text-[11.5px] text-accent-text hover:underline"
+              >
+                重置筛选条件
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+            {visible.map((schema) => {
+              const key = `${schema.category}/${schema.name}`;
+              return (
+                <ConnectionCard
+                  key={key}
+                  schema={schema}
+                  providers={rows}
+                  notice={cardNotice[key] ?? ""}
+                  onNotice={(msg) => setCardNotice((prev) => ({ ...prev, [key]: msg }))}
+                  onOpen={() => setEditingSchema(schema)}
+                />
               );
             })}
           </div>
-        </aside>
-
-        {/* Right Workspace Grid */}
-        <section className="min-w-0 space-y-4">
-          {/* Sub-header Toolbar */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card/75 px-4 py-3">
-            <p className="min-w-0 flex-1 text-[12.5px] leading-5 text-text-2">
-              {GROUP_BENEFITS[group] ?? "按类别统一接入对应外部数据源。"}
-            </p>
-            <div className="flex flex-wrap items-center gap-2.5">
-              <RubberSegment
-                items={[
-                  { value: "all", label: "全部" },
-                  { value: "configured", label: "已配置" },
-                  { value: "unconfigured", label: "未配置" },
-                ]}
-                value={statusFilter}
-                onChange={(v) => setStatusFilter(v as "all" | "configured" | "unconfigured")}
-                size="sm"
-                trackColor="var(--surface)"
-                thumbColor="var(--accent)"
-                textColor="var(--text-2)"
-                activeTextColor="var(--on-accent)"
-                aria-label="连接状态筛选"
-              />
-              <label className="relative flex items-center">
-                <Search className="pointer-events-none absolute left-2.5 size-3.5 text-text-3" />
-                <input
-                  type="search"
-                  name="provider-filter"
-                  autoComplete="off"
-                  data-lpignore="true"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="筛选名称…"
-                  className="w-[170px] rounded-lg border border-border bg-surface py-1.5 pl-8 pr-3 font-mono text-[12px] text-text outline-none transition focus:border-accent/60"
-                />
-              </label>
-            </div>
-          </div>
-
-          {group === "dex" && (
-            <p className="rounded-xl border border-warn/40 bg-warn/10 px-4 py-2.5 font-mono text-[12px] text-warn">
-              实验占位：DEX 链上协议适配器尚未接通自动签名执行，请优先使用 CEX / 美港 A 股券商通道。
-            </p>
-          )}
-
-          {isError && (
-            <p className="rounded-xl border border-bear/30 bg-bear/10 px-4 py-2.5 font-mono text-[12px] text-bear">
-              已保存的连接列表暂时未能读取，请确认后端服务正在运行。
-            </p>
-          )}
-
-          {visible.length === 0 ? (
-            <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-card/40 py-14 text-center">
-              <Sparkles className="size-6 text-text-3" />
-              <p className="mt-2 font-mono text-[12.5px] text-text-2">当前筛选条件下没有匹配的连接项。</p>
-              {(query || statusFilter !== "all") && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setQuery("");
-                    setStatusFilter("all");
-                  }}
-                  className="mt-2 font-mono text-[11.5px] text-accent-text hover:underline"
-                >
-                  重置筛选条件
-                </button>
-              )}
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 2xl:grid-cols-3">
-              {visible.map((schema) => {
-                const key = `${schema.category}/${schema.name}`;
-                return (
-                  <ConnectionCard
-                    key={key}
-                    schema={schema}
-                    providers={rows}
-                    notice={cardNotice[key] ?? ""}
-                    onNotice={(msg) => setCardNotice((prev) => ({ ...prev, [key]: msg }))}
-                    onOpen={() => setEditingSchema(schema)}
-                  />
-                );
-              })}
-            </div>
-          )}
-        </section>
-      </div>
+        )}
+      </section>
 
       {editingSchema && (
         <ProviderConfigDrawer
@@ -635,7 +610,7 @@ function RouteSlotButton({
       )}
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="font-mono text-[10px] text-text-3">{label}</span>
+        <span className="font-mono text-[11px] text-text-3">{label}</span>
         <span className={cn("size-1.5 rounded-full", active ? "bg-bull" : "bg-text-3/40")} />
       </div>
       <div className="mt-1 truncate font-mono text-[11.5px] font-medium text-text group-hover:text-accent-text">
@@ -658,7 +633,6 @@ function ConnectionCard({
   onNotice: (msg: string) => void;
   onOpen: () => void;
 }) {
-  const { isDark } = useTheme();
   const test = useTestProvider();
   const setPrimary = useSetPrimaryProvider();
   const matches = rowsFor(schema, providers);
@@ -703,21 +677,28 @@ function ConnectionCard({
     }
   }
 
-  const cardInner = (
-    <SpotlightCard
-      theme={isDark ? "dark" : "light"}
-      spotlightSize={210}
-      intensity={isDark ? 0.13 : 0.07}
-      borderGlow={configured ? 0.55 : 0.32}
-      spotlightColor={configured ? "#14c878" : "#e5a93c"}
+  return (
+    <VoltCard
       className={cn(
-        "!h-full !rounded-[14px] !border !bg-card !p-4 shadow-card transition",
-        configured ? "!border-bull/35" : "!border-border",
+        "h-full p-4 transition-all hover:border-border-hover",
+        isPrimary
+          ? "border-accent/45 ring-1 ring-accent/20"
+          : configured
+          ? "border-bull/35"
+          : "border-border",
       )}
     >
       <article
+        role="button"
+        tabIndex={0}
         onClick={onOpen}
-        className="flex h-full cursor-pointer flex-col justify-between gap-3.5"
+        onKeyDown={(e) => {
+          if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+            e.preventDefault();
+            onOpen();
+          }
+        }}
+        className="flex h-full cursor-pointer flex-col justify-between gap-3.5 rounded-xl"
       >
         <div className="min-w-0">
           <div className="flex items-start justify-between gap-2.5">
@@ -726,9 +707,9 @@ function ConnectionCard({
                 className={cn(
                   "flex size-9 shrink-0 items-center justify-center rounded-xl border font-mono text-[11px] font-bold tracking-wider",
                   isPrimary
-                    ? "border-accent/50 bg-accent-soft text-accent-text"
+                    ? "border-accent/45 bg-accent-soft text-accent-text"
                     : configured
-                    ? "border-bull/40 bg-bull/12 text-bull"
+                    ? "border-bull/35 bg-bull-soft text-bull"
                     : "border-border bg-surface text-text-2",
                 )}
               >
@@ -737,23 +718,23 @@ function ConnectionCard({
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <h3 className="truncate text-[14.5px] font-semibold text-text">{schema.label}</h3>
-                  <span className="rounded bg-surface px-1.5 py-0.5 font-mono text-[9.5px] text-text-3">
+                  <span className="rounded bg-surface px-1.5 py-0.5 font-mono text-[11px] text-text-3">
                     {CATEGORY_LABELS[schema.category] ?? schema.category}
                   </span>
                 </div>
                 <div className="mt-1 flex flex-wrap items-center gap-1.5">
                   {isPrimary && (
-                    <span className="rounded border border-accent/45 bg-accent-soft px-1.5 py-0.5 font-mono text-[9.5px] font-semibold text-accent-text">
+                    <span className="rounded-full border border-accent/35 bg-accent-soft px-2 py-0.5 font-mono text-[11px] font-semibold text-accent-text">
                       主力
                     </span>
                   )}
                   {existing != null && Number(existing.priority ?? 0) > 0 && (
-                    <span className="tnum rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[9.5px] text-text-2">
+                    <span className="tnum rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[11px] text-text-2">
                       P{Number(existing.priority)}
                     </span>
                   )}
                   {chip && (
-                    <span className="max-w-[140px] truncate rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[9.5px] text-text-2">
+                    <span className="max-w-[140px] truncate rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[11px] text-text-2">
                       {chip}
                     </span>
                   )}
@@ -764,21 +745,22 @@ function ConnectionCard({
             <div className="flex shrink-0 flex-col items-end gap-1">
               <span
                 className={cn(
-                  "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px]",
+                  "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 font-mono text-[11px] font-medium",
                   configured
-                    ? "border-bull/30 bg-bull/10 text-bull"
+                    ? "border-bull/30 bg-bull-soft text-bull"
                     : "border-border bg-surface text-text-3",
                 )}
               >
-                <StatusMark
-                  status={configured ? "done" : existing?.enabled === false ? "cancelled" : "running"}
-                  size={10}
-                  color={configured ? "#14c878" : "#e5a93c"}
+                <span
+                  className={cn(
+                    "size-1.5 rounded-full",
+                    configured ? "bg-bull" : existing?.enabled === false ? "bg-text-3" : "bg-warn",
+                  )}
                 />
                 {badge.text}
               </span>
               {latency != null && latency >= 0 && (
-                <span className="tnum font-mono text-[10px] text-text-3">{latency}ms</span>
+                <span className="tnum font-mono text-[11px] text-text-3">{latency}ms</span>
               )}
             </div>
           </div>
@@ -808,7 +790,7 @@ function ConnectionCard({
                 <ExternalLink className="size-3 shrink-0" />
               </a>
             ) : (
-              <span className="font-mono text-[10.5px] text-text-3">本地密钥加密托管</span>
+              <span className="font-mono text-[11px] text-text-3">本地密钥加密托管</span>
             )}
           </div>
 
@@ -838,31 +820,20 @@ function ConnectionCard({
                 {test.isPending ? "测速…" : "测试"}
               </VoltButton>
             )}
-            <VoltButton size="sm" variant={existing ? "secondary" : "primary"} onClick={onOpen}>
+            <VoltButton
+              size="sm"
+              variant="secondary"
+              onClick={onOpen}
+              className={!existing ? "border-border-hover text-text hover:border-accent/55 hover:text-accent-text" : undefined}
+            >
               {existing ? "更换" : "填入"}
             </VoltButton>
           </div>
         </div>
         {notice && <p className="font-mono text-[11px] text-accent-text">{notice}</p>}
       </article>
-    </SpotlightCard>
+    </VoltCard>
   );
-
-  if (isPrimary) {
-    return (
-      <BorderGlow
-        glowColor="40 80 58"
-        backgroundColor="var(--card)"
-        borderRadius={14}
-        glowIntensity={0.8}
-        fillOpacity={0.22}
-        className="h-full"
-      >
-        {cardInner}
-      </BorderGlow>
-    );
-  }
-  return cardInner;
 }
 
 function ProviderConfigDrawer({
@@ -1070,9 +1041,9 @@ function ProviderConfigDrawer({
             <VoltButton size="sm" variant="secondary" onClick={onClose}>
               取消
             </VoltButton>
-            <SpecularButton size="sm" tint="#e5a93c" tintOpacity={0.3} disabled={busy} onClick={() => void save()}>
+            <VoltButton size="sm" variant="primary" disabled={busy} onClick={() => void save()}>
               {busy ? "处理中…" : "保存配置"}
-            </SpecularButton>
+            </VoltButton>
           </div>
         </div>
       }
@@ -1087,7 +1058,7 @@ function ProviderConfigDrawer({
                 <div className="font-mono text-[12px] font-semibold text-text">
                   {existing.enabled === false ? "已停用" : existing.is_active ? "当前主力通道" : "已启用 · 备选通道"}
                 </div>
-                <div className="font-mono text-[10.5px] text-text-3">
+                <div className="font-mono text-[11px] text-text-3">
                   状态 {String(existing.status ?? "unknown")}
                   {existing.latency_ms != null ? ` · 延迟 ${Number(existing.latency_ms)} ms` : ""}
                 </div>
@@ -1108,13 +1079,9 @@ function ProviderConfigDrawer({
                   设为主力
                 </VoltButton>
               )}
-              <SquishSwitch
+              <FlatToggle
                 checked={existing.enabled !== false}
                 onChange={() => toggle.mutate({ id: Number(existing.id), enable: existing.enabled === false })}
-                trackColor="var(--card)"
-                trackOnColor="var(--accent)"
-                thumbColor="var(--text-3)"
-                thumbOnColor="var(--on-accent)"
                 ariaLabel="启用该连接"
               />
             </div>
@@ -1136,7 +1103,7 @@ function ProviderConfigDrawer({
             <input
               value={instanceName}
               onChange={(e) => setInstanceDraft(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2 font-mono text-[13px] text-text outline-none focus:border-accent/60"
+              className="mt-1 w-full rounded-lg border border-border bg-surface px-3 py-2 font-mono text-[13px] text-text focus:border-accent/60"
             />
             {matches.length > 1 && (
               <div className="mt-2 flex flex-wrap gap-1.5">
@@ -1163,21 +1130,17 @@ function ProviderConfigDrawer({
         {(binance || alpaca || futu) && (
           <div>
             <span className="mb-1.5 block font-mono text-[11px] text-text-3">接入环境</span>
-            <RubberSegment
+            <SpringPillTabs
+              size="sm"
+              value={modeValue}
+              onChange={(v) => setMode(v)}
               items={[
                 {
-                  value: "demo",
+                  id: "demo" as const,
                   label: alpaca ? "Paper 美股模拟" : futu ? "模拟盘 (SIMULATE)" : "Demo 模拟",
                 },
-                { value: "live", label: futu ? "实盘 (REAL)" : "主站实盘" },
+                { id: "live" as const, label: futu ? "实盘 (REAL)" : "主站实盘" },
               ]}
-              value={modeValue}
-              onChange={(v) => setMode(v as "demo" | "live")}
-              size="sm"
-              trackColor="var(--surface)"
-              thumbColor="var(--accent)"
-              textColor="var(--text-2)"
-              activeTextColor="var(--on-accent)"
             />
           </div>
         )}
@@ -1216,7 +1179,7 @@ function ProviderConfigDrawer({
                 {deployOpenD.isPending ? "检测/部署中…" : "一键部署 / 检测 OpenD"}
               </VoltButton>
             </div>
-            <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-card px-2.5 py-1.5 font-mono text-[10.5px] text-text-2">
+            <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-card px-2.5 py-1.5 font-mono text-[11px] text-text-2">
               <code className="truncate">docker compose -f docker-compose.futu.yml up -d futu-opend</code>
               <button
                 type="button"
@@ -1231,7 +1194,7 @@ function ProviderConfigDrawer({
         )}
 
         <div className="space-y-3 rounded-xl border border-border bg-surface/55 p-4">
-          <div className="font-mono text-[10.5px] font-semibold uppercase tracking-wider text-text-3">
+          <div className="font-mono text-[11px] font-semibold uppercase tracking-wider text-text-3">
             连接参数与凭据
           </div>
           {schema.configFields
@@ -1266,7 +1229,7 @@ function ProviderConfigDrawer({
         {/* Routing Weight & LLM Role */}
         <div className="space-y-3.5 rounded-xl border border-border bg-surface/55 p-4">
           <div className="flex items-center justify-between gap-2">
-            <span className="font-mono text-[10.5px] font-semibold uppercase tracking-wider text-text-3">
+            <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-text-3">
               路由权重 Priority（越高越优先，0~10000）
             </span>
             <input
@@ -1279,38 +1242,32 @@ function ProviderConfigDrawer({
                 setPriorityVal(Number.isFinite(n) ? Math.min(Math.max(n, 0), 10000) : 0);
               }}
               aria-label="路由权重 Priority"
-              className="tnum w-24 rounded-md border border-border bg-card px-2 py-1 text-right font-mono text-[12px] text-accent-text outline-none focus:border-accent"
+              className="tnum w-24 rounded-md border border-border bg-card px-2 py-1 text-right font-mono text-[12px] text-accent-text focus:border-accent"
             />
           </div>
-          <WakeSlider
-            value={Math.min(priorityVal, 1000)}
+          <input
+            type="range"
             min={0}
             max={1000}
             step={10}
-            height={26}
-            fillColor="var(--accent)"
-            trackColor="var(--card)"
-            crestColor="var(--accent-text)"
-            ariaLabel="路由优先级滑块"
-            onChange={(v) => setPriorityVal(v)}
+            value={Math.min(priorityVal, 1000)}
+            aria-label="路由优先级滑块"
+            onChange={(e) => setPriorityVal(Number(e.target.value))}
+            className="h-1.5 w-full cursor-pointer accent-accent"
           />
           {schema.category === "llm" && (
             <div>
               <span className="mb-1.5 block font-mono text-[11px] text-text-3">模型调度角色</span>
-              <RubberSegment
-                items={[
-                  { value: "default", label: "主力" },
-                  { value: "fast", label: "快扫" },
-                  { value: "reasoning", label: "深度推理" },
-                  { value: "fallback", label: "故障备胎" },
-                ]}
+              <SpringPillTabs
+                size="sm"
                 value={routingRole}
                 onChange={setRoutingRole}
-                size="sm"
-                trackColor="var(--card)"
-                thumbColor="var(--accent)"
-                textColor="var(--text-2)"
-                activeTextColor="var(--on-accent)"
+                items={[
+                  { id: "default", label: "主力" },
+                  { id: "fast", label: "快扫" },
+                  { id: "reasoning", label: "深度推理" },
+                  { id: "fallback", label: "故障备胎" },
+                ]}
               />
             </div>
           )}
@@ -1366,15 +1323,14 @@ function BulkImportModal({
           <VoltButton size="sm" variant="secondary" onClick={onClose}>
             取消
           </VoltButton>
-          <SpecularButton
+          <VoltButton
             size="sm"
-            tint="#e5a93c"
-            tintOpacity={0.3}
+            variant="primary"
             disabled={bulkMut.isPending || !rawText.trim()}
             onClick={() => void submit()}
           >
             {bulkMut.isPending ? "导入中…" : "解析并批量导入"}
-          </SpecularButton>
+          </VoltButton>
         </>
       }
     >
@@ -1397,7 +1353,7 @@ function BulkImportModal({
           value={rawText}
           onChange={(e) => setRawText(e.target.value)}
           placeholder={"DEEPSEEK_API_KEY=sk-...\nALPACA_API_KEY=PK...\nALPACA_API_SECRET=...\nDINGTALK_WEBHOOK=https://..."}
-          className="w-full rounded-xl border border-border bg-surface p-3 font-mono text-[12px] text-text outline-none focus:border-accent/60"
+          className="w-full rounded-xl border border-border bg-surface p-3 font-mono text-[12px] text-text focus:border-accent/60"
         />
         {err && <p className="font-mono text-[12px] text-bear">{err}</p>}
       </div>
@@ -1424,13 +1380,9 @@ function FieldInput({
     return (
       <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card px-3.5 py-2.5">
         <span className="font-mono text-[11.5px] text-text-2">{field.label}</span>
-        <SquishSwitch
+        <FlatToggle
           checked={on}
           onChange={(checked) => onChange(checked ? "true" : "false")}
-          trackColor="var(--surface)"
-          trackOnColor="var(--accent)"
-          thumbColor="var(--text-3)"
-          thumbOnColor="var(--on-accent)"
           ariaLabel={field.label}
         />
       </div>
@@ -1449,7 +1401,7 @@ function FieldInput({
           placeholder={field.placeholder ?? field.hint}
           onChange={(e) => onChange(e.target.value)}
           className={cn(
-            "w-full rounded-lg border border-border bg-card px-3 py-2 font-mono text-[12.5px] text-text outline-none transition focus:border-accent",
+            "w-full rounded-lg border border-border bg-card px-3 py-2 font-mono text-[12.5px] text-text transition focus:border-accent",
             isPassword && "pr-9",
           )}
         />

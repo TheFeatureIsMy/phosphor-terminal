@@ -20,10 +20,10 @@ export function EmptyState({
 }) {
   return (
     <div className={cn("flex flex-col items-center text-center", compact ? "gap-2 py-8" : "gap-3 py-14")}>
-      <span className="flex size-10 items-center justify-center rounded-[10px] bg-accent-soft text-accent-text [&>svg]:size-5">
+      <span className="flex size-10 items-center justify-center rounded-[10px] border border-accent/30 bg-accent-soft text-accent-text [&>svg]:size-5">
         {icon}
       </span>
-      <div className="text-[14.5px] font-semibold text-text">{title}</div>
+      <div className="font-display text-[15px] font-bold text-text">{title}</div>
       {description && (
         <div className="max-w-[360px] text-[12.5px] leading-relaxed text-text-2">{description}</div>
       )}

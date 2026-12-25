@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { Check, GitBranch, RotateCcw } from "lucide-react";
+import { formatStatusCn } from "@/lib/format";
 import { useCreateVersion } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
+import { computeDslDiffs } from "./InteractiveLogicTree";
 
 export interface VersionItem {
   id: string;
@@ -62,6 +64,8 @@ export function VersionTimeline({
       <div>
         {sorted.map((v, i) => {
           const isCurrent = v.id === latestVersionId || (i === 0 && !latestVersionId);
+          const prevVersion = sorted[i + 1];
+          const diffs = prevVersion ? computeDslDiffs(prevVersion.rule_dsl, v.rule_dsl) : [];
           const tone = vTone(v.status);
           return (
             <div key={v.id} className="flex gap-3">
@@ -82,13 +86,13 @@ export function VersionTimeline({
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-display text-[14px] font-bold text-text">v{v.version_no}</span>
                   <span
-                    className="rounded-md px-2 py-0.5 text-[10.5px] font-semibold"
+                    className="rounded-md px-2 py-0.5 text-[11px] font-semibold"
                     style={{ color: tone, background: `color-mix(in srgb, ${tone} 12%, transparent)` }}
                   >
-                    {v.status}
+                    {formatStatusCn(v.status)}
                   </span>
                   {isCurrent && (
-                    <span className="rounded-md bg-accent-soft px-2 py-0.5 text-[10.5px] font-semibold text-accent-text">当前</span>
+                    <span className="rounded-md bg-accent-soft px-2 py-0.5 text-[11px] font-semibold text-accent-text">当前</span>
                   )}
                   {!isCurrent && v.rule_dsl && (
                     <button
@@ -102,10 +106,23 @@ export function VersionTimeline({
                     </button>
                   )}
                 </div>
-                <div className="mt-1 font-mono text-[10.5px] text-text-3">
+                <div className="mt-1 font-mono text-[11px] text-text-3">
                   {v.created_at ? new Date(v.created_at).toLocaleString("zh-CN", { hour12: false }) : "—"}
                   {v.created_by ? ` · ${v.created_by}` : ""}
                 </div>
+                {diffs.length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {diffs.slice(0, 5).map((d) => (
+                      <span
+                        key={d.key}
+                        className="tnum rounded-full border border-border bg-surface px-2 py-0.5 font-mono text-[11px] text-text-2"
+                      >
+                        {d.label}: <span className="text-text-3 line-through">{d.before}</span> →{" "}
+                        <strong className="text-accent-text">{d.after}</strong>
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           );

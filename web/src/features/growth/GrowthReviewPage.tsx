@@ -1,8 +1,6 @@
 import { useState } from "react";
 import { BarChart3, Sparkles, TrendingUp, Wand2 } from "lucide-react";
-import BorderGlow from "@/components/BorderGlow";
 import CountUp from "@/components/CountUp";
-import SpecularButton from "@/components/SpecularButton";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { VoltButton } from "@/components/shell/VoltButton";
 import { VoltCard } from "@/components/shell/VoltCard";
@@ -36,41 +34,42 @@ export default function GrowthReviewPage() {
         setMsg("每日复盘已生成");
         notify("成长复盘已生成", "近 7 日交易归因分析已写入列表", "bull");
       },
-      onError: (e) => setMsg(e instanceof Error ? e.message : "生成失败"),
+      onError: (e) => {
+        const m = e instanceof Error ? e.message : "生成失败";
+        setMsg(m);
+        notify("生成失败", m, "bear");
+      },
     });
   };
 
   const shapList = Array.isArray(shap?.features) ? (shap.features as Array<Record<string, unknown>>) : [];
 
   return (
-    <div className="w-full space-y-3.5 px-5 xl:px-7 2xl:px-8">
+    <div className="w-full space-y-4 px-5 py-4 xl:px-7 2xl:px-8">
       <FadeIn index={0}>
         <PageHeader
           eyebrow="GROWTH REVIEW"
           title="成长复盘"
           subtitle="每日复盘与运行复盘报告 · SHAP 归因与信号有效性追踪"
           trailing={
-            <SpecularButton size="sm" tint="#e5a93c" tintOpacity={0.3} onClick={handleGenerate} disabled={createReview.isPending}>
+            <VoltButton size="sm" variant="primary" onClick={handleGenerate} disabled={createReview.isPending}>
               <Sparkles className="size-3.5" />
               {createReview.isPending ? "生成中…" : "生成每日复盘"}
-            </SpecularButton>
+            </VoltButton>
           }
         />
       </FadeIn>
 
       {msg && (
         <FadeIn index={1}>
-          <div className="rounded-lg bg-accent-soft px-3 py-2 text-[12px] font-medium text-accent-text">
-            {msg}
-          </div>
+          <div className="rounded-xl bg-accent-soft px-3.5 py-2 text-[12px] font-medium text-accent-text">{msg}</div>
         </FadeIn>
       )}
 
-      {/* SHAP + 信号有效性洞察 */}
       <FadeIn index={2}>
         <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
-          <VoltCard spotlight className="p-5">
-            <div className="mb-3 flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
+          <VoltCard className="p-5">
+            <div className="mb-3 flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-text-2">
               <BarChart3 className="size-4 text-accent-text" />
               SHAP 特征贡献归因
             </div>
@@ -88,8 +87,8 @@ export default function GrowthReviewPage() {
             )}
           </VoltCard>
 
-          <VoltCard spotlight className="p-5">
-            <div className="mb-3 flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
+          <VoltCard className="p-5">
+            <div className="mb-3 flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-text-2">
               <TrendingUp className="size-4 text-bull" />
               信号来源有效性统计
             </div>
@@ -115,8 +114,8 @@ export default function GrowthReviewPage() {
                         {avgAcc != null
                           ? `${(avgAcc * 100).toFixed(1)}%`
                           : validity?.hit_rate != null
-                            ? `${(Number(validity.hit_rate) * 100).toFixed(1)}%`
-                            : "—"}
+                          ? `${(Number(validity.hit_rate) * 100).toFixed(1)}%`
+                          : "—"}
                       </div>
                     </div>
                     <div>
@@ -138,8 +137,8 @@ export default function GrowthReviewPage() {
           <VoltCard className="flex flex-col items-center gap-3 py-16">
             <TrendingUp className="size-8 text-accent-text" />
             <div className="text-[15px] font-semibold text-text">暂无复盘报告</div>
-            <div className="text-[13px] text-text-2">完成交易运行后,复盘引擎会在这里生成报告。也可以手动生成一份近 7 日的复盘。</div>
-            <VoltButton size="sm" onClick={handleGenerate} disabled={createReview.isPending}>
+            <div className="text-[13px] text-text-2">完成交易运行后，复盘引擎会在这里生成报告。也可以手动生成一份近 7 日的复盘。</div>
+            <VoltButton size="sm" variant="primary" onClick={handleGenerate} disabled={createReview.isPending}>
               <Sparkles className="size-3.5" />
               {createReview.isPending ? "生成中…" : "生成每日复盘"}
             </VoltButton>
@@ -149,10 +148,13 @@ export default function GrowthReviewPage() {
             {reports!.map((r, idx) => {
               const m = r.metrics;
               const pnl = m.total_pnl ?? 0;
-              const cardBody = (
-                <div className="obsidian-hairline p-[22px]">
+              return (
+                <VoltCard
+                  key={r.id}
+                  className={cn("p-5", idx === 0 && (pnl >= 0 ? "border-bull/35" : "border-bear/35"))}
+                >
                   <div className="flex flex-wrap items-center gap-3">
-                    <span className="rounded-md bg-accent-soft px-2 py-0.5 font-mono text-[11px] font-semibold text-accent-text">
+                    <span className="rounded-full bg-accent-soft px-2.5 py-0.5 font-mono text-[11px] font-semibold text-accent-text">
                       {r.report_type}
                     </span>
                     <span className="font-mono text-[11px] text-text-3">
@@ -160,11 +162,9 @@ export default function GrowthReviewPage() {
                       {" → "}
                       {r.period_end ? new Date(r.period_end).toLocaleDateString("zh-CN") : "—"}
                     </span>
-                    <span className={cn(
-                      "tnum ml-auto font-display text-[20px] font-bold",
-                      pnl >= 0 ? "text-bull" : "text-bear"
-                    )}>
-                      {pnl >= 0 ? "+" : ""}<CountUp to={pnl} from={0} decimals={2} />
+                    <span className={cn("tnum ml-auto font-display text-[20px] font-bold", pnl >= 0 ? "text-bull" : "text-bear")}>
+                      {pnl >= 0 ? "+" : ""}
+                      <CountUp to={pnl} from={0} decimals={2} />
                     </span>
                     <VoltButton
                       size="sm"
@@ -191,20 +191,12 @@ export default function GrowthReviewPage() {
                       { k: "最差单笔", v: `${fmt2(m.worst_trade_pct ?? 0)}%` },
                     ].map((it) => (
                       <div key={it.k}>
-                        <div className="font-mono text-[11px] uppercase tracking-[0.08em] text-text-3">{it.k}</div>
+                        <div className="font-mono text-[11px] uppercase tracking-[0.06em] text-text-3">{it.k}</div>
                         <div className="tnum mt-0.5 font-display text-[16px] font-bold text-text">{it.v}</div>
                       </div>
                     ))}
                   </div>
-                </div>
-              );
-
-              return idx === 0 ? (
-                <BorderGlow key={r.id} glowColor={pnl >= 0 ? "152 80 43" : "353 84 60"} backgroundColor="var(--card)" borderRadius={12}>
-                  {cardBody}
-                </BorderGlow>
-              ) : (
-                <VoltCard key={r.id} spotlight>{cardBody}</VoltCard>
+                </VoltCard>
               );
             })}
           </div>

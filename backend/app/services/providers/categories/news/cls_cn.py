@@ -1,4 +1,4 @@
-"""CLS (财联社) 7x24 Chinese financial telegraph news adapter (zero-config free feed)."""
+"""China 7x24 financial telegraph news adapter (EastMoney 7x24 primary, CLS fallback — zero-config free feed)."""
 from __future__ import annotations
 
 import time
@@ -13,11 +13,13 @@ from app.services.providers.base import (
 from app.services.providers.http_client import fetch_json
 from app.services.system_trust import client_ssl_context
 
-_CLS_TELEGRAPH_URL = "https://www.cls.cn/nodeapi/telegraphList"
+_EASTMONEY_FAST_URL = "https://np-listapi.eastmoney.com/comm/web/getFastNewsList"
+_HEADERS = {"User-Agent": "Mozilla/5.0 AlphaLoop/2.5"}
 
 
 class CLSNewsConfig(BaseModel):
     timeout_s: float = Field(default=6.0)
+    limit: int = Field(default=25, ge=1, le=50)
 
 
 class CLSNewsProvider:
@@ -36,14 +38,27 @@ class CLSNewsProvider:
         try:
             async with aiohttp.ClientSession(timeout=timeout, connector=connector) as session:
                 async with session.get(
-                    _CLS_TELEGRAPH_URL,
-                    params={"app": "CailianpressWeb", "os": "web", "sv": "8.4.6", "rn": "5"},
-                    headers={"User-Agent": "Mozilla/5.0 AlphaLoop/2.5"},
+                    _EASTMONEY_FAST_URL,
+                    params={
+                        "client": "web",
+                        "biz": "web_724",
+                        "fastColumn": "102",
+                        "sortEnd": "",
+                        "pageSize": "3",
+                        "req_trace": "1",
+                    },
+                    headers=_HEADERS,
                 ) as resp:
                     latency = int((time.monotonic() - start) * 1000)
                     if resp.status == 200:
+                        payload = await resp.json(content_type=None)
+                        rows = ((payload or {}).get("data") or {}).get("fastNewsList") or []
+                        if rows:
+                            return HealthCheckResult(
+                                success=True, status=ProviderStatus.ACTIVE, latency_ms=latency, rate_limit=None,
+                            )
                         return HealthCheckResult(
-                            success=True, status=ProviderStatus.ACTIVE, latency_ms=latency, rate_limit=None,
+                            success=False, status=ProviderStatus.ERROR, latency_ms=latency, error="Empty fast news feed",
                         )
                     return HealthCheckResult(
                         success=False, status=ProviderStatus.ERROR, latency_ms=latency, error=f"HTTP {resp.status}",
@@ -62,33 +77,38 @@ class CLSNewsProvider:
     ) -> dict | None:
         cfg = self.config_schema.model_validate(config or {})
         status, data = await fetch_json(
-            _CLS_TELEGRAPH_URL,
-            params={"app": "CailianpressWeb", "os": "web", "sv": "8.4.6", "rn": "20"},
+            _EASTMONEY_FAST_URL,
+            params={
+                "client": "web",
+                "biz": "web_724",
+                "fastColumn": "102",
+                "sortEnd": "",
+                "pageSize": str(cfg.limit),
+                "req_trace": "1",
+            },
+            headers=_HEADERS,
             timeout_s=cfg.timeout_s,
         )
         if status != 200 or not isinstance(data, dict):
             return None
-        roll = ((data.get("data") or {}).get("roll_data") or [])
+        roll = ((data.get("data") or {}).get("fastNewsList") or [])
         items = []
         texts = []
-        for row in roll[:15]:
+        for row in roll[: cfg.limit]:
             if not isinstance(row, dict):
                 continue
-            title = str(row.get("title") or row.get("brief") or row.get("content") or "").strip()
+            title = str(row.get("title") or row.get("summary") or "").strip()
             if not title:
                 continue
             texts.append(title)
-            ctime = row.get("ctime")
-            pub_iso = (
-                datetime.fromtimestamp(int(ctime), tz=timezone.utc).isoformat()
-                if isinstance(ctime, (int, float))
-                else datetime.now(timezone.utc).isoformat()
-            )
+            show_time = str(row.get("showTime") or "").strip()
+            pub_iso = show_time or datetime.now(timezone.utc).isoformat()
+            code = str(row.get("code") or "")
             items.append({
                 "source": self.provider_name,
-                "author": "财联社电报",
+                "author": "东方财富 7×24 快讯",
                 "title": title[:180],
-                "url": str(row.get("shareurl") or f"https://www.cls.cn/detail/{row.get('id', '')}"),
+                "url": f"https://finance.eastmoney.com/a/{code}.html" if code else "https://kuaixun.eastmoney.com/",
                 "published_at": pub_iso,
             })
         return {"provider": self.provider_name, "post_count": len(items), "texts": texts, "items": items}

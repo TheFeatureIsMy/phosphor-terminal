@@ -35,14 +35,13 @@ export function useUrlTab<T extends string>(defaultTab: T, validTabs: readonly T
 }
 
 /**
- * 旗舰级单行 Horizon Workbench Bar：
+ * 全站统一 52px 顶栏工作区切换条（与 FactoryTopBar 视觉完全拉齐，零双侧栏）：
  * 左侧工作台标识 + 中间 spring layoutId 胶囊 Tab + 右侧实时快捷动作槽位。
  */
 export function WorkbenchTabBar<T extends string>({
   tabs,
   active,
   onChange,
-  eyebrow,
   title,
   trailing,
 }: {
@@ -56,61 +55,68 @@ export function WorkbenchTabBar<T extends string>({
   const pillId = useId();
   const { zenMode } = useZenMode();
   return (
-    <div className={cn(
-      "sticky top-0 z-20 border-b border-border bg-card/90 px-5 backdrop-blur-xl xl:px-7 2xl:px-8",
-      zenMode ? "py-1.5" : "py-2"
-    )}>
-      <div className="flex w-full flex-wrap items-center justify-between gap-2.5">
-        <div className="flex flex-wrap items-center gap-2">
-          {!zenMode && title && (
-            <div className="mr-1 flex items-center border-r border-border pr-3">
-              <span className="font-display text-[13.5px] font-bold tracking-tight text-text">
-                {title}
-              </span>
-            </div>
-          )}
-
-          <div className="flex flex-wrap items-center gap-1">
-            {tabs.map((t) => {
-              const isActive = active === t.id;
-              const Icon = t.icon;
-              return (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => onChange(t.id)}
-                  className={cn(
-                    "relative flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[12px] font-medium transition-colors",
-                    isActive ? "text-on-accent" : "text-text-2 hover:bg-surface-hover hover:text-text"
-                  )}
-                >
-                  {isActive && (
-                    <motion.span
-                      layoutId={`workbench-pill-${pillId}`}
-                      transition={{ type: "spring", stiffness: 460, damping: 36 }}
-                      className="absolute inset-0 rounded-lg bg-accent shadow-card"
-                    />
-                  )}
-                  {Icon && <Icon className="relative z-10 size-3.5 shrink-0" />}
-                  <span className="relative z-10 whitespace-nowrap font-semibold">{t.label}</span>
-                  {t.badge != null && (
-                    <span
-                      className={cn(
-                        "relative z-10 rounded px-1.5 py-0.2 font-mono text-[10px] font-semibold",
-                        isActive ? "bg-black/15 text-on-accent" : "bg-surface text-accent-text"
-                      )}
-                    >
-                      {t.badge}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
+    <div
+      className={cn(
+        "sticky top-0 z-20 flex min-h-[52px] shrink-0 flex-wrap items-center justify-between gap-2.5 border-b border-border bg-card px-5",
+        zenMode ? "py-1.5" : "py-2",
+      )}
+    >
+      <div className="flex flex-wrap items-center gap-2.5">
+        {!zenMode && title && (
+          <div className="mr-1 flex items-center border-r border-border pr-3">
+            <span className="font-display text-[14.5px] font-bold tracking-tight text-text">{title}</span>
           </div>
-        </div>
+        )}
 
-        {trailing && <div className="flex flex-wrap items-center gap-2">{trailing}</div>}
+        <div className="flex flex-wrap items-center gap-1 rounded-[8px] border border-border bg-surface p-0.5">
+          {tabs.map((t) => {
+            const isActive = active === t.id;
+            const Icon = t.icon;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => onChange(t.id)}
+                className={cn(
+                  "relative flex items-center gap-1.5 rounded-[6px] px-3 py-1 text-[12.5px] transition-colors",
+                  isActive ? "font-display font-bold text-on-nav-sel" : "font-semibold text-text-2 hover:bg-card hover:text-text",
+                )}
+              >
+                {isActive && (
+                  <motion.span
+                    layoutId={`workbench-pill-${pillId}`}
+                    transition={{ type: "spring", stiffness: 500, damping: 36 }}
+                    className="absolute inset-0 rounded-[6px] bg-nav-sel shadow-card"
+                  />
+                )}
+                {Icon && (
+                  <Icon
+                    className={cn(
+                      "relative z-10 size-3.5 shrink-0",
+                      isActive ? "text-on-nav-sel" : "text-text-3",
+                    )}
+                  />
+                )}
+                <span className="relative z-10 whitespace-nowrap">
+                  {t.label}
+                </span>
+                {t.badge != null && (
+                  <span
+                    className={cn(
+                      "tnum relative z-10 rounded-[5px] px-1.5 py-0.5 font-mono text-[11px] font-bold",
+                      isActive ? "bg-black/15 text-on-nav-sel" : "bg-card text-text-3",
+                    )}
+                  >
+                    {t.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
       </div>
+
+      {trailing && <div className="flex flex-wrap items-center gap-2">{trailing}</div>}
     </div>
   );
 }

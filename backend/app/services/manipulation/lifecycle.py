@@ -47,6 +47,10 @@ AGGRESSIVE_SIGNALS: dict[str, TradingSignal] = {
         "Distribution signals — exit longs or initiate short, high alert", "high"),
     "collapse": TradingSignal("AVOID", "none", "none", "none",
         "Collapse in progress — do not attempt to catch falling knife", "extreme"),
+    "completed": TradingSignal("WATCH", "none", "none", "none",
+        "Historical manipulation cycle completed — archive for pattern review", "low"),
+    "false_alarm": TradingSignal("WATCH", "none", "none", "none",
+        "Cleared as false alarm — normal market volatility", "low"),
 }
 
 CONSERVATIVE_SIGNALS: dict[str, TradingSignal] = {
@@ -60,6 +64,10 @@ CONSERVATIVE_SIGNALS: dict[str, TradingSignal] = {
         "Distribution phase — exit all positions immediately", "high"),
     "collapse": TradingSignal("AVOID", "none", "none", "none",
         "Collapse underway — absolute avoidance", "extreme"),
+    "completed": TradingSignal("WATCH", "none", "none", "none",
+        "Historical case closed — keep symbol on post-event watchlist", "low"),
+    "false_alarm": TradingSignal("WATCH", "none", "none", "none",
+        "Cleared as false alarm — standard risk limits apply", "low"),
 }
 
 

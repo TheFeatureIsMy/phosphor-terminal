@@ -8,6 +8,7 @@ interface ClickSparkProps {
   duration?: number;
   easing?: 'linear' | 'ease-in' | 'ease-out' | 'ease-in-out';
   extraScale?: number;
+  className?: string;
   children?: React.ReactNode;
 }
 
@@ -26,6 +27,7 @@ const ClickSpark: React.FC<ClickSparkProps> = ({
   duration = 400,
   easing = 'ease-out',
   extraScale = 1.0,
+  className = 'relative inline-block',
   children
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -151,8 +153,8 @@ const ClickSpark: React.FC<ClickSparkProps> = ({
   };
 
   return (
-    <div className="relative inline-block" onClick={handleClick}>
-      <canvas ref={canvasRef} className="absolute inset-0 pointer-events-none" />
+    <div className={className} onClick={handleClick}>
+      <canvas ref={canvasRef} className="pointer-events-none absolute inset-0 z-[99]" />
       {children}
     </div>
   );

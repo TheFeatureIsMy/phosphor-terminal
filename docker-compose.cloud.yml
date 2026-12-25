@@ -1,0 +1,177 @@
+# Self-contained production stack for Aliyun ECS + Cloudflare Tunnel + GHCR immutable images.
+# Zero public inbound ports exposed on the host:
+#   - postgres / redis / freqtrade stay strictly inside the private Docker network
+#   - api binds only 127.0.0.1:8000 for local readiness probes
+#   - cloudflared connects outbound to Cloudflare Edge -> https://api.novspaceai.xyz (+ wss://)
+#
+# Usage (managed by scripts/deploy-release.sh):
+#   docker compose -f docker-compose.cloud.yml up -d
+
+x-logging: &default-logging
+  driver: "json-file"
+  options:
+    max-size: "20m"
+    max-file: "5"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    command: ["postgres", "-c", "shared_buffers=128MB", "-c", "work_mem=4MB", "-c", "max_connections=80"]
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-pulsedesk}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-pulsedesk}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?set APP_DB_PASSWORD}
+      WORKER_DB_PASSWORD: ${WORKER_DB_PASSWORD:?set WORKER_DB_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./deploy/postgres/init-tenant-roles.sh:/docker-entrypoint-initdb.d/10-tenant-roles.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-pulsedesk} -d ${POSTGRES_DB:-pulsedesk}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+    logging: *default-logging
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+    logging: *default-logging
+
+  migrate:
+    image: ${BACKEND_IMAGE:?set BACKEND_IMAGE}
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      DATABASE_URL: ${DATABASE_URL_ADMIN:?set DATABASE_URL_ADMIN}
+      SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY}
+      PULSEDESK_ENCRYPTION_KEY: ${PULSEDESK_ENCRYPTION_KEY:?set PULSEDESK_ENCRYPTION_KEY}
+      APP_ENV: production
+      RUN_MIGRATIONS_ON_START: "false"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+    logging: *default-logging
+
+  api:
+    image: ${BACKEND_IMAGE:?set BACKEND_IMAGE}
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL}
+      DATABASE_URL_WORKER: ${DATABASE_URL_WORKER:?set DATABASE_URL_WORKER}
+      REDIS_URL: redis://redis:6379/0
+      FREQTRADE_URL: http://freqtrade:8080
+      FREQTRADE_USERNAME: ${FREQTRADE_USERNAME:-freqtrade}
+      FREQTRADE_PASSWORD: ${FREQTRADE_PASSWORD:-freqtrade}
+      FREQTRADE_DB_PATH: /freqtrade/user_data/tradesv3.sqlite
+      SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY}
+      PULSEDESK_ENCRYPTION_KEY: ${PULSEDESK_ENCRYPTION_KEY:?set PULSEDESK_ENCRYPTION_KEY}
+      CORS_ORIGINS: ${CORS_ORIGINS:?set CORS_ORIGINS}
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:?set ALLOWED_HOSTS}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:?set PUBLIC_BASE_URL}
+      TENANT_DATA_ROOT: /var/lib/alphaloop/tenants
+      APP_ENV: production
+      SERVER_HOST: 0.0.0.0
+      AUTH_REQUIRED: "true"
+      ALLOW_PUBLIC_REGISTRATION: "false"
+      BACKGROUND_LOOPS_ENABLED: "false"
+      RUN_MIGRATIONS_ON_START: "false"
+      LIVE_SMALL_ENABLED: ${LIVE_SMALL_ENABLED:-false}
+      LOG_LEVEL: INFO
+      LOG_FORMAT: json
+    volumes:
+      - ./freqtrade/user_data:/freqtrade/user_data
+      - tenantdata:/var/lib/alphaloop/tenants
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/readiness', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    logging: *default-logging
+
+  worker:
+    image: ${BACKEND_IMAGE:?set BACKEND_IMAGE}
+    command: ["python", "-m", "app.worker_main"]
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL}
+      DATABASE_URL_WORKER: ${DATABASE_URL_WORKER:?set DATABASE_URL_WORKER}
+      REDIS_URL: redis://redis:6379/0
+      FREQTRADE_URL: http://freqtrade:8080
+      FREQTRADE_USERNAME: ${FREQTRADE_USERNAME:-freqtrade}
+      FREQTRADE_PASSWORD: ${FREQTRADE_PASSWORD:-freqtrade}
+      FREQTRADE_DB_PATH: /freqtrade/user_data/tradesv3.sqlite
+      SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY}
+      PULSEDESK_ENCRYPTION_KEY: ${PULSEDESK_ENCRYPTION_KEY:?set PULSEDESK_ENCRYPTION_KEY}
+      TENANT_DATA_ROOT: /var/lib/alphaloop/tenants
+      APP_ENV: production
+      AUTH_REQUIRED: "true"
+      RUN_MIGRATIONS_ON_START: "false"
+      LOG_LEVEL: INFO
+      LOG_FORMAT: json
+    volumes:
+      - ./freqtrade/user_data:/freqtrade/user_data
+      - tenantdata:/var/lib/alphaloop/tenants
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    logging: *default-logging
+
+  freqtrade:
+    image: freqtradeorg/freqtrade:stable
+    volumes:
+      - ./freqtrade/user_data:/freqtrade/user_data
+      - ./backend:/backend:ro
+    environment:
+      - PULSEDESK_REDIS_URL=redis://redis:6379/0
+      - PYTHONPATH=/backend
+    command: >
+      trade
+      --strategy PulseDeskUniversalStrategy
+      --logfile /freqtrade/user_data/logs/freqtrade.log
+      --config /freqtrade/user_data/config.json
+      --dry-run
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    logging: *default-logging
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?set CLOUDFLARE_TUNNEL_TOKEN}
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+    logging: *default-logging
+
+volumes:
+  pgdata:
+  redisdata:
+  tenantdata:

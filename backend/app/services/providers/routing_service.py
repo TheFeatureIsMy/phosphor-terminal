@@ -14,10 +14,14 @@ def _is_usable(row: ProviderConfig) -> bool:
         return False
     if row.category == "cex" and row.provider_name in ("freqtrade", "qmt_bridge", "futu"):
         return True
+    if row.category == "dex" and row.provider_name in ("hyperliquid",):
+        return True
     if row.category == "llm" and row.provider_name in ("ollama", "local_bridge"):
         return True
-    if row.category in ("market_data", "news") and row.provider_name in (
-        "kline", "orderbook", "funding", "oi", "cls_cn", "cryptopanic", "cryptocompare_news",
+    if row.category in ("market_data", "news", "social", "onchain") and row.provider_name in (
+        "kline", "orderbook", "funding", "oi",
+        "cls_cn", "crypto_rss", "cryptopanic", "cryptocompare_news",
+        "fear_greed", "defillama",
     ):
         return True
     return row.credential_status == "configured"

@@ -58,12 +58,32 @@ export function CustomSurveillanceRadar({
   const cy = 160;
   const maxR = 110;
   const isDanger = overallScore >= 70;
-  const strokeCol = standby ? (isDark ? "#e5a93c" : "#c26d0b") : isDanger ? (isDark ? "#ef455a" : "#d92d20") : (isDark ? "#14c878" : "#059669");
+
+  const accentCol = isDark ? "#3b82f6" : "#0052ff";
+  const dangerCol = isDark ? "#f43f5e" : "#e0243c";
+  const safeCol = isDark ? "#10b981" : "#00a859";
+  const ringCol = isDark ? "rgba(255,255,255,0.11)" : "rgba(10,11,13,0.11)";
+  const warnRingCol = isDark ? "rgba(245,158,11,0.36)" : "rgba(217,119,6,0.38)";
+  const spokeCol = isDark ? "rgba(255,255,255,0.08)" : "rgba(10,11,13,0.08)";
+  const nodeOutline = isDark ? "#0b0e14" : "#ffffff";
+  const labelMuted = isDark ? "#9ba3b4" : "#4b5563";
+  const labelInk = isDark ? "#f5f7fa" : "#0a0b0d";
+  const hubBg = isDark ? "#12161f" : "#ffffff";
+  const hubStroke = isDark ? "rgba(255,255,255,0.16)" : "rgba(10,11,13,0.14)";
+  const hubSub = isDark ? "#6b7487" : "#717a8c";
+
+  const strokeCol = standby ? accentCol : isDanger ? dangerCol : safeCol;
   const fillCol = standby
-    ? "rgba(229,169,60,0.08)"
+    ? isDark
+      ? "rgba(59,130,246,0.14)"
+      : "rgba(0,82,255,0.10)"
     : isDanger
-      ? "rgba(239,69,90,0.16)"
-      : "rgba(20,200,120,0.15)";
+      ? isDark
+        ? "rgba(244,63,94,0.18)"
+        : "rgba(224,36,60,0.14)"
+      : isDark
+        ? "rgba(16,185,129,0.16)"
+        : "rgba(0,168,89,0.13)";
 
   const pts = effectiveAxes.map((a, idx) => {
     const angle = -Math.PI / 2 + (idx * 2 * Math.PI) / effectiveAxes.length;
@@ -82,10 +102,9 @@ export function CustomSurveillanceRadar({
 
   const polyPoints = pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
 
-  // Place up to 8 whole-market discovered blips across well-spaced angular slots so labels never collide
   const visibleBlips = marketBlips.slice(0, 8);
   const blips = visibleBlips.map((b, idx) => {
-    const slotAngle = visibleBlips.length > 0 ? (idx * (360 / visibleBlips.length) + 22) : idx * 45;
+    const slotAngle = visibleBlips.length > 0 ? idx * (360 / visibleBlips.length) + 22 : idx * 45;
     const angle = slotAngle * (Math.PI / 180) - Math.PI / 2;
     const band = idx % 2 === 0 ? 0.54 : 0.78;
     const r = maxR * band;
@@ -100,19 +119,19 @@ export function CustomSurveillanceRadar({
   return (
     <div className="relative flex w-full items-center justify-center overflow-hidden rounded-2xl border border-border bg-surface py-3">
       {/* Ambient WebGL sweeping scope backdrop */}
-      <div className="pointer-events-none absolute inset-0 opacity-40">
+      <div className={cn("pointer-events-none absolute inset-0", isDark ? "opacity-40" : "opacity-20")}>
         <Suspense fallback={null}>
           <WebGLRadar
             color={strokeCol}
-            backgroundColor={isDark ? "#080b10" : "#f0f2f5"}
+            backgroundColor={isDark ? "#0b0e14" : "#f1f3f6"}
             mode="sweep"
             speed={scanning ? 1.8 : 0.75}
             trail={0.65}
             ringCount={4}
             spokeCount={8}
             targets={Math.max(4, marketBlips.length)}
-            clutter={0.25}
-            glow={0.9}
+            clutter={0.22}
+            glow={isDark ? 0.85 : 0.45}
             opacity={0.75}
             mouseInteraction={false}
             intro={false}
@@ -130,7 +149,7 @@ export function CustomSurveillanceRadar({
 
         <circle cx={cx} cy={cy} r={maxR} fill="url(#radarSweepGlow)" />
 
-        {/* Always-alive rotating sweep beam (CSS + motion fallback safe) */}
+        {/* Always-alive rotating sweep beam */}
         <g
           className={cn(
             "origin-center motion-reduce:animate-none",
@@ -153,20 +172,20 @@ export function CustomSurveillanceRadar({
             cy={cy}
             r={maxR * ratio}
             fill="none"
-            stroke={ratio === 0.75 ? "rgba(229,169,60,0.34)" : "rgba(255,255,255,0.1)"}
+            stroke={ratio === 0.75 ? warnRingCol : ringCol}
             strokeDasharray={ratio === 0.75 ? "3 3" : undefined}
           />
         ))}
 
         {pts.map((p) => (
-          <line key={p.code} x1={cx} y1={cy} x2={p.ox} y2={p.oy} stroke="rgba(255,255,255,0.08)" />
+          <line key={p.code} x1={cx} y1={cy} x2={p.ox} y2={p.oy} stroke={spokeCol} />
         ))}
 
         <polygon
           points={polyPoints}
           fill={fillCol}
           stroke={strokeCol}
-          strokeWidth={standby ? "1.1" : "1.8"}
+          strokeWidth={standby ? "1.2" : "1.9"}
           strokeDasharray={standby ? "4 3" : undefined}
         />
 
@@ -179,17 +198,17 @@ export function CustomSurveillanceRadar({
                 cx={p.x}
                 cy={p.y}
                 r={active ? 5.2 : 3.4}
-                fill={high ? "#ef455a" : strokeCol}
-                stroke="#08090c"
+                fill={high ? dangerCol : strokeCol}
+                stroke={nodeOutline}
                 strokeWidth="1.4"
-                opacity={standby ? 0.5 : 1}
+                opacity={standby ? 0.55 : 1}
               />
               <text
                 x={p.lx}
                 y={p.ly}
                 textAnchor="middle"
                 dominantBaseline="middle"
-                fill={active ? "#e5a93c" : high ? "#fda4af" : "#949ba6"}
+                fill={active ? accentCol : high ? dangerCol : labelMuted}
                 fontSize="9.5"
                 fontWeight={active || high ? "700" : "500"}
                 className="font-mono"
@@ -202,37 +221,25 @@ export function CustomSurveillanceRadar({
 
         {/* Discovered Whole-Market Blip Contacts */}
         {blips.map((b) => {
-          const bCol = b.direction === "short" ? "#ef455a" : "#14c878";
+          const bCol = b.direction === "short" ? dangerCol : safeCol;
           return (
-            <g
-              key={b.symbol}
-              className="cursor-pointer"
-              onClick={() => onSelectBlip?.(b.symbol)}
-            >
+            <g key={b.symbol} className="cursor-pointer" onClick={() => onSelectBlip?.(b.symbol)}>
               {b.isActive && (
-                <circle
-                  cx={b.x}
-                  cy={b.y}
-                  r={11}
-                  fill="none"
-                  stroke="#e5a93c"
-                  strokeWidth="1.2"
-                  opacity="0.8"
-                />
+                <circle cx={b.x} cy={b.y} r={11} fill="none" stroke={accentCol} strokeWidth="1.4" opacity="0.85" />
               )}
               <circle
                 cx={b.x}
                 cy={b.y}
                 r={b.isActive ? 5 : 3.8}
-                fill={b.isActive ? "#e5a93c" : bCol}
-                stroke="#080b10"
+                fill={b.isActive ? accentCol : bCol}
+                stroke={nodeOutline}
                 strokeWidth="1.2"
               />
               <text
                 x={b.x}
                 y={b.y - 8}
                 textAnchor="middle"
-                fill={b.isActive ? "#e5a93c" : "#eef0f3"}
+                fill={b.isActive ? accentCol : labelInk}
                 fontSize="8.5"
                 fontWeight="700"
                 className="font-mono"
@@ -243,11 +250,11 @@ export function CustomSurveillanceRadar({
           );
         })}
 
-        <circle cx={cx} cy={cy} r="25" fill="#0b0e14" stroke="rgba(255,255,255,0.16)" />
+        <circle cx={cx} cy={cy} r="25" fill={hubBg} stroke={hubStroke} />
         <text x={cx} y={cy - 2} textAnchor="middle" fill={strokeCol} fontSize="13.5" fontWeight="700" className="font-mono">
           {standby ? (blips.length > 0 ? `${blips.length}标` : "SWEEP") : overallScore}
         </text>
-        <text x={cx} y={cy + 10} textAnchor="middle" fill="#6b7280" fontSize="7.5" className="font-mono">
+        <text x={cx} y={cy + 10} textAnchor="middle" fill={hubSub} fontSize="7.5" className="font-mono">
           {standby ? (blips.length > 0 ? "DISCOVERED" : "STANDBY") : "RISK INDEX"}
         </text>
       </svg>

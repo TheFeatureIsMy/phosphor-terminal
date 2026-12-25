@@ -287,7 +287,17 @@ export function inferMarketFromSymbol(symbol: string): MarketScopeId {
   if (!s) return "crypto";
   if (s.endsWith(".SH") || s.endsWith(".SZ") || /^\d{6}$/.test(s)) return "a_share";
   if (s.endsWith(".HK") || /^\d{5}(\.HK)?$/.test(s)) return "hk_stock";
-  if (s.includes("/") || s.endsWith("USDT") || s.endsWith("BUSD") || s.endsWith("USDC")) return "crypto";
+  if (
+    s.includes("/") ||
+    s.endsWith("USDT") ||
+    s.endsWith("BUSD") ||
+    s.endsWith("USDC") ||
+    s.endsWith("-PERP") ||
+    s.endsWith("_PERP") ||
+    s.endsWith(":USDT")
+  ) {
+    return "crypto";
+  }
   return "us_stock";
 }
 

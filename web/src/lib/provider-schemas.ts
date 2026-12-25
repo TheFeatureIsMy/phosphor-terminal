@@ -387,6 +387,14 @@ const MARKET_DATA_PROVIDERS: ProviderSchema[] = [
 
 const ONCHAIN_PROVIDERS: ProviderSchema[] = [
   {
+    category: "onchain", name: "defillama", label: "DefiLlama + Mempool（免密钥）",
+    configFields: [
+      { key: "base_url", label: "DefiLlama Base URL", type: "url", defaultValue: "https://api.llama.fi" },
+      { key: "mempool_url", label: "Mempool Base URL", type: "url", defaultValue: "https://mempool.space" },
+    ],
+    credentialFields: [],
+  },
+  {
     category: "onchain", name: "cryptoquant", label: "CryptoQuant",
     configFields: [],
     credentialFields: [
@@ -413,9 +421,17 @@ const ONCHAIN_PROVIDERS: ProviderSchema[] = [
 
 const NEWS_PROVIDERS: ProviderSchema[] = [
   {
-    category: "news", name: "cls_cn", label: "财联社 7×24 电报",
+    category: "news", name: "cls_cn", label: "东方财富 / 财联社 7×24 快讯（免密钥）",
     configFields: [
       { key: "limit", label: "每次拉取条数", type: "number", defaultValue: "25", placeholder: "25" },
+    ],
+    credentialFields: [],
+  },
+  {
+    category: "news", name: "crypto_rss", label: "CoinTelegraph 加密快讯 RSS（免密钥）",
+    configFields: [
+      { key: "feed_url", label: "RSS Feed URL", type: "url", defaultValue: "https://cointelegraph.com/rss" },
+      { key: "limit", label: "每次拉取条数", type: "number", defaultValue: "20", placeholder: "20" },
     ],
     credentialFields: [],
   },
@@ -453,6 +469,13 @@ const NEWS_PROVIDERS: ProviderSchema[] = [
 
 const SOCIAL_PROVIDERS: ProviderSchema[] = [
   {
+    category: "social", name: "fear_greed", label: "恐慌与贪婪指数（免密钥）",
+    configFields: [
+      { key: "limit", label: "历史天数", type: "number", defaultValue: "7", placeholder: "7" },
+    ],
+    credentialFields: [],
+  },
+  {
     category: "social", name: "x", label: "X",
     configFields: [],
     credentialFields: [
@@ -479,10 +502,12 @@ const SOCIAL_PROVIDERS: ProviderSchema[] = [
 
 const DEX_PROVIDERS: ProviderSchema[] = [
   {
-    category: "dex", name: "hyperliquid", label: "Hyperliquid",
-    configFields: [],
+    category: "dex", name: "hyperliquid", label: "Hyperliquid（公开行情免密钥）",
+    configFields: [
+      { key: "base_url", label: "Base URL", type: "url", defaultValue: "https://api.hyperliquid.xyz" },
+    ],
     credentialFields: [
-      { key: "private_key", label: "Private Key", type: "password", required: true },
+      { key: "private_key", label: "Private Key（仅链上下单时填写）", type: "password", placeholder: "留空即可连接公开行情与深度" },
     ],
   },
   {
@@ -598,7 +623,7 @@ export const CONNECTION_META: Record<string, ConnectionMeta> = {
     hrefLabel: "前往 iFinD 开发者后台",
   },
   "dex/hyperliquid": {
-    purpose: "Hyperliquid 钱包私钥。拿到私钥就能动这笔钱。",
+    purpose: "Hyperliquid 永续 DEX 公共行情与深度免密钥即连；仅链上实盘签名下单时才需填写独立子钱包私钥。",
     href: "https://app.hyperliquid.xyz/API",
     hrefLabel: "打开 Hyperliquid",
   },
@@ -611,6 +636,11 @@ export const CONNECTION_META: Record<string, ConnectionMeta> = {
     purpose: "GMX 钱包私钥。拿到私钥就能动这笔钱。",
     href: "https://app.gmx.io/",
     hrefLabel: "打开 GMX",
+  },
+  "social/fear_greed": {
+    purpose: "Alternative.me 全球加密市场恐慌与贪婪指数，免密钥零配置实时接入情绪与热点面板。",
+    href: "https://alternative.me/crypto/fear-and-greed-index/",
+    hrefLabel: "查看官方指数",
   },
   "social/x": {
     purpose: "读取帖子。在开发者平台申请只读的 Bearer Token。",
@@ -628,9 +658,14 @@ export const CONNECTION_META: Record<string, ConnectionMeta> = {
     hrefLabel: "去 CryptoCompare 取 Key",
   },
   "news/cls_cn": {
-    purpose: "财联社 7×24 A 股/港股宏观电报快讯，免密钥零配置即开即用。",
-    href: "https://www.cls.cn/telegraph",
-    hrefLabel: "查看财联社电报",
+    purpose: "东方财富 / 财联社 7×24 A股、港股与全球宏观实时快讯，免密钥零配置即开即用。",
+    href: "https://kuaixun.eastmoney.com/",
+    hrefLabel: "查看 7×24 快讯",
+  },
+  "news/crypto_rss": {
+    purpose: "CoinTelegraph 官方 RSS 2.0 全球加密快讯流，免密钥零配置实时抓取进入热点与投研。",
+    href: "https://cointelegraph.com/",
+    hrefLabel: "查看 CoinTelegraph",
   },
   "news/finnhub": {
     purpose: "Finnhub 美股公司公告与财经新闻流（免费档 60 次/分钟）。",
@@ -651,6 +686,11 @@ export const CONNECTION_META: Record<string, ConnectionMeta> = {
     purpose: "CryptoPanic 新闻流。",
     href: "https://cryptopanic.com/developers/api/",
     hrefLabel: "去 CryptoPanic 取 Key",
+  },
+  "onchain/defillama": {
+    purpose: "DefiLlama 全链 TVL 与 Mempool.space 比特币链上手续费/拥堵度公共数据源，免密钥即开即用。",
+    href: "https://defillama.com/",
+    hrefLabel: "查看 DefiLlama",
   },
   "onchain/whale_alert": {
     purpose: "大额转账。三个链上来源至少配一个。",

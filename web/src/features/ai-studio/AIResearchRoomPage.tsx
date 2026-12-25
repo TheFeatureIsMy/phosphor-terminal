@@ -4,17 +4,15 @@ import { AnimatePresence, motion } from "motion/react";
 import { ArrowRight, Brain, Search, Settings2, SlidersHorizontal, Sparkles } from "lucide-react";
 import AnimatedList from "@/components/AnimatedList";
 import PromptBar from "@/components/PromptBar";
-import RubberSegment from "@/components/RubberSegment";
-import SpringCheck from "@/components/SpringCheck";
-import WakeSlider from "@/components/WakeSlider";
 import WarmTooltip from "@/components/WarmTooltip";
 import { FadeIn } from "@/components/effects/FadeIn";
 import { PageHeader } from "@/components/shell/PageHeader";
+import { SymbolIcon } from "@/components/shell/SymbolIcon";
 import {
-  useAdminProviders,
-  useAIResearchRuns,
-  useCreateResearchRunV2,
-  useExecuteResearchRunV2,
+ useAdminProviders,
+ useAIResearchRuns,
+ useCreateResearchRunV2,
+ useExecuteResearchRunV2,
 } from "@/lib/hooks";
 import { useMarketScope } from "@/lib/market";
 import { resolvePromptTarget } from "@/lib/symbolResolver";
@@ -41,105 +39,105 @@ const EFFORT_LEVEL_CONFIG: Record<string, { riskRounds: number; badge: string; d
 };
 
 function ratingBadgeStyle(rating: string | null): { text: string; cls: string } {
-  const k = (rating ?? "").toLowerCase();
-  if (k === "buy" || k === "overweight") {
-    return { text: k === "buy" ? "买入" : "增持", cls: "border-bull/35 bg-bull-soft text-bull" };
+ const k = (rating ?? "").toLowerCase();
+ if (k === "buy" || k === "overweight") {
+ return { text: k === "buy" ? "买入" : "增持", cls: "border-bull/35 bg-bull-soft text-bull" };
   }
-  if (k === "sell" || k === "underweight") {
-    return { text: k === "sell" ? "卖出" : "减持", cls: "border-bear/35 bg-bear-soft text-bear" };
+ if (k === "sell" || k === "underweight") {
+ return { text: k === "sell" ? "卖出" : "减持", cls: "border-bear/35 bg-bear-soft text-bear" };
   }
-  return { text: rating ? "观望" : "待裁决", cls: "border-accent/30 bg-accent-soft text-accent-text" };
+ return { text: rating ? "观望" : "待裁决", cls: "border-accent/30 bg-accent-soft text-accent-text" };
 }
 
 export default function AIResearchRoomPage() {
-  const { notify } = useToast();
-  const { zenMode } = useZenMode();
-  const { isDark } = useTheme();
-  const embedded = useEmbeddedWorkbench();
-  const { market, meta, sectors } = useMarketScope();
-  const [searchParams] = useSearchParams();
-  const urlSymbol = searchParams.get("symbol");
-  const { data: runs } = useAIResearchRuns();
-  const { data: providers } = useAdminProviders();
-  const createV2 = useCreateResearchRunV2();
-  const execV2 = useExecuteResearchRunV2();
+ const { notify } = useToast();
+ const { zenMode } = useZenMode();
+ const { isDark } = useTheme();
+ const embedded = useEmbeddedWorkbench();
+ const { market, meta, sectors } = useMarketScope();
+ const [searchParams] = useSearchParams();
+ const urlSymbol = searchParams.get("symbol");
+ const { data: runs } = useAIResearchRuns();
+ const { data: providers } = useAdminProviders();
+ const createV2 = useCreateResearchRunV2();
+ const execV2 = useExecuteResearchRunV2();
 
-  const [workspaceTab, setWorkspaceTab] = useState<"debate" | "factors" | "rag">("debate");
-  const [selectedRunId, setSelectedRunId] = useState<number | null>(null);
-  const [externalDraft, setExternalDraft] = useState<{ text: string; seq: number } | null>(null);
-  const [railFilter, setRailFilter] = useState("");
-  const [paramsOpen, setParamsOpen] = useState(false);
+ const [workspaceTab, setWorkspaceTab] = useState<"debate" | "factors" | "rag">("debate");
+ const [selectedRunId, setSelectedRunId] = useState<number | null>(null);
+ const [externalDraft, setExternalDraft] = useState<{ text: string; seq: number } | null>(null);
+ const [railFilter, setRailFilter] = useState("");
+ const [paramsOpen, setParamsOpen] = useState(false);
 
-  const [activeSubmission, setActiveSubmission] = useState<{
-    prompt: string;
-    symbol: string;
-    model: string;
-    runId?: number;
+ const [activeSubmission, setActiveSubmission] = useState<{
+ prompt: string;
+ symbol: string;
+ model: string;
+ runId?: number;
   } | null>(null);
 
-  const [timeframe, setTimeframe] = useState("1d");
-  const [debateRounds, setDebateRounds] = useState(2);
-  const [thinkingEffort, setThinkingEffort] = useState("均衡");
-  const [analysts, setAnalysts] = useState<string[]>(["market", "social", "news", "fundamentals"]);
-  const riskRounds = EFFORT_LEVEL_CONFIG[thinkingEffort]?.riskRounds ?? 1;
+ const [timeframe, setTimeframe] = useState("1d");
+ const [debateRounds, setDebateRounds] = useState(2);
+ const [thinkingEffort, setThinkingEffort] = useState("均衡");
+ const [analysts, setAnalysts] = useState<string[]>(["market", "social", "news", "fundamentals"]);
+ const riskRounds = EFFORT_LEVEL_CONFIG[thinkingEffort]?.riskRounds ?? 1;
 
-  useEffect(() => {
-    setSelectedRunId(null);
+ useEffect(() => {
+ setSelectedRunId(null);
   }, [market]);
 
-  const llmProviders = useMemo(
+ const llmProviders = useMemo(
     () => (providers ?? []).filter((p) => String(p.category) === "llm"),
-    [providers]
+ [providers]
   );
 
-  const activeLlmProvider = useMemo(
+ const activeLlmProvider = useMemo(
     () => llmProviders.find((p) => p.enabled !== false && String(p.status) === "active") ?? llmProviders[0],
-    [llmProviders]
+ [llmProviders]
   );
 
-  const promptModels = useMemo(() => {
-    if (llmProviders.length === 0) {
-      return [{ key: "openai", name: "7-Agent Debate (默认)", tag: "v2.5" }];
+ const promptModels = useMemo(() => {
+ if (llmProviders.length === 0) {
+ return [{ key: "openai", name: "7-Agent Debate (默认)", tag: "v2.5" }];
     }
-    return llmProviders.map((p) => ({
-      key: String(p.provider_name ?? p.name ?? p.id),
-      name: String(p.provider_name ?? p.name ?? p.id),
-      tag: p.enabled !== false ? "ACTIVE" : "OFF",
+ return llmProviders.map((p) => ({
+ key: String(p.provider_name ?? p.name ?? p.id),
+ name: String(p.provider_name ?? p.name ?? p.id),
+ tag: p.enabled !== false ? "ACTIVE" : "OFF",
     }));
   }, [llmProviders]);
 
-  const busy = createV2.isPending || execV2.isPending;
+ const busy = createV2.isPending || execV2.isPending;
 
-  const handlePromptSend = (text: string, detail?: { attachments: string[]; model?: { key: string } }) => {
-    const trimmed = text.trim();
-    if (!trimmed) return;
-    if (trimmed.startsWith("/factor")) {
-      setWorkspaceTab("factors");
-      return;
+ const handlePromptSend = (text: string, detail?: { attachments: string[]; model?: { key: string } }) => {
+ const trimmed = text.trim();
+ if (!trimmed) return;
+ if (trimmed.startsWith("/factor")) {
+ setWorkspaceTab("factors");
+ return;
     }
-    if (trimmed.startsWith("/rag")) {
-      setWorkspaceTab("rag");
-      return;
+ if (trimmed.startsWith("/rag")) {
+ setWorkspaceTab("rag");
+ return;
     }
 
-    const attachedSym = detail?.attachments?.find(
+ const attachedSym = detail?.attachments?.find(
       (a) =>
-        a.startsWith("SECTOR:") ||
-        a.includes("/") ||
-        a.includes(".") ||
+ a.startsWith("SECTOR:") ||
+ a.includes("/") ||
+ a.includes(".") ||
         /^[A-Z]{2,6}$/.test(a) ||
         /^[\u4e00-\u9fa5]{2,10}$/.test(a)
     );
-    const resolved = attachedSym
+ const resolved = attachedSym
       ? resolvePromptTarget(
-          attachedSym.startsWith("SECTOR:") ? attachedSym : `@${attachedSym}`,
-          meta.defaultSymbol,
-          market
+ attachedSym.startsWith("SECTOR:") ? attachedSym : `@${attachedSym}`,
+ meta.defaultSymbol,
+ market
         )
       : resolvePromptTarget(trimmed, meta.defaultSymbol, market);
-    const requestSymbol = resolved.matchedExplicit ? resolved.symbol : "AUTO";
-    const resolvedMarket =
-      market === "all"
+ const requestSymbol = resolved.matchedExplicit ? resolved.symbol : "AUTO";
+ const resolvedMarket =
+ market === "all"
         ? resolved.matchedExplicit
           ? resolved.market
           : "all"
@@ -147,157 +145,166 @@ export default function AIResearchRoomPage() {
         ? resolved.market
         : market;
 
-    const chosenModel = detail?.model?.key ?? promptModels[0]?.key ?? "openai";
-    const today = new Date().toISOString().slice(0, 10);
-    if (!activeLlmProvider) {
-      notify(
+ const chosenModel = detail?.model?.key ?? promptModels[0]?.key ?? "openai";
+ const today = new Date().toISOString().slice(0, 10);
+ if (!activeLlmProvider) {
+ notify(
         "未配置外部 LLM 模型密钥",
         "已保留当前板块与安全篮子上下文，可在「连接与设置 > LLM」添加密钥后实时推演，当前可先浏览已有历史研报并一键进入 Step 4。",
         "amber"
       );
-      return;
+ return;
     }
-    setActiveSubmission({
-      prompt: trimmed,
-      symbol: resolved.matchedExplicit ? resolved.symbol : resolved.market === "macro" ? "MACRO · 全球宏观" : "识别标的中…",
-      model: chosenModel,
+ setActiveSubmission({
+ prompt: trimmed,
+ symbol: resolved.matchedExplicit ? resolved.symbol : resolved.market === "macro" ? "MACRO · 全球宏观" : "识别标的中…",
+ model: chosenModel,
     });
 
-    createV2.mutate(
+ createV2.mutate(
       {
-        symbol: requestSymbol,
-        market: resolvedMarket,
-        timeframe,
-        analysis_date: today,
-        selected_analysts: analysts,
-        llm_provider: chosenModel,
-        max_debate_rounds: debateRounds,
-        max_risk_rounds: riskRounds,
-        user_prompt: trimmed,
+ symbol: requestSymbol,
+ market: resolvedMarket,
+ timeframe,
+ analysis_date: today,
+ selected_analysts: analysts,
+ llm_provider: chosenModel,
+ max_debate_rounds: debateRounds,
+ max_risk_rounds: riskRounds,
+ user_prompt: trimmed,
       },
       {
-        onSuccess: (run) => {
-          setSelectedRunId(run.id);
-          setActiveSubmission({
-            prompt: trimmed,
-            symbol: run.symbol,
-            model: chosenModel,
-            runId: run.id,
+ onSuccess: (run) => {
+ setSelectedRunId(run.id);
+ setActiveSubmission({
+ prompt: trimmed,
+ symbol: run.symbol,
+ model: chosenModel,
+ runId: run.id,
           });
-          notify("开始推演", `#${run.id} · ${run.symbol}（${chosenModel}）已建档执行`, "amber");
-          execV2.mutate(run.id, {
-            onSuccess: () => notify("研报已就绪", `#${run.id} ${run.symbol} 结论与多空交锋已更新至主舞台`, "bull"),
-            onError: (e) => notify("研究执行受阻", e instanceof Error ? e.message : "请检查模型配置", "bear"),
+ notify("开始推演", `#${run.id} · ${run.symbol}（${chosenModel}）已建档执行`, "amber");
+ execV2.mutate(run.id, {
+ onSuccess: () => notify("研报已就绪", `#${run.id} ${run.symbol} 结论与多空交锋已更新至主舞台`, "bull"),
+ onError: (e) => notify("研究执行受阻", e instanceof Error ? e.message : "请检查模型配置", "bear"),
           });
         },
-        onError: (e) => notify("创建研究失败", e instanceof Error ? e.message : "请求失败", "bear"),
+ onError: (e) => notify("创建研究失败", e instanceof Error ? e.message : "请求失败", "bear"),
       }
     );
   };
 
-  const orderedRuns = useMemo(() => {
-    const list = [...(runs ?? [])].sort((a, b) => b.id - a.id);
-    if (!railFilter.trim()) return list;
-    const q = railFilter.trim().toLowerCase();
-    return list.filter((r) => {
-      const prompt = String(r.runtime_config?.user_prompt ?? "").toLowerCase();
-      return (
-        r.symbol.toLowerCase().includes(q) ||
-        prompt.includes(q) ||
-        String(r.final_decision ?? "").toLowerCase().includes(q)
+ const orderedRuns = useMemo(() => {
+ const list = [...(runs ?? [])].sort((a, b) => b.id - a.id);
+ if (!railFilter.trim()) return list;
+ const q = railFilter.trim().toLowerCase();
+ return list.filter((r) => {
+ const prompt = String(r.runtime_config?.user_prompt ?? "").toLowerCase();
+ return (
+ r.symbol.toLowerCase().includes(q) ||
+ prompt.includes(q) ||
+ String(r.final_decision ?? "").toLowerCase().includes(q)
       );
     });
   }, [runs, railFilter]);
 
-  const focusedRun = useMemo(() => {
-    const all = runs ?? [];
-    if (selectedRunId != null) {
-      const match = all.find((r) => r.id === selectedRunId);
-      if (match) return match;
+ const focusedRun = useMemo(() => {
+ const all = runs ?? [];
+ if (selectedRunId != null) {
+ const match = all.find((r) => r.id === selectedRunId);
+ if (match) return match;
     }
-    return [...all].sort((a, b) => b.id - a.id)[0] ?? null;
+ return [...all].sort((a, b) => b.id - a.id)[0] ?? null;
   }, [runs, selectedRunId]);
 
-  const activePromptDisplay =
-    activeSubmission?.prompt ||
+ const activePromptDisplay =
+ activeSubmission?.prompt ||
     (typeof focusedRun?.runtime_config?.user_prompt === "string" ? focusedRun.runtime_config.user_prompt : "");
-  const activeModelDisplay =
-    activeSubmission?.model ||
+ const activeModelDisplay =
+ activeSubmission?.model ||
     (typeof focusedRun?.runtime_config?.llm_provider === "string"
       ? focusedRun.runtime_config.llm_provider
       : promptModels[0]?.key);
 
-  const quickExamples = [
+ const quickExamples = [
     {
-      label: sectors[0] ? `${sectors[0].shortName} · 板块全景研判` : "美股 AI 半导体 · 行业评估",
-      text: sectors[0]
+ label: sectors[0] ? `${sectors[0].shortName} · 板块全景研判` : "美股 AI 半导体 · 行业评估",
+ text: sectors[0]
         ? `SECTOR:${sectors[0].id} 评估${meta.label}「${sectors[0].name}」行业当前景气度、成分股强弱分化与轮动策略机会`
         : "评估美股 AI算力与半导体板块整体景气度、龙头分化与多空策略机会",
     },
     { label: "沪深 A 股新能源 · 板块轮动", text: "评估沪深A股新能源与锂电行业当前趋势结构、资金强弱与轮动风险" },
     { label: "Crypto 公链赛道 · 多标的对比", text: "对比分析加密货币 Layer1 公链核心赛道强弱势格局与主力资金动向" },
     { label: "全市场宏观 · 流动性周期", text: "当前美联储利率路径与跨市场风险偏好怎么看" },
-  ];
+ ];
 
   const headerControls = (
     <div className="flex flex-wrap items-center gap-2.5">
-      <Link
-        to="/settings?tab=connections"
-        className={cn(
+      {!embedded && (
+        <Link
+ to="/settings?tab=connections"
+ className={cn(
           "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 font-mono text-[11px] transition",
-          activeLlmProvider
+ activeLlmProvider
             ? "border-border bg-surface text-text-2 hover:border-accent/45 hover:text-text"
             : "border-warn/40 bg-warn/10 text-warn hover:border-warn"
         )}
-      >
-        <span
-          className={cn(
+        >
+          <span
+ className={cn(
             "h-1.5 w-1.5 rounded-full",
-            activeLlmProvider ? "bg-bull" : "bg-warn"
+ activeLlmProvider ? "bg-bull" : "bg-warn"
           )}
-        />
-        <span>
-          {activeLlmProvider
-            ? `${String(activeLlmProvider.provider_name ?? "LLM")} 已联机`
-            : "模型密钥待配置"}
-        </span>
-        <Settings2 className="size-3 text-text-3" />
-      </Link>
+          />
+          <span>
+            {activeLlmProvider
+              ? `${String(activeLlmProvider.provider_name ?? "LLM")} 已联机`
+              : "模型密钥待配置"}
+          </span>
+          <Settings2 className="size-3 text-text-3" />
+        </Link>
+      )}
 
       {urlSymbol && (
         <button
-          type="button"
-          onClick={() =>
-            handlePromptSend(
-              urlSymbol.startsWith("SECTOR:")
+ type="button"
+ onClick={() =>
+ handlePromptSend(
+ urlSymbol.startsWith("SECTOR:")
                 ? `${urlSymbol} 对该行业成分龙头、资金轮动与板块整体机会开展多 Agent 联合研判`
                 : `@${urlSymbol} 综合市场结构与风险评估`
             )
           }
-          className="rounded-lg border border-bull/40 bg-bull-soft px-2.5 py-1 font-mono text-[11px] font-semibold text-bull hover:bg-bull/20"
+ className="rounded-lg border border-bull/40 bg-bull-soft px-2.5 py-1 font-mono text-[11px] font-semibold text-bull hover:bg-bull/20"
         >
           立即研究 {urlSymbol.startsWith("SECTOR:") ? "当前行业" : urlSymbol}
         </button>
       )}
 
-      <RubberSegment
-        items={[
-          { value: "debate", label: "多 Agent 辩论" },
-          { value: "factors", label: "因子实验室" },
-          { value: "rag", label: "RAG 知识库" },
-        ]}
-        value={workspaceTab}
-        onChange={(v) => setWorkspaceTab(v as "debate" | "factors" | "rag")}
-        size="sm"
-        trackColor={isDark ? "#121620" : "#f0f2f5"}
-        thumbColor={isDark ? "#e5a93c" : "#c26d0b"}
-        textColor={isDark ? "#949ba6" : "#475569"}
-        activeTextColor={isDark ? "#08090c" : "#ffffff"}
-      />
+      <div className="cyber-segment-shell inline-flex items-center gap-0.5 rounded-[8px] border border-border bg-surface p-0.5">
+        {[
+          { value: "debate" as const, label: "多 Agent 辩论" },
+          { value: "factors" as const, label: "因子实验室" },
+          { value: "rag" as const, label: "RAG 知识库" },
+ ].map((item) => (
+          <button
+ key={item.value}
+ type="button"
+ onClick={() => setWorkspaceTab(item.value)}
+ className={cn(
+              "rounded-[6px] px-3 py-1 text-xs font-medium transition",
+ workspaceTab === item.value
+                ? "volt-nav-active bg-nav-sel font-semibold text-on-nav-sel shadow-card"
+                : "text-text-2 hover:text-text"
+            )}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
     </div>
   );
 
-  return (
+ return (
     <div className={cn("w-full px-5 xl:px-7 2xl:px-8", embedded ? "space-y-3 py-2.5" : "space-y-4 py-3.5")}>
       {embedded ? (
         <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-border pb-2.5">
@@ -311,10 +318,10 @@ export default function AIResearchRoomPage() {
       ) : (
         <FadeIn index={0}>
           <PageHeader
-            eyebrow="MULTI-AGENT RESEARCH STUDIO"
-            title="多 Agent 投研决策工作台"
-            subtitle="支持全市场宏观、行业板块篮子（@SECTOR）与个股/币种多智能体交叉研判。"
-            trailing={headerControls}
+ eyebrow="MULTI-AGENT RESEARCH STUDIO"
+ title="多 Agent 投研决策工作台"
+ subtitle="支持全市场宏观、行业板块篮子（@SECTOR）与个股/币种多智能体交叉研判。"
+ trailing={headerControls}
           />
         </FadeIn>
       )}
@@ -325,66 +332,66 @@ export default function AIResearchRoomPage() {
           <FadeIn index={1} className="relative z-30">
             <div className="space-y-2.5 rounded-2xl border border-border bg-card p-4 shadow-card">
               <PromptBar
-                width="full"
-                placement="bottom"
-                minRows={2}
-                maxRows={6}
-                externalDraft={externalDraft}
-                background={isDark ? "#141824" : "#f8fafc"}
-                color={isDark ? "#eef0f3" : "#0f172a"}
-                menuBackground={isDark ? "#181d29" : "#ffffff"}
-                sparkColor="#e5a93c"
-                placeholder={`输入研究行业、全市场宏观或具体标的，如：「分析美股AI半导体板块轮动」「评估A股新能源行业」「@BTC/USDT 突破结构」（支持 @ 选行业/标的）`}
-                sources={[
+ width="full"
+ placement="bottom"
+ minRows={2}
+ maxRows={6}
+ externalDraft={externalDraft}
+  background="var(--surface)"
+  color="var(--text)"
+  menuBackground="var(--card)"
+  sparkColor="var(--accent)"
+ placeholder={`输入研究行业、全市场宏观或具体标的，如：「分析美股AI半导体板块轮动」「评估A股新能源行业」「@BTC/USDT 突破结构」（支持 @ 选行业/标的）`}
+ sources={[
                   ...sectors.slice(0, 6).map((sec) => ({
-                    key: `SECTOR:${sec.id}`,
-                    name: `板块 · ${sec.name}`,
-                    description: `${sec.description} (${sec.tickers.slice(0, 3).join(", ")})`,
+ key: `SECTOR:${sec.id}`,
+ name: `板块 · ${sec.name}`,
+ description: `${sec.description} (${sec.tickers.slice(0, 3).join(", ")})`,
                   })),
                   ...meta.watchSymbols.map((sym) => ({
-                    key: sym,
-                    name: sym,
-                    description: `${meta.shortLabel} 核心龙头 · 结构与风险上下文`,
+ key: sym,
+ name: sym,
+ description: `${meta.shortLabel} 核心龙头 · 结构与风险上下文`,
                   })),
                   ...(market === "all"
                     ? [
                         { key: "300750.SZ", name: "300750.SZ", description: "宁德时代 · 沪深A股新能源龙头" },
                         { key: "AAPL", name: "AAPL", description: "苹果 · 美股科技龙头" },
                         { key: "TSLA", name: "TSLA", description: "特斯拉 · 美股电动与AI" },
-                      ].filter((extra) => !meta.watchSymbols.includes(extra.key))
+ ].filter((extra) => !meta.watchSymbols.includes(extra.key))
                     : []),
-                ]}
-                commands={[
+ ]}
+ commands={[
                   { key: "sector", name: sectors[0] ? `/debate SECTOR:${sectors[0].id}` : "/debate 行业轮动", description: "对当前行业板块发起多标的对比研究" },
                   { key: "debate", name: `/debate ${meta.defaultSymbol}`, description: `对 ${meta.defaultSymbol} 发起多 Agent 结构化研究` },
                   { key: "factor", name: "/factor", description: "切换到量化因子实验室" },
                   { key: "rag", name: "/rag", description: "切换到 RAG 研报知识库" },
-                ]}
-                models={promptModels}
-                efforts={["极速", "均衡", "深度推演", "极致多轮"]}
-                defaultEffort="均衡"
-                effortDescriptions={EFFORT_LEVEL_CONFIG}
-                onEffortChange={setThinkingEffort}
-                busy={busy}
-                onStop={() =>
-                  notify("模型推演中", "正在等待大模型返回完整结构化结论，右侧主舞台将在就绪后自动呈现。", "amber")
+ ]}
+ models={promptModels}
+ efforts={["极速", "均衡", "深度推演", "极致多轮"]}
+ defaultEffort="均衡"
+ effortDescriptions={EFFORT_LEVEL_CONFIG}
+ onEffortChange={setThinkingEffort}
+ busy={busy}
+ onStop={() =>
+ notify("模型推演中", "正在等待大模型返回完整结构化结论，右侧主舞台将在就绪后自动呈现。", "amber")
                 }
-                onSend={handlePromptSend}
+ onSend={handlePromptSend}
               />
 
               {/* Single Clean Row: Quick Example Chips + Collapsible Config Pill (hidden in Focus Mode) */}
               {!zenMode && (
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="inline-flex items-center gap-1 pr-1 font-mono text-[10.5px] text-text-2">
+                    <span className="inline-flex items-center gap-1 pr-1 font-mono text-[11px] text-text-2">
                       <Sparkles className="size-3 text-accent-text" /> 示例：
                     </span>
                     {quickExamples.map((sc) => (
                       <button
-                        key={sc.label}
-                        type="button"
-                        onClick={() => setExternalDraft({ text: sc.text, seq: Date.now() })}
-                        className="rounded-lg border border-border bg-surface px-2.5 py-1 text-[11px] text-text-2 transition hover:border-accent/45 hover:text-accent-text"
+ key={sc.label}
+ type="button"
+ onClick={() => setExternalDraft({ text: sc.text, seq: Date.now() })}
+ className="rounded-lg border border-border bg-surface px-2.5 py-1 text-[11px] text-text-2 transition hover:border-accent/45 hover:text-accent-text"
                       >
                         {sc.label}
                       </button>
@@ -392,11 +399,11 @@ export default function AIResearchRoomPage() {
                   </div>
 
                   <button
-                    type="button"
-                    onClick={() => setParamsOpen((v) => !v)}
-                    className={cn(
+ type="button"
+ onClick={() => setParamsOpen((v) => !v)}
+ className={cn(
                       "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 font-mono text-[11px] transition",
-                      paramsOpen
+ paramsOpen
                         ? "border-accent/45 bg-accent-soft text-accent-text"
                         : "border-border bg-surface text-text-2 hover:text-text"
                     )}
@@ -413,69 +420,72 @@ export default function AIResearchRoomPage() {
               <AnimatePresence initial={false}>
                 {paramsOpen && !zenMode && (
                   <motion.div
-                    initial={{ opacity: 0, height: 0 }}
-                    animate={{ opacity: 1, height: "auto" }}
-                    exit={{ opacity: 0, height: 0 }}
-                    transition={{ duration: 0.18 }}
-                    className="overflow-hidden"
+ initial={{ opacity: 0, height: 0 }}
+ animate={{ opacity: 1, height: "auto" }}
+ exit={{ opacity: 0, height: 0 }}
+ transition={{ duration: 0.18 }}
+ className="overflow-hidden"
                   >
                     <div className="mt-1 grid grid-cols-1 gap-3 rounded-xl border border-border bg-surface px-4 py-3 lg:grid-cols-12 lg:items-center">
                       <div className="flex flex-wrap items-center gap-2.5 lg:col-span-4">
-                        <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-text-2">K线周期</span>
-                        <RubberSegment
-                          items={["15m", "1h", "4h", "1d"]}
-                          value={timeframe}
-                          onChange={setTimeframe}
-                          size="sm"
-                          trackColor={isDark ? "#141821" : "#e2e8f0"}
-                          thumbColor="#e5a93c"
-                          textColor={isDark ? "#949ba6" : "#475569"}
-                          activeTextColor="#08090c"
-                        />
+                        <span className="font-mono text-[11px] uppercase tracking-[0.06em] text-text-2">K线周期</span>
+                        <div className="inline-flex items-center gap-0.5 rounded-full border border-border bg-card p-0.5">
+                          {["15m", "1h", "4h", "1d"].map((tfItem) => (
+                            <button
+ key={tfItem}
+ type="button"
+ onClick={() => setTimeframe(tfItem)}
+ className={cn(
+                                "rounded-full px-2.5 py-0.5 font-mono text-[11px] font-medium transition",
+ timeframe === tfItem
+                                  ? "bg-accent font-semibold text-on-accent"
+                                  : "text-text-2 hover:text-text"
+                              )}
+                            >
+                              {tfItem}
+                            </button>
+                          ))}
+                        </div>
                       </div>
                       <div className="flex items-center gap-3 lg:col-span-4">
                         <WarmTooltip content="控制 Bull/Bear 交叉对抗轮次（1~5轮），与思考深度独立">
-                          <span className="shrink-0 cursor-help font-mono text-[10px] uppercase tracking-[0.08em] text-text-2">
+                          <span className="shrink-0 cursor-help font-mono text-[11px] uppercase tracking-[0.06em] text-text-2">
                             多空对抗 <strong className="text-accent-text">{debateRounds}轮</strong>
                             <span className="ml-1 text-text-3">· 风控{riskRounds}轮</span>
                           </span>
                         </WarmTooltip>
-                        <div className="flex-1">
-                          <WakeSlider
-                            value={debateRounds}
-                            min={1}
-                            max={5}
-                            step={1}
-                            bars={24}
-                            height={30}
-                            restHeight={8}
-                            fillColor="#e5a93c"
-                            trackColor={isDark ? "#1a1f2b" : "#cbd5e1"}
-                            crestColor="#f5c96e"
-                            ariaLabel="多空对抗辩论轮次"
-                            onChange={setDebateRounds}
-                          />
-                        </div>
+                        <input
+ type="range"
+ min={1}
+ max={5}
+ step={1}
+ value={debateRounds}
+ aria-label="多空对抗辩论轮次"
+ onChange={(e) => setDebateRounds(Number(e.target.value))}
+ className="h-2 flex-1 cursor-pointer accent-accent"
+                        />
                       </div>
-                      <div className="flex flex-wrap items-center gap-3 lg:col-span-4 lg:justify-end">
+                      <div className="flex flex-wrap items-center gap-1.5 lg:col-span-4 lg:justify-end">
                         {ANALYST_OPTIONS.map((opt) => {
-                          const checked = analysts.includes(opt.key);
-                          return (
-                            <SpringCheck
-                              key={opt.key}
-                              label={opt.label.split(" ")[0]}
-                              checked={checked}
-                              onChange={(next) =>
-                                setAnalysts((prev) =>
-                                  next ? [...new Set([...prev, opt.key])] : prev.filter((x) => x !== opt.key)
+ const checked = analysts.includes(opt.key);
+ return (
+                            <button
+ key={opt.key}
+ type="button"
+ onClick={() =>
+ setAnalysts((prev) =>
+ checked ? prev.filter((x) => x !== opt.key) : [...new Set([...prev, opt.key])]
                                 )
                               }
-                              color={isDark ? "#cbd5e1" : "#334155"}
-                              fillColor="#e5a93c"
-                              checkColor="#08090c"
-                              strike="none"
-                              fontSize={11}
-                            />
+ className={cn(
+                                "rounded-full border px-2.5 py-1 text-[11px] font-medium transition",
+ checked
+                                  ? "border-accent/45 bg-accent-soft text-accent-text"
+                                  : "border-border bg-card text-text-3 hover:text-text"
+                              )}
+                            >
+                              {opt.label.split(" ")[0]}
+                            </button>
                           );
                         })}
                       </div>
@@ -490,7 +500,7 @@ export default function AIResearchRoomPage() {
           <FadeIn index={2}>
             <div className={cn(
               "grid grid-cols-1 items-start gap-4",
-              !zenMode && "lg:grid-cols-[288px_minmax(0,1fr)] 2xl:grid-cols-[316px_minmax(0,1fr)]"
+ !zenMode && "lg:grid-cols-[288px_minmax(0,1fr)] 2xl:grid-cols-[316px_minmax(0,1fr)]"
             )}>
               {/* Left Sticky Research Session Rail */}
               {!zenMode && (
@@ -499,7 +509,7 @@ export default function AIResearchRoomPage() {
                   <span className="flex items-center gap-1.5 font-display text-[13.5px] font-bold text-text">
                     <Brain className="size-3.5 text-accent-text" /> 投研档案
                   </span>
-                  <span className="tnum font-mono text-[10.5px] text-text-2">
+                  <span className="tnum font-mono text-[11px] text-text-2">
                     {orderedRuns.length} 条记录
                   </span>
                 </div>
@@ -507,11 +517,11 @@ export default function AIResearchRoomPage() {
                 <div className="relative mb-2.5">
                   <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-text-3" />
                   <input
-                    type="text"
-                    value={railFilter}
-                    onChange={(e) => setRailFilter(e.target.value)}
-                    placeholder="过滤标的或问题…"
-                    className="w-full rounded-lg border border-border bg-surface py-1.5 pr-2.5 pl-8 text-[12px] text-text placeholder:text-text-3 focus:border-accent/55 focus:outline-none"
+ type="text"
+ value={railFilter}
+ onChange={(e) => setRailFilter(e.target.value)}
+ placeholder="过滤标的或问题…"
+ className="w-full rounded-lg border border-border bg-surface py-1.5 pr-2.5 pl-8 text-[12px] text-text placeholder:text-text-3 focus:border-accent/55 "
                   />
                 </div>
 
@@ -521,52 +531,53 @@ export default function AIResearchRoomPage() {
                   </div>
                 ) : (
                   <AnimatedList
-                    items={orderedRuns.map((r) => ({
-                      id: r.id,
-                      title: r.symbol,
-                      description:
+ items={orderedRuns.map((r) => ({
+ id: r.id,
+ title: r.symbol,
+ description:
                         (typeof r.runtime_config?.user_prompt === "string" && r.runtime_config.user_prompt) ||
-                        r.final_decision ||
+ r.final_decision ||
                         `${r.symbol} 多智能体研判`,
-                      meta: `#${r.id}`,
+ meta: `#${r.id}`,
                     }))}
-                    initialSelectedIndex={Math.max(
-                      0,
-                      orderedRuns.findIndex((r) => r.id === focusedRun?.id)
+ initialSelectedIndex={Math.max(
+ 0,
+ orderedRuns.findIndex((r) => r.id === focusedRun?.id)
                     )}
-                    onItemSelect={(_, idx) => {
-                      const picked = orderedRuns[idx];
-                      if (picked) setSelectedRunId(picked.id);
+ onItemSelect={(_, idx) => {
+ const picked = orderedRuns[idx];
+ if (picked) setSelectedRunId(picked.id);
                     }}
-                    renderItem={(_, idx, _isSel) => {
-                      const r = orderedRuns[idx];
-                      if (!r) return null;
-                      const active = focusedRun?.id === r.id;
-                      const badge = ratingBadgeStyle(r.rating);
-                      const question =
+ renderItem={(_, idx, _isSel) => {
+ const r = orderedRuns[idx];
+ if (!r) return null;
+ const active = focusedRun?.id === r.id;
+ const badge = ratingBadgeStyle(r.rating);
+ const question =
                         (typeof r.runtime_config?.user_prompt === "string" && r.runtime_config.user_prompt) ||
-                        r.final_decision ||
+ r.final_decision ||
                         `${r.symbol} 多智能体研判`;
-                      const isWorking = r.status === "running" || r.status === "pending";
-                      return (
+ const isWorking = r.status === "running" || r.status === "pending";
+ return (
                         <div
-                          className={cn(
+ className={cn(
                             "w-full rounded-xl border p-3 text-left transition",
-                            active
+ active
                               ? "border-accent/55 bg-accent-soft/50 shadow-card"
                               : "border-border bg-surface/80 hover:border-border-hover hover:bg-surface-hover"
                           )}
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <span className="truncate font-display text-[13.5px] font-bold text-text">
-                              {r.symbol}
+                            <span className="inline-flex min-w-0 items-center gap-2 font-display text-[13.5px] font-bold text-text">
+                              <SymbolIcon symbol={r.symbol} size="sm" />
+                              <span className="truncate">{r.symbol}</span>
                             </span>
                             {isWorking ? (
-                              <span className="shrink-0 rounded border border-accent/35 bg-accent-soft px-1.5 py-0.5 font-mono text-[10px] text-accent-text">
+                              <span className="shrink-0 rounded border border-accent/35 bg-accent-soft px-1.5 py-0.5 font-mono text-[11px] text-accent-text">
                                 推演中
                               </span>
                             ) : (
-                              <span className={cn("shrink-0 rounded border px-1.5 py-0.5 font-mono text-[10px]", badge.cls)}>
+                              <span className={cn("shrink-0 rounded border px-1.5 py-0.5 font-mono text-[11px]", badge.cls)}>
                                 {badge.text}
                               </span>
                             )}
@@ -574,23 +585,31 @@ export default function AIResearchRoomPage() {
                           <p className="mt-1.5 line-clamp-2 text-[11.5px] leading-snug text-text-2">
                             {question}
                           </p>
-                          <div className="mt-2 flex items-center justify-between font-mono text-[10px] text-text-3">
+                          <div className="mt-2 flex items-center justify-between font-mono text-[11px] text-text-3">
                             <span>#{r.id}</span>
                             <span>
-                              {r.confidence != null ? `置信 ${Math.round(r.confidence * 100)}%` : r.status}
+                              {r.confidence != null
+                                ? `置信 ${Math.round(r.confidence * 100)}%`
+                                : r.status === "completed"
+                                ? "已完成"
+                                : r.status === "running"
+                                ? "推演中"
+                                : r.status === "failed"
+                                ? "失败"
+                                : r.status}
                             </span>
                           </div>
                         </div>
                       );
                     }}
-                    frame={false}
-                    theme={isDark ? "dark" : "light"}
-                    accentColor={isDark ? "#e5a93c" : "#c26d0b"}
-                    animation="slide"
-                    stagger={0.045}
-                    gap={6}
-                    maxHeight={600}
-                    showGradients
+ frame={false}
+ theme="dark"
+ accentColor="var(--accent)"
+ animation="slide"
+ stagger={0.045}
+ gap={6}
+ maxHeight={600}
+ showGradients
                   />
                 )}
               </aside>
@@ -599,17 +618,17 @@ export default function AIResearchRoomPage() {
               {/* Right Focused Research Showcase Stage */}
               <main className="min-w-0">
                 <ResearchReportShowcase
-                  runs={runs ?? []}
-                  focusedRun={focusedRun}
-                  busy={busy}
-                  effort={thinkingEffort}
-                  debateRounds={debateRounds}
-                  riskRounds={riskRounds}
-                  analysts={analysts}
-                  activePrompt={activePromptDisplay}
-                  activeModel={activeModelDisplay ?? "deepseek"}
-                  onRefillPrompt={(promptText) => setExternalDraft({ text: promptText, seq: Date.now() })}
-                  onTriggerRun={(sym, promptText) => handlePromptSend(promptText || `@${sym}`)}
+ runs={runs ?? []}
+ focusedRun={focusedRun}
+ busy={busy}
+ effort={thinkingEffort}
+ debateRounds={debateRounds}
+ riskRounds={riskRounds}
+ analysts={analysts}
+ activePrompt={activePromptDisplay}
+ activeModel={activeModelDisplay ?? "deepseek"}
+ onRefillPrompt={(promptText) => setExternalDraft({ text: promptText, seq: Date.now() })}
+ onTriggerRun={(sym, promptText) => handlePromptSend(promptText || `@${sym}`)}
                 />
               </main>
             </div>

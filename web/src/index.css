@@ -1,108 +1,170 @@
 @import "tailwindcss";
 
 /* ============================================================
-   AlphaLoop Institutional Obsidian & Tungsten Amber Tokens
+   AlphaLoop Dual-Terminal Theme System
+   1. VOLT Terminal (原始主题保留): 近黑 #0A0A0C + 电光柠檬黄 #D8FF3D + Archivo 800
+   2. Cyber Terminal Glass (cyber-terminal-ui 技能主题):
+      4 层深空网格/CRT 扫描线画布 + 磨砂黑曜石玻璃容器 (6px-8px) + 2px 战术机械控件
+      + 荧光翡翠绿 #00FF9D + 协议紫 #A855F7 + Instrument Sans / IBM Plex Mono
    ============================================================ */
 
+/* ── THEME 1 (DEFAULT): VOLT TERMINAL 电光终端 ── */
 :root,
-[data-theme="dark"] {
+[data-theme="dark"],
+[data-palette="volt"] {
   color-scheme: dark;
-  --bg: #07090d;
-  --card: #0f1218;
-  --surface: #141821;
-  --surface-2: #1c222e;
-  --surface-elevated: #181d28;
-  --surface-hover: #1d2330;
-  --surface-active: rgba(229, 169, 60, 0.14);
+  --bg: #0a0a0c;
+  --bg-glow-1: rgba(216, 255, 61, 0.055);
+  --bg-glow-2: rgba(139, 124, 255, 0.045);
+  --grid-dot: rgba(216, 255, 61, 0.045);
 
-  --text: #eef0f3;
-  --text-2: #949ba6;
-  --text-3: #8892a0;
+  --card: #121216;
+  --card-glass: #121216;
+  --side-glass: #0e0e12;
+  --topbar-glass: rgba(10, 10, 12, 0.94);
+  --card-blur: 0px;
+  --surface: #17171c;
+  --surface-2: #1f1f26;
+  --surface-elevated: #1b1b21;
+  --surface-hover: #1e1e25;
+  --surface-active: #22260f;
 
-  --border: rgba(255, 255, 255, 0.08);
-  --border-hover: rgba(255, 255, 255, 0.18);
+  --text: #f5f6f8;
+  --text-2: #9ba0ae;
+  --text-3: #767c8a;
 
-  /* Brand Accent: Tungsten Amber */
-  --accent: #e5a93c;
-  --accent-light: #f0bc5e;
-  --accent-text: #e5a93c;
+  --border: #26262c;
+  --border-hover: #3a3a44;
+
+  /* Brand Signature: Electric Volt Lime */
+  --accent: #d8ff3d;
+  --accent-light: #e4ff70;
+  --accent-deep: #bfe821;
+  --accent-text: #d8ff3d;
   --accent-shine: #ffffff;
-  --accent-soft: rgba(229, 169, 60, 0.12);
-  --on-accent: #08090c;
+  --accent-soft: rgba(216, 255, 61, 0.13);
+  --on-accent: #0a0a0c;
 
-  /* Semantic Data Colors */
-  --bull: #14c878;
-  --bull-soft: rgba(20, 200, 120, 0.12);
-  --bear: #ef455a;
-  --bear-soft: rgba(239, 69, 90, 0.12);
-  --warn: #f59e0b;
+  /* VOLT Primary CTA (.vbtn) */
+  --ink-cta: #d8ff3d;
+  --on-ink-cta: #0a0a0c;
+  --ink-cta-hover: #e4ff70;
+
+  /* Semantic Neon Financial Data Colors */
+  --bull: #3df584;
+  --bull-soft: rgba(61, 245, 132, 0.14);
+  --bear: #ff4d6d;
+  --bear-soft: rgba(255, 77, 109, 0.14);
+  --warn: #ffb84d;
   --info: #38bdf8;
-  --violet: #60a5fa;
-  --on-bull: #07090d;
+  --violet: #8b7cff;
+  --on-bull: #0a0a0c;
   --on-bear: #ffffff;
 
-  /* Navigation Selection */
-  --nav-sel: rgba(248, 250, 252, 0.94);
-  --on-nav-sel: #090b10;
-  --nav-sel-ind: #e5a93c;
+  /* Active Nav: Calm Elevated Slate Pill + Subtle Electric Lime Accent (Reserve Solid Volt for Primary CTAs) */
+  --nav-sel: #22232b;
+  --on-nav-sel: #f5f6f8;
+  --nav-sel-border: rgba(216, 255, 61, 0.34);
+  --nav-sel-ind: #d8ff3d;
 
-  /* Depth & Specular Shadows */
-  --shadow-card: 0 8px 24px rgb(0 0 0 / 0.42), inset 0 1px 0 rgb(255 255 255 / 0.04);
-  --shadow-elevated: 0 14px 32px rgb(0 0 0 / 0.56), inset 0 1px 0 rgb(255 255 255 / 0.06);
-  --shadow-modal: 0 20px 48px rgb(0 0 0 / 0.72);
-  --glow-accent: 0 0 22px rgb(229 169 60 / 0.24);
+  --font-display-active: "Archivo Variable", "Archivo", -apple-system, BlinkMacSystemFont, "PingFang SC", system-ui, sans-serif;
+  --font-body-active: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
+  --font-mono-active: "JetBrains Mono", "SF Mono", ui-monospace, Menlo, monospace;
+
+  --shadow-card: 0 4px 12px rgba(0, 0, 0, 0.36);
+  --shadow-elevated: 0 10px 26px rgba(0, 0, 0, 0.54);
+  --shadow-modal: 0 24px 56px rgba(0, 0, 0, 0.78);
+  --glow-accent: 0 6px 24px rgba(216, 255, 61, 0.32);
 }
 
-[data-theme="light"] {
-  color-scheme: light;
-  /* Editorial Daylight: Warm Alabaster Canvas + Pure White Raised Sheet + Stone Well */
-  --bg: #f6f7f9;
-  --card: #ffffff;
-  --surface: #f0f2f5;
-  --surface-2: #e2e6ed;
-  --surface-elevated: #ffffff;
-  --surface-hover: #e9edf3;
-  --surface-active: rgba(194, 109, 11, 0.10);
+/* ── THEME 2: CYBER TERMINAL GLASS 赛博终端玻璃 (cyber-terminal-ui skill) ── */
+[data-palette="cyber"] {
+  color-scheme: dark;
+  --bg: #09090b;
+  --bg-glow-1: rgba(0, 255, 157, 0.08);
+  --bg-glow-2: rgba(255, 184, 0, 0.05);
+  --grid-dot: rgba(255, 255, 255, 0.06);
 
-  --text: #0f172a;
-  --text-2: #475569;
-  --text-3: #64748b;
+  --card: rgba(24, 24, 27, 0.56);
+  --card-glass: rgba(24, 24, 27, 0.56);
+  --side-glass: rgba(12, 12, 14, 0.68);
+  --topbar-glass: rgba(12, 12, 14, 0.68);
+  --card-blur: 14px;
+  --surface: rgba(255, 255, 255, 0.035);
+  --surface-2: rgba(255, 255, 255, 0.065);
+  --surface-elevated: #111111;
+  --surface-hover: rgba(255, 255, 255, 0.065);
+  --surface-active: rgba(0, 255, 157, 0.08);
 
-  --border: rgba(15, 23, 42, 0.085);
-  --border-hover: rgba(15, 23, 42, 0.18);
+  --text: #fafafa;
+  --text-2: #a1a1aa;
+  --text-3: #71717a;
 
-  /* Brand Accent: Radix-aligned Deep Burnt Bronze (WCAG AA on paper) */
-  --accent: #c26d0b;
-  --accent-light: #a65a06;
-  --accent-text: #9a4a06;
+  --border: rgba(255, 255, 255, 0.075);
+  --border-hover: rgba(0, 255, 157, 0.24);
+
+  /* Signal Primary: Phosphor Emerald */
+  --accent: #00ff9d;
+  --accent-light: #33ffb1;
+  --accent-deep: #00d984;
+  --accent-text: #00ff9d;
   --accent-shine: #ffffff;
-  --accent-soft: rgba(194, 109, 11, 0.09);
-  --on-accent: #ffffff;
+  --accent-soft: rgba(0, 255, 157, 0.1);
+  --on-accent: #0a0a0a;
 
-  /* Semantic Data Colors (Institutional TradingView / Koyfin Light Pro) */
-  --bull: #059669;
-  --bull-soft: rgba(5, 150, 105, 0.10);
-  --bear: #d92d20;
-  --bear-soft: rgba(217, 45, 32, 0.09);
-  --warn: #b45309;
-  --info: #0284c7;
-  --violet: #2563eb;
-  --on-bull: #ffffff;
+  /* Tactical Mechanical Primary CTA */
+  --ink-cta: #00ff9d;
+  --on-ink-cta: #0a0a0a;
+  --ink-cta-hover: #33ffb1;
+
+  /* Semantic Phosphor Data Colors */
+  --bull: #00ff9d;
+  --bull-soft: rgba(0, 255, 157, 0.1);
+  --bear: #ff3b3b;
+  --bear-soft: rgba(255, 59, 59, 0.1);
+  --warn: #ffb800;
+  --info: #00c2ff;
+  --violet: #a855f7;
+  --on-bull: #0a0a0a;
   --on-bear: #ffffff;
 
-  /* Navigation Selection */
-  --nav-sel: #0f172a;
-  --on-nav-sel: #ffffff;
-  --nav-sel-ind: #c26d0b;
+  /* Nav Active: Translucent Emerald Glass Tint + Emerald Ink */
+  --nav-sel: rgba(0, 255, 157, 0.1);
+  --on-nav-sel: #00ff9d;
+  --nav-sel-border: rgba(0, 255, 157, 0.28);
+  --nav-sel-ind: #00ff9d;
 
-  /* Editorial Ambient Elevation */
-  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px -4px rgba(15, 23, 42, 0.04);
-  --shadow-elevated: 0 8px 24px -6px rgba(15, 23, 42, 0.09), 0 2px 6px rgba(15, 23, 42, 0.04);
-  --shadow-modal: 0 20px 48px -8px rgba(15, 23, 42, 0.16), 0 4px 12px rgba(15, 23, 42, 0.06);
-  --glow-accent: 0 0 14px rgba(194, 109, 11, 0.14);
+  /* Cyber Typography Pairing: Archivo Display + IBM Plex Mono */
+  --font-display-active: "Archivo Variable", "Archivo", -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+  --font-body-active: "IBM Plex Mono", "PingFang SC", ui-monospace, Menlo, monospace;
+  --font-mono-active: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+
+  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.35);
+  --shadow-elevated: 0 16px 48px rgba(0, 0, 0, 0.6);
+  --shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.78);
+  --glow-accent: 0 0 20px rgba(0, 255, 157, 0.24);
 }
 
-/* Tailwind v4:把 token 映射为工具类色名 */
+/* ── A-SHARE / CN COLOR POLARITY OVERRIDE (红涨绿跌) ── */
+:root[data-polarity="cn"],
+[data-palette="volt"][data-polarity="cn"] {
+  --bull: #ff4d6d;
+  --bull-soft: rgba(255, 77, 109, 0.14);
+  --bear: #3df584;
+  --bear-soft: rgba(61, 245, 132, 0.14);
+  --on-bull: #ffffff;
+  --on-bear: #0a0a0c;
+}
+[data-palette="cyber"][data-polarity="cn"] {
+  --bull: #ff3b3b;
+  --bull-soft: rgba(255, 59, 59, 0.1);
+  --bear: #00ff9d;
+  --bear-soft: rgba(0, 255, 157, 0.1);
+  --on-bull: #ffffff;
+  --on-bear: #0a0a0a;
+}
+
+/* Tailwind v4 Token Mapping */
 @theme inline {
   --color-bg: var(--bg);
   --color-card: var(--card);
@@ -121,6 +183,9 @@
   --color-accent-text: var(--accent-text);
   --color-accent-soft: var(--accent-soft);
   --color-on-accent: var(--on-accent);
+  --color-ink-cta: var(--ink-cta);
+  --color-on-ink-cta: var(--on-ink-cta);
+  --color-ink-cta-hover: var(--ink-cta-hover);
   --color-bull: var(--bull);
   --color-bull-soft: var(--bull-soft);
   --color-bear: var(--bear);
@@ -132,11 +197,13 @@
   --color-on-bear: var(--on-bear);
   --color-nav-sel: var(--nav-sel);
   --color-on-nav-sel: var(--on-nav-sel);
+  --color-nav-sel-border: var(--nav-sel-border);
   --color-nav-sel-ind: var(--nav-sel-ind);
 
-  --font-display: "Archivo Variable", "Archivo", system-ui, sans-serif;
-  --font-body: "Space Grotesk", system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --font-display: var(--font-display-active);
+  --font-body: var(--font-body-active);
+  --font-sans: var(--font-body-active);
+  --font-mono: var(--font-mono-active);
 
   --shadow-card: var(--shadow-card);
   --shadow-elevated: var(--shadow-elevated);
@@ -151,40 +218,499 @@ body,
 }
 
 body {
-  font-family: var(--font-body);
-  background: var(--bg);
+  font-family: var(--font-body-active);
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(ellipse 68% 42% at 18% 0%, var(--bg-glow-1), transparent 64%),
+    radial-gradient(ellipse 52% 40% at 92% 100%, var(--bg-glow-2), transparent 62%);
+  background-attachment: fixed;
   color: var(--text);
-  font-size: 14px;
+  font-size: 13.5px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   scrollbar-gutter: stable;
-  transition: background-color 0.25s ease, color 0.25s ease;
+  caret-color: var(--accent);
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+[data-palette="cyber"] body {
+  font-size: 13px;
+  font-family: "IBM Plex Mono", "PingFang SC", ui-monospace, Menlo, monospace;
+  background-image: none;
+}
+
+[data-palette="cyber"] .font-sans {
+  font-family: "IBM Plex Mono", "PingFang SC", ui-monospace, Menlo, monospace;
+}
+
+[data-palette="cyber"] .font-display,
+[data-palette="cyber"] h1,
+[data-palette="cyber"] h2,
+[data-palette="cyber"] h3 {
+  font-family: "Archivo Variable", "Archivo", "PingFang SC", -apple-system, sans-serif;
+}
+
+[data-palette="cyber"] .font-mono {
+  font-family: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+  color: var(--text);
 }
 
 h1, h2, h3 {
+  font-family: var(--font-display-active);
   text-wrap: balance;
+  letter-spacing: -0.02em;
 }
 
-/* 数字一律 tabular */
-.tnum {
+a {
+  text-underline-offset: 3px;
+}
+
+/* Tabular financial figures everywhere */
+.tnum,
+.font-tabular {
   font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
 }
 
-/* Modern Web Guidance: 键盘可滚容器表格 + 粘性首列 + @container 窄屏自适应 */
+/* ── CYBER TERMINAL 4-LAYER DEEP ATMOSPHERIC CANVAS ── */
+.cyber-bg-mesh {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background:
+    radial-gradient(ellipse 68% 52% at 14% 12%, rgba(0, 255, 157, 0.085) 0%, transparent 55%),
+    radial-gradient(ellipse 52% 44% at 86% 78%, rgba(255, 184, 0, 0.055) 0%, transparent 55%),
+    radial-gradient(ellipse 46% 38% at 62% 24%, rgba(168, 85, 247, 0.045) 0%, transparent 58%);
+}
+.cyber-bg-mesh::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 2px,
+    rgba(0, 0, 0, 0.055) 2px,
+    rgba(0, 0, 0, 0.055) 4px
+  );
+  z-index: 1;
+}
+.cyber-grid-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.055;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.14) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.14) 1px, transparent 1px);
+  background-size: 60px 60px;
+}
+.cyber-noise-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.032;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-repeat: repeat;
+  background-size: 256px 256px;
+}
+
+.depth-card {
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+/* ── VOLT & CYBER SHARED PRIMITIVES ── */
+
+/* VOLT Clipped Trapezoid Brand Mark */
+.volt-logo-mark {
+  font-family: var(--font-display-active);
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  background: var(--accent);
+  color: var(--on-accent);
+  clip-path: polygon(0 0, 100% 0, 91% 100%, 0 100%);
+}
+
+/* Cyber Geometric Emerald Glass Brand Box */
+.cyber-logo-box {
+  background: rgba(0, 255, 157, 0.07);
+  border: 1px solid rgba(0, 255, 157, 0.24);
+  border-radius: 4px;
+  color: #00ff9d;
+  box-shadow: 0 0 16px rgba(0, 255, 157, 0.12);
+}
+
+/* Scrolling Live Market Ticker Tape */
+.volt-tape {
+  height: 30px;
+  overflow: hidden;
+  border-bottom: 1px solid var(--border);
+  background: var(--card-glass);
+  display: flex;
+  align-items: center;
+}
+[data-palette="cyber"] .volt-tape {
+  background: rgba(12, 12, 14, 0.72);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-bottom-color: rgba(255, 255, 255, 0.05);
+}
+.volt-tape-track {
+  display: flex;
+  align-items: center;
+  gap: 32px;
+  white-space: nowrap;
+  font-family: var(--font-mono-active);
+  font-size: 11px;
+  padding-left: 16px;
+  animation: volt-tape-scroll 42s linear infinite;
+}
+.volt-tape:hover .volt-tape-track {
+  animation-play-state: paused;
+}
+@keyframes volt-tape-scroll {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+/* Glowing Status LED Dot (Radar Ping in Cyber, Breathing Pulse in Volt) */
+.volt-led,
+.volt-led-bull {
+  position: relative;
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  flex-shrink: 0;
+}
+.volt-led {
+  background: var(--accent);
+  color: var(--accent);
+  box-shadow: 0 0 10px var(--accent);
+  animation: volt-pulse 2.2s ease-in-out infinite;
+}
+.volt-led-bull {
+  background: var(--bull);
+  color: var(--bull);
+  box-shadow: 0 0 10px var(--bull);
+  animation: volt-pulse 2.2s ease-in-out infinite;
+}
+@keyframes volt-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+[data-palette="cyber"] .volt-led,
+[data-palette="cyber"] .volt-led-bull {
+  animation: none;
+}
+[data-palette="cyber"] .volt-led::after,
+[data-palette="cyber"] .volt-led-bull::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+  opacity: 0;
+  animation: cyber-led-ping 2s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+@keyframes cyber-led-ping {
+  0% { transform: scale(1); opacity: 0.65; }
+  100% { transform: scale(2.1); opacity: 0; }
+}
+
+/* Blinking Terminal Cursor / Colon */
+.cyber-blink {
+  animation: cyber-cursor-blink 1s step-end infinite;
+}
+@keyframes cyber-cursor-blink {
+  50% { opacity: 0; }
+}
+
+/* Progress / Readiness Bar */
+.volt-bar {
+  height: 8px;
+  border-radius: 5px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.volt-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 5px;
+  background: linear-gradient(90deg, var(--accent), var(--bull));
+  box-shadow: 0 0 14px color-mix(in srgb, var(--accent) 45%, transparent);
+  transition: width 0.7s cubic-bezier(0.16, 0.84, 0.3, 1);
+}
+[data-palette="cyber"] .volt-bar {
+  height: 6px;
+  border-radius: 1px;
+  background: rgba(255, 255, 255, 0.05);
+}
+[data-palette="cyber"] .volt-bar-fill {
+  border-radius: 1px;
+  background: #00ff9d;
+  box-shadow: 0 0 10px rgba(0, 255, 157, 0.35);
+}
+
+/* Highlight / Featured Card */
+.volt-border-card {
+  border-color: color-mix(in srgb, var(--accent) 42%, var(--border)) !important;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--accent) 16%, transparent),
+    0 8px 32px color-mix(in srgb, var(--accent) 7%, transparent);
+}
+[data-palette="cyber"] .volt-border-card {
+  border-color: rgba(0, 255, 157, 0.22) !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35), 0 0 24px rgba(0, 255, 157, 0.05);
+}
+[data-palette="cyber"] .volt-border-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(0, 255, 157, 0.42), transparent);
+  pointer-events: none;
+}
+
+/* Protocol / AI Violet Glass Card (Cyber Skill) */
+.cyber-card-protocol {
+  background: rgba(168, 85, 247, 0.03);
+  border: 1px solid rgba(168, 85, 247, 0.14);
+  border-radius: 6px;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+/* Eyebrow / Signature Terminal Label (`// ` prefix in Cyber mode) */
+.volt-eyebrow {
+  font-family: var(--font-mono-active);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+[data-palette="cyber"] .volt-eyebrow {
+  font-weight: 500;
+  letter-spacing: 0.12em;
+}
+[data-palette="cyber"] .volt-eyebrow::before {
+  content: "// ";
+  color: rgba(0, 255, 157, 0.48);
+}
+
+.quant-canvas {
+  background-color: transparent;
+}
+
+/* Primary Panel Card: VOLT matte charcoal vs Cyber Obsidian Frosted Glass (6px-8px radius) */
+.quant-card {
+  background: var(--card-glass);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-card);
+  transition: border-color 160ms ease, box-shadow 180ms ease, background-color 180ms ease;
+}
+[data-palette="cyber"] .quant-card,
+[data-palette="cyber"] main .bg-card.border,
+[data-palette="cyber"] main .rounded-2xl.border,
+[data-palette="cyber"] main .rounded-xl.border.bg-card {
+  background: rgba(24, 24, 27, 0.56);
+  border-radius: 8px !important;
+  backdrop-filter: blur(14px) saturate(130%);
+  -webkit-backdrop-filter: blur(14px) saturate(130%);
+  border-color: rgba(255, 255, 255, 0.065);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.045);
+}
+[data-palette="cyber"] .quant-card:hover,
+[data-palette="cyber"] main .bg-card.border:hover {
+  border-color: rgba(0, 255, 157, 0.18);
+}
+.quant-card-interactive:hover {
+  border-color: var(--border-hover);
+  box-shadow: var(--shadow-elevated);
+}
+[data-palette="cyber"] .quant-card-interactive:hover {
+  border-color: rgba(0, 255, 157, 0.32) !important;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5), 0 0 22px rgba(0, 255, 157, 0.08);
+}
+
+/* Cyber Strict Radius Discipline: 2px mechanical buttons/badges/tabs, 4px inner tiles (keep switches & dots round) */
+[data-palette="cyber"] main button.rounded-full:not([role="switch"]),
+[data-palette="cyber"] header button.rounded-full:not([role="switch"]),
+[data-palette="cyber"] aside button.rounded-full:not([role="switch"]),
+[data-palette="cyber"] main a.rounded-full,
+[data-palette="cyber"] header a.rounded-full,
+[data-palette="cyber"] .cyber-segment-shell {
+  border-radius: 2px !important;
+}
+[data-palette="cyber"] [role="tablist"],
+[data-palette="cyber"] [role="tablist"] button,
+[data-palette="cyber"] [role="tablist"] span {
+  border-radius: 2px !important;
+}
+[data-palette="cyber"] main .rounded-xl:not(.quant-card):not(.bg-card) {
+  border-radius: 4px !important;
+}
+[data-palette="cyber"] [role="dialog"] .bg-card {
+  background: rgba(17, 17, 20, 0.94) !important;
+  backdrop-filter: blur(20px) saturate(130%);
+  -webkit-backdrop-filter: blur(20px) saturate(130%);
+  border-radius: 8px !important;
+}
+
+/* Inner Sub-tile Well */
+.quant-well {
+  background: var(--surface);
+  border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+}
+[data-palette="cyber"] .quant-well {
+  background: rgba(255, 255, 255, 0.02);
+  border-color: rgba(255, 255, 255, 0.05);
+  border-radius: 4px !important;
+}
+
+/* Primary CTA Button */
+.quant-btn-primary {
+  font-family: var(--font-display-active);
+  background: var(--ink-cta);
+  color: var(--on-ink-cta);
+  border: 1px solid transparent;
+  letter-spacing: 0.01em;
+}
+.quant-btn-primary:hover:not(:disabled) {
+  background: var(--ink-cta-hover);
+  box-shadow: var(--glow-accent);
+  transform: translateY(-1px);
+}
+[data-palette="cyber"] .quant-btn-primary {
+  font-family: var(--font-mono-active);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  border-radius: 2px !important;
+}
+[data-palette="cyber"] .quant-btn-primary:hover:not(:disabled) {
+  transform: none;
+  box-shadow: 0 0 20px rgba(0, 255, 157, 0.24);
+}
+
+/* Cyber Tactical Dashed-to-Solid Ghost / Secondary Button */
+[data-palette="cyber"] .cyber-ghost-btn {
+  background: transparent !important;
+  border: 1px dashed rgba(255, 255, 255, 0.14) !important;
+  color: #a1a1aa !important;
+  border-radius: 2px !important;
+  font-family: var(--font-mono-active);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+[data-palette="cyber"] .cyber-ghost-btn:hover:not(:disabled) {
+  border-style: solid !important;
+  border-color: rgba(0, 255, 157, 0.35) !important;
+  color: #00ff9d !important;
+  background: rgba(0, 255, 157, 0.04) !important;
+}
+
+/* Cyber Strict 2px Mechanical Controls */
+[data-palette="cyber"] .cyber-control,
+[data-palette="cyber"] input:not([type="checkbox"]):not([type="radio"]),
+[data-palette="cyber"] select,
+[data-palette="cyber"] textarea {
+  border-radius: 2px !important;
+  font-family: var(--font-mono-active);
+}
+[data-palette="cyber"] input:not([type="checkbox"]):not([type="radio"]):not(.bg-transparent):focus,
+[data-palette="cyber"] select:not(.bg-transparent):focus,
+[data-palette="cyber"] textarea:not(.bg-transparent):focus {
+  border-color: rgba(0, 255, 157, 0.5) !important;
+  box-shadow: 0 0 0 2px rgba(0, 255, 157, 0.08), inset 0 0 12px rgba(0, 255, 157, 0.03) !important;
+}
+[data-palette="cyber"] select option {
+  background: #111111;
+  color: #e0e0e0;
+}
+[data-palette="cyber"] input[type="checkbox"] {
+  accent-color: #00ff9d;
+  border-radius: 2px;
+}
+
+/* Shell Sidebar & TopBar */
+.quant-sidebar {
+  background: var(--side-glass);
+}
+[data-palette="cyber"] .quant-sidebar {
+  backdrop-filter: blur(20px) saturate(140%);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  border-right-color: rgba(255, 255, 255, 0.05);
+}
+.quant-topbar {
+  background: var(--topbar-glass);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--border);
+}
+[data-palette="cyber"] .quant-topbar {
+  backdrop-filter: blur(20px) saturate(140%);
+  -webkit-backdrop-filter: blur(20px) saturate(140%);
+  border-bottom-color: rgba(255, 255, 255, 0.05);
+}
+
+/* Active Nav & Tab Hairline Border (Uniform full border — zero single-side tab bar) */
+.volt-nav-active {
+  border: 1px solid var(--nav-sel-border);
+}
+[data-palette="cyber"] .cyber-nav-active {
+  border: 1px solid rgba(0, 255, 157, 0.28);
+  border-radius: 4px !important;
+  box-shadow: 0 0 14px rgba(0, 255, 157, 0.08), inset 0 1px 0 rgba(0, 255, 157, 0.16);
+}
+.cyber-tab-active {
+  border: 1px solid var(--nav-sel-border);
+}
+[data-palette="cyber"] .cyber-tab-active {
+  border: 1px solid rgba(0, 255, 157, 0.28);
+  border-radius: 2px !important;
+  box-shadow: 0 0 10px rgba(0, 255, 157, 0.1);
+}
+
+/* Sticky Matrix Tables */
 .matrix-scroll {
   container-type: inline-size;
   overflow-x: auto;
   scrollbar-gutter: stable;
+  scroll-padding-top: 48px;
+}
+main {
+  scroll-padding-top: 56px;
 }
 .matrix-scroll:focus-visible {
-  outline: 2px solid var(--accent-text);
+  outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
 .matrix-table thead th {
   position: sticky;
   top: 0;
   z-index: 4;
-  background: var(--surface);
+  font-family: var(--font-mono-active);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  background: var(--surface-elevated);
+  border-bottom: 1px solid var(--border);
 }
 .matrix-table .sticky-col {
   position: sticky;
@@ -194,13 +720,16 @@ h1, h2, h3 {
 }
 .matrix-table thead th.sticky-col {
   z-index: 5;
-  background: var(--surface);
+  background: var(--surface-elevated);
 }
 .matrix-table tr:hover .sticky-col {
   background: var(--surface-hover);
 }
+[data-palette="cyber"] .matrix-table tbody tr:hover {
+  background: rgba(0, 255, 157, 0.025);
+}
 .matrix-table tr[data-selected="true"] .sticky-col {
-  background: color-mix(in srgb, var(--accent-soft) 55%, var(--card));
+  background: color-mix(in srgb, var(--accent-soft) 65%, var(--card));
 }
 @container (max-width: 560px) {
   .matrix-table .col-optional {
@@ -208,15 +737,6 @@ h1, h2, h3 {
   }
 }
 
-/* 全局终端网格底纹(对应 Swift TerminalGridBackground,text 2.5% 发丝线) */
-.terminal-grid {
-  background-image:
-    linear-gradient(to right, color-mix(in srgb, var(--text) 2.5%, transparent) 1px, transparent 1px),
-    linear-gradient(to bottom, color-mix(in srgb, var(--text) 2.5%, transparent) 1px, transparent 1px);
-  background-size: 44px 44px;
-}
-
-/* 全局按钮/可点击元素指针与按压反馈（避开 JS 驱动组件以免双重 transform 冲突） */
 button:not(:disabled),
 [role="button"]:not([aria-disabled="true"]) {
   cursor: pointer;
@@ -224,26 +744,62 @@ button:not(:disabled),
 button,
 a,
 [role="button"] {
-  transition-property: color, background-color, border-color, box-shadow, opacity;
+  transition-property: color, background-color, border-color, box-shadow, opacity, transform;
   transition-duration: 0.15s;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
 }
 button:not([data-motion]):active:not(:disabled),
 [role="button"]:not([data-motion]):active:not([aria-disabled="true"]) {
-  transform: scale(0.97);
+  transform: scale(0.985);
 }
-button:focus-visible,
-a:focus-visible {
-  outline: 2px solid var(--accent-text);
-  outline-offset: 2px;
+@layer base {
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  [role="button"]:focus-visible,
+  [tabindex]:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--accent) 65%, transparent);
+    outline-offset: 2px;
+  }
+}
+
+/* Compound input containers own the focus ring — never draw a second inner box on bare inputs */
+[class*="focus-within:"] :is(input, textarea, select):focus,
+[class*="focus-within:"] :is(input, textarea, select):focus-visible,
+input.bg-transparent:focus,
+input.bg-transparent:focus-visible,
+textarea.bg-transparent:focus,
+textarea.bg-transparent:focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
+  border-color: transparent !important;
+}
+[data-palette="cyber"] button:focus-visible,
+[data-palette="cyber"] a:focus-visible,
+[data-palette="cyber"] [role="button"]:focus-visible {
+  border-radius: 2px;
+  box-shadow: 0 0 0 4px rgba(0, 255, 157, 0.1);
 }
 
 @media (prefers-reduced-motion: reduce) {
   button,
   a,
   [role="button"],
+  .quant-card,
+  .volt-tape-track,
+  .volt-led,
+  .volt-led-bull,
+  .cyber-blink,
   [data-theme-transition] * {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
+    animation: none !important;
+  }
+  .cyber-noise-overlay,
+  .cyber-grid-overlay {
+    display: none !important;
   }
   button:active:not(:disabled),
   [role="button"]:active:not([aria-disabled="true"]) {
@@ -251,97 +807,126 @@ a:focus-visible {
   }
 }
 
-/* 统一滚动条 */
-::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
-}
-::-webkit-scrollbar-thumb {
-  background: var(--border);
-  border-radius: 5px;
-  border: 2px solid var(--bg);
-}
-::-webkit-scrollbar-thumb:hover {
-  background: var(--border-hover);
-}
-::-webkit-scrollbar-track {
-  background: transparent;
+/* View Transitions API — Feathered Optical Material Morph
+   Runs strictly DURING the switch (0ms -> 680ms) inside the native ViewTransition top layer:
+   - Outgoing theme stays crisp & luminous (no dip to black) while gently softening out of focus
+   - Incoming theme dissolves organically through a 220px feathered radial aperture from the click origin
+   - Direction-aware micro-depth settle bridges the structural jump between VOLT matte & Cyber glass */
+@property --vt-p {
+  syntax: "<length-percentage>";
+  inherits: true;
+  initial-value: -40px;
 }
 
-/* View Transitions API 主题切换径向涟漪 (Zero jank) */
+::view-transition-group(root) {
+  animation-duration: 0.68s;
+  animation-timing-function: cubic-bezier(0.42, 0, 0.2, 1);
+}
+
 ::view-transition-old(root),
 ::view-transition-new(root) {
-  animation: none;
   mix-blend-mode: normal;
+  transform-origin: center center;
 }
+
 ::view-transition-old(root) {
   z-index: 1;
+  animation: theme-morph-old 0.68s cubic-bezier(0.42, 0, 0.2, 1) both;
 }
+
 ::view-transition-new(root) {
   z-index: 9999;
-  animation: theme-reveal 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  -webkit-mask-image: radial-gradient(
+    circle at var(--vt-x, 12%) var(--vt-y, 88%),
+    #000 calc(var(--vt-p) - 180px),
+    rgba(0, 0, 0, 0.68) calc(var(--vt-p) - 65px),
+    transparent calc(var(--vt-p) + 40px)
+  );
+  mask-image: radial-gradient(
+    circle at var(--vt-x, 12%) var(--vt-y, 88%),
+    #000 calc(var(--vt-p) - 180px),
+    rgba(0, 0, 0, 0.68) calc(var(--vt-p) - 65px),
+    transparent calc(var(--vt-p) + 40px)
+  );
+  animation: theme-morph-to-cyber 0.68s cubic-bezier(0.42, 0, 0.2, 1) both;
 }
-@keyframes theme-reveal {
-  from {
-    clip-path: circle(0px at var(--vt-x, 92%) var(--vt-y, 24px));
+
+[data-vt-dir="to-volt"]::view-transition-new(root) {
+  animation-name: theme-morph-to-volt;
+}
+
+@keyframes theme-morph-old {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+    filter: blur(0px) saturate(1);
   }
-  to {
-    clip-path: circle(150vmax at var(--vt-x, 92%) var(--vt-y, 24px));
+  100% {
+    opacity: 0.9;
+    transform: scale(0.996);
+    filter: blur(1.8px) saturate(0.88);
   }
 }
 
-/* ReactBits StarBorder 动画注册 */
-@theme {
-  --animate-star-movement-bottom: star-movement-bottom linear infinite alternate;
-  --animate-star-movement-top: star-movement-top linear infinite alternate;
+@keyframes theme-morph-to-cyber {
+  0% {
+    --vt-p: -40px;
+    transform: scale(1.007);
+    filter: blur(2.2px) brightness(1.08);
+  }
+  55% {
+    filter: blur(0.6px) brightness(1.02);
+  }
+  100% {
+    --vt-p: calc(var(--vt-r, 150vmax) + 220px);
+    transform: scale(1);
+    filter: blur(0px) brightness(1);
+  }
 }
 
-@keyframes star-movement-bottom {
-  0% { transform: translate(0%, 0%); opacity: 1; }
-  100% { transform: translate(-100%, 0%); opacity: 0; }
+@keyframes theme-morph-to-volt {
+  0% {
+    --vt-p: -40px;
+    transform: scale(0.995);
+    filter: blur(1.8px) brightness(1.06) saturate(1.08);
+  }
+  55% {
+    filter: blur(0.5px) brightness(1.02) saturate(1.02);
+  }
+  100% {
+    --vt-p: calc(var(--vt-r, 150vmax) + 220px);
+    transform: scale(1);
+    filter: blur(0px) brightness(1) saturate(1);
+  }
 }
 
-@keyframes star-movement-top {
-  0% { transform: translate(0%, 0%); opacity: 1; }
-  100% { transform: translate(100%, 0%); opacity: 0; }
-}
-
-/* Obsidian 顶部微高光（仅暗色黑曜石玻璃表面启用，日间纸面保持纯洁利落） */
-.obsidian-hairline {
-  position: relative;
-}
-[data-theme="dark"] .obsidian-hairline::before {
-  content: "";
-  position: absolute;
-  inset: 0 12px auto 12px;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.12), transparent);
-  pointer-events: none;
-}
-
+/* Clean Scrollbars */
 [data-theme="dark"] * {
   scrollbar-width: thin;
-  scrollbar-color: rgba(229, 169, 60, 0.28) transparent;
-}
-[data-theme="light"] * {
-  scrollbar-width: thin;
-  scrollbar-color: rgba(15, 23, 42, 0.16) transparent;
+  scrollbar-color: #2e2e36 transparent;
 }
 *::-webkit-scrollbar {
   width: 5px;
   height: 5px;
 }
+[data-palette="cyber"] *::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
 [data-theme="dark"] *::-webkit-scrollbar-thumb {
-  background: rgba(229, 169, 60, 0.25);
-  border-radius: 999px;
+  background: #2e2e36;
+  border-radius: 3px;
 }
 [data-theme="dark"] *::-webkit-scrollbar-thumb:hover {
-  background: rgba(229, 169, 60, 0.45);
+  background: #474754;
 }
-[data-theme="light"] *::-webkit-scrollbar-thumb {
-  background: rgba(15, 23, 42, 0.16);
-  border-radius: 999px;
+[data-palette="cyber"] *::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.09);
+  border-radius: 1px;
 }
-[data-theme="light"] *::-webkit-scrollbar-thumb:hover {
-  background: rgba(15, 23, 42, 0.30);
+[data-palette="cyber"] *::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 255, 157, 0.24);
+}
+::-webkit-scrollbar-track {
+  background: transparent;
 }

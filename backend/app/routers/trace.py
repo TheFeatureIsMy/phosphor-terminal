@@ -334,15 +334,16 @@ def _fetch_equity_klines(sym_upper: str, timeframe: str) -> list[dict]:
 
 
 @router.get("/candles")
-def candles(timeframe: str = "5m", symbol: str = "BTC/USDT") -> dict:
+def candles(timeframe: str = "5m", symbol: str = "BTC/USDT", limit: int = 300) -> dict:
     """Closed and forming klines across Crypto (Binance/Bitget) and Equities (Eastmoney public API)."""
     import time
     if timeframe not in _BARS:
         raise HTTPException(status_code=400, detail="unknown timeframe")
+    clamped_limit = max(60, min(1000, int(limit or 300)))
     sym_upper = symbol.strip().upper()
     is_equity = _is_equity_symbol(sym_upper)
     pair_clean = sym_upper if is_equity else _bitget_symbol(sym_upper)
-    cache_key = f"{pair_clean}:{timeframe}"
+    cache_key = f"{pair_clean}:{timeframe}:{clamped_limit}"
     hit = _kline_cache.get(cache_key)
     if hit and time.time() - hit[0] < 30:
         return {"symbol": symbol, "timeframe": timeframe, "candles": hit[1]}
@@ -355,7 +356,7 @@ def candles(timeframe: str = "5m", symbol: str = "BTC/USDT") -> dict:
         return {"symbol": symbol, "timeframe": timeframe, "candles": parsed}
     try:
         raw = _curl_json(
-            f"https://api.binance.com/api/v3/klines?symbol={pair_clean}&interval={timeframe}&limit=300"
+            f"https://api.binance.com/api/v3/klines?symbol={pair_clean}&interval={timeframe}&limit={clamped_limit}"
         )
         parsed = [
             {
@@ -398,7 +399,7 @@ def candles(timeframe: str = "5m", symbol: str = "BTC/USDT") -> dict:
         try:
             from app.services.market_data import market_data_service
 
-            bars = market_data_service.get_ohlcv_sync(symbol, timeframe, limit=200)
+            bars = market_data_service.get_ohlcv_sync(symbol, timeframe, limit=clamped_limit)
             if bars:
                 parsed = [
                     {

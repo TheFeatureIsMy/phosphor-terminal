@@ -1,8 +1,5 @@
 import { useState } from "react";
-import { ArrowRight, CheckCircle2, FlaskConical, Play, ShieldCheck, Upload, Wand2 } from "lucide-react";
-import SlideCommit from "@/components/SlideCommit";
-import SpecularButton from "@/components/SpecularButton";
-import StatusMark from "@/components/StatusMark";
+import { ArrowRight, CheckCircle2, FlaskConical, Play, ShieldCheck, Upload, Wand2, XCircle } from "lucide-react";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { VoltButton } from "@/components/shell/VoltButton";
 import { VoltCard } from "@/components/shell/VoltCard";
@@ -12,6 +9,7 @@ import {
   useApproveUpgradeRequest,
   useBacktestShadowStrategy,
   useConfirmCandidate,
+  useRejectUpgradeRequest,
   useRequestShadowUpgrade,
   useShadowComparison,
   useShadowStrategies,
@@ -23,11 +21,12 @@ import type { ShadowStrategyDraft } from "@/lib/types";
 import { useToast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
-function statusTone(s: string): string {
+function statusClass(s: string): string {
   const k = s.toLowerCase();
-  if (k === "confirmed" || k === "applied") return "var(--bull)";
-  if (k === "pending" || k === "draft") return "var(--warn)";
-  return "var(--text-3)";
+  if (k === "confirmed" || k === "applied" || k === "approved") return "bg-bull-soft text-bull";
+  if (k === "pending" || k === "draft") return "bg-warn/12 text-warn";
+  if (k === "rejected" || k === "failed") return "bg-bear-soft text-bear";
+  return "bg-surface text-text-2";
 }
 
 function formatDelta(val: number, suffix = "") {
@@ -47,30 +46,33 @@ function ShadowDraftCard({
   const backtestShadow = useBacktestShadowStrategy();
   const requestUpgrade = useRequestShadowUpgrade();
   const approveUpgrade = useApproveUpgradeRequest();
+  const rejectUpgrade = useRejectUpgradeRequest();
+  const [confirmApprove, setConfirmApprove] = useState(false);
   const { data: comp } = useShadowComparison(s.id, Boolean(s.backtest_id));
   const { data: reqs } = useUpgradeRequests(s.target_strategy_id);
   const pendingReq = (reqs ?? []).find(
-    (r) => r.shadow_strategy_draft_id === s.id && r.approval_status === "pending",
+    (r) => r.shadow_strategy_draft_id === s.id && r.approval_status === "pending"
   );
   const patchList = Array.isArray(s.dsl_patch) ? (s.dsl_patch as Array<Record<string, unknown>>) : [];
 
   return (
-    <VoltCard spotlight className="space-y-3 p-5">
+    <VoltCard className="space-y-3 p-5">
       <div className="flex flex-wrap items-center gap-2.5">
-        <StatusMark
-          status={s.validation_state?.valid === false ? "failed" : s.status === "approved" ? "done" : "running"}
-          size={14}
-          color={s.validation_state?.valid === false ? "#ef455a" : "#e5a93c"}
+        <span
+          className={cn(
+            "size-2.5 rounded-full",
+            s.validation_state?.valid === false ? "bg-bear" : s.status === "approved" ? "bg-bull" : "bg-accent"
+          )}
         />
         <span className="font-semibold text-text">{s.title}</span>
-        <span className="rounded border border-border bg-surface px-2 py-0.5 font-mono text-[11px] text-accent-text">
+        <span className={cn("rounded-full px-2.5 py-0.5 font-mono text-[11px] font-semibold", statusClass(s.status))}>
           {s.status}
         </span>
         {s.validation_state?.valid != null && (
           <span
             className={cn(
-              "rounded px-2 py-0.5 font-mono text-[11px]",
-              s.validation_state.valid ? "bg-bull/12 text-bull" : "bg-bear/12 text-bear",
+              "rounded-full px-2.5 py-0.5 font-mono text-[11px] font-semibold",
+              s.validation_state.valid ? "bg-bull-soft text-bull" : "bg-bear-soft text-bear"
             )}
           >
             {s.validation_state.valid ? "Patch 已校验" : `错误 ${s.validation_state.error_count ?? 0}`}
@@ -81,7 +83,7 @@ function ShadowDraftCard({
       {s.summary && <p className="text-[12.5px] text-text-2">{s.summary}</p>}
 
       {patchList.length > 0 && (
-        <div className="obsidian-hairline rounded-lg border border-border bg-surface px-3 py-2 font-mono text-[11px] text-text-2">
+        <div className="rounded-xl border border-border bg-surface px-3.5 py-2.5 font-mono text-[11px] text-text-2">
           {patchList.slice(0, 4).map((op, idx) => (
             <div key={idx}>
               [{String(op.op ?? "replace")}] {String(op.path ?? "")} → {JSON.stringify(op.value)}
@@ -91,7 +93,7 @@ function ShadowDraftCard({
       )}
 
       {comp && (comp.baseline || comp.shadow) && (
-        <div className="grid grid-cols-2 gap-2 rounded-lg border border-border bg-surface p-3 font-mono text-[11px] sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2.5 rounded-xl border border-border bg-surface p-3.5 font-mono text-[11px] sm:grid-cols-4">
           <div>
             <div className="text-text-3">胜率 (原 → 影)</div>
             <div className="mt-0.5 text-text">
@@ -163,10 +165,9 @@ function ShadowDraftCard({
         >
           校验 Patch
         </VoltButton>
-        <SpecularButton
+        <VoltButton
           size="sm"
-          tint="#e5a93c"
-          tintOpacity={0.22}
+          variant="secondary"
           disabled={backtestShadow.isPending}
           onClick={() => {
             onMsg("");
@@ -174,7 +175,7 @@ function ShadowDraftCard({
               onSuccess: (r) => {
                 const msg = `已入队对比回测命令 #${r.backtest_command_id.slice(0, 8)} (${r.command_status})`;
                 onMsg(msg);
-                notify("对比回测已提交", msg, "amber");
+                notify("对比回测已提交", msg, "bull");
               },
               onError: (e) => {
                 const err = e instanceof Error ? e.message : "入队回测失败";
@@ -185,10 +186,11 @@ function ShadowDraftCard({
           }}
         >
           <Play className="size-3.5" /> 发起对比回测
-        </SpecularButton>
+        </VoltButton>
         {(s.status === "validated" || s.status === "backtested" || s.status === "dryrun_passed") && !pendingReq && (
           <VoltButton
             size="sm"
+            variant="primary"
             icon={<Upload />}
             disabled={requestUpgrade.isPending}
             onClick={() => {
@@ -211,24 +213,66 @@ function ShadowDraftCard({
           </VoltButton>
         )}
         {pendingReq && (
-          <SlideCommit
-            label="右滑批准升级版本"
-            doneLabel="新版本已生成"
-            disabled={approveUpgrade.isPending}
-            successColor="#14c878"
-            trackColor="#181c26"
-            handleColor="#e5a93c"
-            width={220}
-            onConfirm={async () => {
-              const v = await approveUpgrade.mutateAsync({
-                strategyId: s.target_strategy_id,
-                requestId: pendingReq.id,
-              });
-              const msg = `已批准升级，生成新策略版本 v${v.version_no}`;
-              onMsg(msg);
-              notify("策略已升级", msg, "bull");
-            }}
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            {confirmApprove ? (
+              <>
+                <VoltButton size="sm" variant="ghost" onClick={() => setConfirmApprove(false)}>
+                  取消
+                </VoltButton>
+                <VoltButton
+                  size="sm"
+                  variant="primary"
+                  disabled={approveUpgrade.isPending}
+                  onClick={async () => {
+                    try {
+                      const v = await approveUpgrade.mutateAsync({
+                        strategyId: s.target_strategy_id,
+                        requestId: pendingReq.id,
+                      });
+                      setConfirmApprove(false);
+                      const msg = `已批准升级，生成新策略版本 v${v.version_no}`;
+                      onMsg(msg);
+                      notify("策略已升级", msg, "bull");
+                    } catch (e) {
+                      const err = e instanceof Error ? e.message : "批准失败";
+                      onMsg(err);
+                      notify("批准失败", err, "bear");
+                    }
+                  }}
+                >
+                  <CheckCircle2 className="size-3.5" /> 确认批准生成新版本
+                </VoltButton>
+              </>
+            ) : (
+              <VoltButton size="sm" variant="primary" onClick={() => setConfirmApprove(true)}>
+                <CheckCircle2 className="size-3.5" /> 批准升级版本
+              </VoltButton>
+            )}
+            <VoltButton
+              size="sm"
+              variant="danger"
+              disabled={rejectUpgrade.isPending}
+              onClick={() =>
+                rejectUpgrade.mutate(
+                  { strategyId: s.target_strategy_id, requestId: pendingReq.id },
+                  {
+                    onSuccess: () => {
+                      const msg = `已驳回升级请求 (${pendingReq.id.slice(0, 8)})`;
+                      onMsg(msg);
+                      notify("已驳回升级请求", msg, "amber");
+                    },
+                    onError: (e) => {
+                      const err = e instanceof Error ? e.message : "驳回失败";
+                      onMsg(err);
+                      notify("驳回失败", err, "bear");
+                    },
+                  }
+                )
+              }
+            >
+              <XCircle className="size-3.5" /> 驳回
+            </VoltButton>
+          </div>
         )}
       </div>
     </VoltCard>
@@ -241,15 +285,16 @@ export default function StrategyOptimizationPage() {
   const { data: shadows } = useShadowStrategies();
   const advance = useAdvanceCandidate();
   const confirm = useConfirmCandidate();
+  const [confirmCandId, setConfirmCandId] = useState<string | null>(null);
   const [msg, setMsg] = useState("");
 
   return (
-    <div className="w-full space-y-3.5 px-5 xl:px-7 2xl:px-8">
+    <div className="w-full space-y-4 px-5 py-4 xl:px-7 2xl:px-8">
       <FadeIn index={0}>
         <PageHeader
           eyebrow="STRATEGY OPTIMIZATION"
           title="策略优化"
-          subtitle="复盘引擎产出的优化候选 DSL,确认后进入策略版本流"
+          subtitle="复盘引擎产出的优化候选 DSL 与影子补丁草案，人工确认后进入策略版本流"
         />
       </FadeIn>
 
@@ -258,51 +303,39 @@ export default function StrategyOptimizationPage() {
           <VoltCard className="flex flex-col items-center gap-3 py-16">
             <Wand2 className="size-8 text-accent-text" />
             <div className="text-[15px] font-semibold text-text">暂无优化候选</div>
-            <div className="text-[13px] text-text-2">复盘报告产生改进建议后,候选 DSL 会出现在这里。</div>
+            <div className="text-[13px] text-text-2">复盘报告产生改进建议后，候选 DSL 会出现在这里。</div>
           </VoltCard>
         ) : (
           <div className="space-y-3.5">
             {candidates!.map((c) => (
-              <VoltCard key={c.id} spotlight className="p-5">
-                  <div className="flex items-center gap-3">
-                    <StatusMark
-                      status={c.dsl_valid ? "done" : "failed"}
-                      size={15}
-                      color={c.dsl_valid ? "#14c878" : "#ef455a"}
-                    />
-                    <span className="font-mono text-[13px] font-semibold text-text">
-                      #{c.candidate_dsl_hash.slice(0, 10) || c.id.slice(0, 8)}
-                    </span>
-                  <span className={cn(
-                    "rounded-md px-2 py-0.5 text-[11px] font-semibold",
-                    c.dsl_valid ? "bg-bull/12 text-bull" : "bg-bear/12 text-bear"
-                  )}>
-                    {c.dsl_valid ? "DSL 有效" : "DSL 无效"}
+              <VoltCard key={c.id} className="p-5">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <span className={cn("size-2.5 rounded-full", c.dsl_valid ? "bg-bull" : "bg-bear")} />
+                  <span className="font-mono text-[13px] font-semibold text-text">
+                    #{c.candidate_dsl_hash.slice(0, 10) || c.id.slice(0, 8)}
                   </span>
                   <span
-                    className="rounded-md px-2 py-0.5 text-[11px] font-semibold"
-                    style={{
-                      color: statusTone(c.status),
-                      background: `color-mix(in srgb, ${statusTone(c.status)} 12%, transparent)`,
-                    }}
+                    className={cn(
+                      "rounded-full px-2.5 py-0.5 text-[11px] font-semibold",
+                      c.dsl_valid ? "bg-bull-soft text-bull" : "bg-bear-soft text-bear"
+                    )}
                   >
+                    {c.dsl_valid ? "DSL 有效" : "DSL 无效"}
+                  </span>
+                  <span className={cn("rounded-full px-2.5 py-0.5 text-[11px] font-semibold", statusClass(c.status))}>
                     {c.status}
                   </span>
                   <span className="ml-auto font-mono text-[11px] text-text-3">
                     {c.created_at ? new Date(c.created_at).toLocaleString("zh-CN", { hour12: false }) : "—"}
                   </span>
                 </div>
-                {c.rationale && (
-                  <p className="mt-3 text-[13px] leading-relaxed text-text-2">{c.rationale}</p>
-                )}
-                {/* 操作按钮 */}
-                <div className="mt-3.5 flex flex-wrap items-center gap-3 border-t border-border/40 pt-3.5">
+                {c.rationale && <p className="mt-3 text-[13px] leading-relaxed text-text-2">{c.rationale}</p>}
+                <div className="mt-3.5 flex flex-wrap items-center gap-2.5 border-t border-border/60 pt-3.5">
                   {c.dsl_valid && c.status !== "confirmed" && c.status !== "applied" && (
                     <>
-                      <SpecularButton
+                      <VoltButton
                         size="sm"
-                        tint="#e5a93c"
-                        tintOpacity={0.22}
+                        variant="secondary"
                         disabled={advance.isPending}
                         onClick={() => {
                           setMsg("");
@@ -310,12 +343,14 @@ export default function StrategyOptimizationPage() {
                             onSuccess: (res) => {
                               const r = (res ?? {}) as Record<string, unknown>;
                               if (r.state === "blocked") {
-                                const reason = String(r.message ?? (Array.isArray(r.reason_codes) ? r.reason_codes.join(", ") : "校验未通过"));
+                                const reason = String(
+                                  r.message ?? (Array.isArray(r.reason_codes) ? r.reason_codes.join(", ") : "校验未通过")
+                                );
                                 setMsg(`推进被阻断：${reason}`);
                                 notify("推进被阻断", reason, "bear");
                               } else {
                                 setMsg(`候选 #${c.id.slice(0, 8)} 已推进到下一阶段`);
-                                notify("候选已推进", `#${c.id.slice(0, 8)}`, "amber");
+                                notify("候选已推进", `#${c.id.slice(0, 8)}`, "bull");
                               }
                             },
                             onError: (e) => {
@@ -327,27 +362,37 @@ export default function StrategyOptimizationPage() {
                         }}
                       >
                         <ArrowRight className="size-3.5" /> 推进阶段
-                      </SpecularButton>
-                      <SlideCommit
-                        label="右滑确认为策略版本"
-                        doneLabel="已写入策略版本"
-                        disabled={confirm.isPending}
-                        successColor="var(--bull)"
-                        trackColor="var(--surface-elevated)"
-                        handleColor="var(--accent)"
-                        width={220}
-                        onConfirm={async () => {
-                          try {
-                            await confirm.mutateAsync(c.id);
-                            setMsg(`候选 #${c.id.slice(0, 8)} 已确认为策略版本`);
-                            notify("候选已确认", "已进入策略版本流水线", "bull");
-                          } catch (e) {
-                            const m = e instanceof Error ? e.message : "确认失败";
-                            setMsg(m);
-                            notify("确认失败", m, "bear");
-                          }
-                        }}
-                      />
+                      </VoltButton>
+                      {confirmCandId === c.id ? (
+                        <>
+                          <VoltButton size="sm" variant="ghost" onClick={() => setConfirmCandId(null)}>
+                            取消
+                          </VoltButton>
+                          <VoltButton
+                            size="sm"
+                            variant="primary"
+                            disabled={confirm.isPending}
+                            onClick={async () => {
+                              try {
+                                await confirm.mutateAsync(c.id);
+                                setConfirmCandId(null);
+                                setMsg(`候选 #${c.id.slice(0, 8)} 已确认为策略版本`);
+                                notify("候选已确认", "已进入策略版本流水线", "bull");
+                              } catch (e) {
+                                const m = e instanceof Error ? e.message : "确认失败";
+                                setMsg(m);
+                                notify("确认失败", m, "bear");
+                              }
+                            }}
+                          >
+                            <CheckCircle2 className="size-3.5" /> 确认写入策略版本
+                          </VoltButton>
+                        </>
+                      ) : (
+                        <VoltButton size="sm" variant="primary" onClick={() => setConfirmCandId(c.id)}>
+                          确认为策略版本
+                        </VoltButton>
+                      )}
                     </>
                   )}
                   {(c.status === "confirmed" || c.status === "applied") && (
@@ -357,7 +402,7 @@ export default function StrategyOptimizationPage() {
               </VoltCard>
             ))}
             {msg && (
-              <div className="rounded-lg bg-accent-soft px-3 py-2 text-[12px] font-medium text-accent-text">
+              <div className="rounded-xl bg-accent-soft px-3.5 py-2 text-[12px] font-medium text-accent-text">
                 {msg}
               </div>
             )}
@@ -365,11 +410,10 @@ export default function StrategyOptimizationPage() {
         )}
       </FadeIn>
 
-      {/* 影子策略补丁草案 */}
       {(shadows ?? []).length > 0 && (
         <FadeIn index={2}>
           <div className="space-y-3">
-            <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
+            <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-text-2">
               <FlaskConical className="size-3.5 text-accent-text" />
               影子策略补丁草案 ({shadows!.length})
             </div>
@@ -380,9 +424,7 @@ export default function StrategyOptimizationPage() {
         </FadeIn>
       )}
       {msg && (candidates ?? []).length === 0 && (
-        <div className="rounded-lg bg-accent-soft px-3 py-2 text-[12px] font-medium text-accent-text">
-          {msg}
-        </div>
+        <div className="rounded-xl bg-accent-soft px-3.5 py-2 text-[12px] font-medium text-accent-text">{msg}</div>
       )}
     </div>
   );

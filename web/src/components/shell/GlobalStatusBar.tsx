@@ -1,314 +1,150 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
-import { Bell, EyeOff, Globe, Moon, OctagonAlert, Search, Settings, ShieldCheck, SunMedium } from "lucide-react";
-import CallChip from "@/components/CallChip";
-import CountUp from "@/components/CountUp";
-import DecryptedText from "@/components/DecryptedText";
-import GlareHover from "@/components/GlareHover";
-import StarBorder from "@/components/StarBorder";
-import WarmTooltip from "@/components/WarmTooltip";
+import { useLocation } from "react-router-dom";
+import { Bell, Menu, Search, ShieldCheck } from "lucide-react";
 import { useDashboard, useGlobalStatus, useLiveReadiness } from "@/lib/hooks";
 import { MARKET_LIST, useMarketScope } from "@/lib/market";
+import { routeByPath } from "@/lib/nav";
+import { countPassedReadinessChecks } from "@/lib/readinessStatus";
 import { cn } from "@/lib/utils";
-import { useZenMode } from "@/lib/zen";
-import { useTheme } from "@/theme/ThemeProvider";
-import { EmergencyStopDialog } from "./EmergencyStopDialog";
 import { NotificationPopover } from "./NotificationPopover";
-
-function StatusItem({
-  label,
-  value,
-  tone,
-}: {
-  label: string;
-  value: string;
-  tone: "ok" | "warn" | "bad";
-}) {
-  const dot =
-    tone === "ok"
-      ? "bg-bull shadow-[0_0_6px_rgba(20,200,120,0.6)]"
-      : tone === "warn"
-      ? "bg-warn"
-      : "bg-bear";
-  const valColor =
-    tone === "ok"
-      ? "text-bull"
-      : tone === "warn"
-      ? "text-warn"
-      : "text-bear";
-
-  return (
-    <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-      <span className={cn("inline-block size-1.5 rounded-full", dot)} />
-      <span className="text-text-3">{label}</span>
-      <span className={cn("font-semibold", valColor)}>{value}</span>
-    </span>
-  );
-}
 
 export function GlobalStatusBar({
   onOpenPalette,
   onOpenIgnition,
+  onOpenMobileNav,
 }: {
   onOpenPalette: () => void;
   onOpenIgnition: () => void;
+  onOpenMobileNav?: () => void;
 }) {
+  const { pathname } = useLocation();
+  const currentRoute = routeByPath(pathname);
   const { data: status } = useGlobalStatus();
   const { data: readiness } = useLiveReadiness();
   const { data: dashboard } = useDashboard();
-  const { zenMode, toggleZen } = useZenMode();
-  const { isDark, preference, toggle: toggleTheme } = useTheme();
   const { market, setMarket } = useMarketScope();
-  const [showEmergency, setShowEmergency] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
 
   const exchangeOk = status?.exchange_state?.toLowerCase() === "ok";
-  const engineOk = status?.freqtrade_state?.toLowerCase() !== "unavailable";
   const riskNormal = status?.risk_state?.toLowerCase() === "normal";
+  const allHealthy = exchangeOk && riskNormal;
 
-  const checks = readiness?.checks ?? [];
-  const passedCount = checks.filter((c) => c.status === "healthy" || c.status === "passed").length;
+  const { passed: passedCount, total: totalCount } = countPassedReadinessChecks(readiness?.checks);
   const liveReady = Boolean(readiness?.can_start_live_small);
-  const modeLabel = liveReady ? "LIVE READY" : "模拟测试";
-
-  const equity = dashboard?.account?.equity;
   const unreadAlerts = dashboard?.alerts?.length ?? 0;
 
   return (
-    <header
-      className={cn(
-        "sticky top-0 z-30 border-b border-border bg-card/92 px-5 backdrop-blur-2xl xl:px-7 2xl:px-8",
-        zenMode ? "py-1.5" : "py-2"
-      )}
-    >
-      <div className="flex w-full flex-wrap items-center justify-between gap-2.5">
-        {/* Left: Looping Illuminated AlphaLoop Brand Logo (hidden in Focus Mode) + Multi-Asset Market Switcher */}
-        <div className="flex flex-wrap items-center gap-2.5">
-          {!zenMode && (
-            <Link to="/" className="no-underline">
-              <StarBorder
-                as="div"
-                color="#e5a93c"
-                trailColor="#14c878"
-                duration={4.6}
-                radius={10}
-                thickness={1.3}
-                backgroundColor={isDark ? "rgba(16, 20, 29, 0.96)" : "rgba(255, 255, 255, 0.96)"}
-                textColor={isDark ? "#eef0f3" : "#0f172a"}
-                className="!px-2.5 !py-1 transition hover:brightness-105"
-              >
-                <div className="flex items-center gap-2">
-                  <GlareHover
-                    width="22px"
-                    height="22px"
-                    borderRadius="6px"
-                    background="#181d29"
-                    borderColor="rgba(229, 169, 60, 0.45)"
-                    glareColor="#e5a93c"
-                    glareOpacity={0.45}
-                    mode="hover"
-                  >
-                    <div className="grid size-full place-items-center text-[11px] font-black text-[#e5a93c]">
-                      A
-                    </div>
-                  </GlareHover>
-                  <span className="inline-block min-w-[74px]">
-                    <DecryptedText
-                      text="AlphaLoop"
-                      animateOn="view"
-                      speed={22}
-                      maxIterations={8}
-                      className="font-display text-[13.5px] font-bold tracking-tight text-text"
-                    />
-                  </span>
-                </div>
-              </StarBorder>
-            </Link>
-          )}
-
-          {/* Multi-Asset Global Market Selector: All / Crypto / A-Share / US / HK */}
-          <div
-            className="hidden items-center gap-0.5 rounded-lg border border-border bg-surface p-0.5 font-mono text-[10.5px] sm:flex"
-            role="group"
-            aria-label="全球市场域切换"
-          >
-            <Globe className="mx-1.5 size-3 text-text-3" />
-            {MARKET_LIST.map((m) => {
-              const active = market === m.id;
-              return (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => setMarket(m.id)}
-                  title={m.description}
-                  className={cn(
-                    "rounded-md px-2 py-0.5 transition-all duration-150",
-                    active
-                      ? "bg-accent font-bold text-on-accent shadow-[0_0_10px_rgba(229,169,60,0.28)]"
-                      : "text-text-2 hover:bg-surface-hover hover:text-text"
-                  )}
-                >
-                  {m.shortLabel}
-                </button>
-              );
-            })}
-          </div>
-
-          {!zenMode && (
-            <>
-              {/* Live System Telemetry Strip */}
-              <div className="hidden items-center gap-3 rounded-lg border border-border bg-surface px-2.5 py-1 font-mono text-[10.5px] xl:flex">
-                <StatusItem
-                  label="行情源"
-                  value={status ? (exchangeOk ? "OK" : "离线") : "—"}
-                  tone={exchangeOk ? "ok" : "warn"}
-                />
-                <StatusItem
-                  label="执行"
-                  value={status ? (engineOk ? "OK" : "待机") : "—"}
-                  tone={engineOk ? "ok" : "warn"}
-                />
-                <StatusItem
-                  label="Redis"
-                  value={
-                    status?.redis_rtt_ms != null && status.redis_rtt_ms >= 0
-                      ? `${status.redis_rtt_ms}ms`
-                      : "LOCAL"
-                  }
-                  tone="ok"
-                />
-                <StatusItem
-                  label="风控"
-                  value={status?.risk_state?.toUpperCase() ?? "—"}
-                  tone={riskNormal ? "ok" : "warn"}
-                />
-              </div>
-
-              <div className="hidden 2xl:block">
-                <CallChip
-                  icon="terminal"
-                  name="SCANNER"
-                  argument={exchangeOk ? "LIVE" : "STANDBY"}
-                  status={exchangeOk ? "done" : "idle"}
-                  size={11}
-                  color={isDark ? "#949ba6" : "#64748b"}
-                  doneColor={isDark ? "#14c878" : "#059669"}
-                  surfaceColor="var(--surface)"
-                />
-              </div>
-            </>
-          )}
-        </div>
-
-        {/* Right: Restrained Ignition Status Pill + Equity + ⌘K + Settings + Notifications + E-STOP */}
-        <div className="flex items-center gap-2">
-          {zenMode && (
-            <button
-              type="button"
-              onClick={toggleZen}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-accent/45 bg-accent-soft px-2.5 py-1 font-mono text-[11px] font-semibold text-accent-text hover:brightness-110"
-            >
-              <EyeOff className="size-3" />
-              专注中 · Z / Esc 退出
-            </button>
-          )}
-
-          {!zenMode && (
-            <WarmTooltip content="点击打开实盘准入门禁检查与切换模拟/实盘模式">
-              <button
-                type="button"
-                onClick={onOpenIgnition}
-                aria-label="打开实盘准入抽屉"
-                className={cn(
-                  "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 font-mono text-[11px] font-semibold transition",
-                  liveReady
-                    ? "border-bull/35 bg-bull/10 text-bull hover:border-bull/60"
-                    : "border-border bg-surface text-text-2 hover:border-accent/45 hover:text-text"
-                )}
-              >
-                <ShieldCheck className={cn("size-3.5", liveReady ? "text-bull" : "text-accent-text")} />
-                <span>
-                  {checks.length > 0 ? `${modeLabel} · ${passedCount}/${checks.length}` : modeLabel}
-                </span>
-              </button>
-            </WarmTooltip>
-          )}
-
-          {typeof equity === "number" && (
-            <div className="hidden items-center gap-2 rounded-lg border border-border bg-surface px-2.5 py-1 text-xs md:flex">
-              <span className="text-text-2">权益</span>
-              <CountUp
-                to={equity}
-                from={equity}
-                prefix="$"
-                decimals={2}
-                className="font-mono font-bold text-bull"
-              />
-            </div>
-          )}
-
-          {!zenMode && (
-            <>
-              <button
-                type="button"
-                onClick={onOpenPalette}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 py-1.5 font-mono text-[11px] text-text-2 transition hover:border-accent/40 hover:text-text"
-                title="全局命令与快速跳转 (⌘K)"
-              >
-                <Search className="size-3.5" />
-                <span className="hidden sm:inline">⌘K</span>
-              </button>
-
-              <WarmTooltip
-                content={`切换主题（当前：${isDark ? "Obsidian 暗夜" : "Editorial 晨曦"}${preference === "system" ? " · 跟随系统" : ""}）`}
-              >
-                <button
-                  type="button"
-                  onClick={(e) => toggleTheme({ clientX: e.clientX, clientY: e.clientY })}
-                  aria-label="切换日夜主题"
-                  className="rounded-lg border border-border bg-surface p-1.5 text-text-2 transition hover:border-accent/45 hover:text-accent-text"
-                >
-                  {isDark ? <SunMedium className="size-4" /> : <Moon className="size-4" />}
-                </button>
-              </WarmTooltip>
-
-              <Link
-                to="/settings"
-                aria-label="打开工作站设置"
-                title="连接、工作站与成员设置"
-                className="rounded-lg border border-border bg-surface p-1.5 text-text-2 transition hover:border-border-hover hover:text-text"
-              >
-                <Settings className="size-4" />
-              </Link>
-
-              <button
-                type="button"
-                onClick={() => setShowNotifications((v) => !v)}
-                className="relative rounded-lg border border-border bg-surface p-1.5 text-text-2 transition hover:border-border-hover hover:text-text"
-                title="通知中心"
-                aria-label="打开通知告警"
-              >
-                <Bell className="size-4" />
-                {unreadAlerts > 0 && (
-                  <span className="absolute -right-0.5 -top-0.5 size-2 rounded-full bg-accent shadow-glow-accent" />
-                )}
-              </button>
-            </>
-          )}
-
+    <header className="quant-topbar sticky top-0 z-30 flex h-[52px] shrink-0 items-center justify-between gap-3 px-4 lg:px-6">
+      {/* Left: Mobile Nav Trigger + Bold Archivo Page Title + VOLT Stat Pill */}
+      <div className="flex min-w-0 items-center gap-3">
+        {onOpenMobileNav && (
           <button
             type="button"
-            onClick={() => setShowEmergency(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-bear/45 bg-bear/12 px-3 py-1.5 text-xs font-semibold text-bear transition hover:border-bear hover:bg-bear hover:text-on-bear"
+            onClick={onOpenMobileNav}
+            aria-label="打开导航菜单"
+            className="inline-flex size-8 items-center justify-center rounded-[8px] border border-border bg-card text-text-2 hover:border-border-hover hover:text-text lg:hidden"
           >
-            <OctagonAlert className="size-3.5" />
-            <span>紧急停止</span>
+            <Menu className="size-4" />
           </button>
-        </div>
+        )}
+
+        <h1 className="truncate font-display text-[16px] font-extrabold tracking-tight text-text">
+          {currentRoute.label}
+        </h1>
+
+        <span
+          title={`行情源: ${exchangeOk ? "正常" : "离线"} / 风控状态: ${riskNormal ? "正常" : status?.risk_state ?? "待检"}`}
+          className="hidden items-center gap-2 rounded-[8px] border border-border bg-card px-2.5 py-1 font-mono text-[11px] font-semibold text-text-2 sm:inline-flex"
+        >
+          <span className={allHealthy ? "volt-led-bull" : "volt-led"} />
+          <span>{allHealthy ? "行情与风控正常" : "模拟 / 待机"}</span>
+        </span>
       </div>
 
-      {showEmergency && <EmergencyStopDialog onClose={() => setShowEmergency(false)} />}
-      {showNotifications && <NotificationPopover onClose={() => setShowNotifications(false)} />}
+      {/* Right: VOLT Sharp Market Switcher + Utilities */}
+      <div className="flex shrink-0 items-center gap-2">
+        <select
+          value={market}
+          onChange={(e) => setMarket(e.target.value as typeof market)}
+          aria-label="切换市场"
+          className="h-8 rounded-[8px] border border-border bg-card px-2.5 font-mono text-[11.5px] font-semibold text-text focus:border-accent sm:hidden"
+        >
+          {MARKET_LIST.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.shortLabel}
+            </option>
+          ))}
+        </select>
+
+        <div
+          className="hidden items-center gap-0.5 rounded-[8px] border border-border bg-card p-0.5 sm:inline-flex"
+          role="group"
+          aria-label="全球市场域切换"
+        >
+          {MARKET_LIST.map((m) => {
+            const active = market === m.id;
+            return (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => setMarket(m.id)}
+                title={m.description}
+                className={cn(
+                  "rounded-[6px] px-2.5 py-1 font-display text-[11.5px] transition-all duration-150",
+                  active
+                    ? "bg-nav-sel font-bold text-on-nav-sel"
+                    : "font-semibold text-text-2 hover:bg-surface hover:text-text"
+                )}
+              >
+                {m.shortLabel}
+              </button>
+            );
+          })}
+        </div>
+
+        <button
+          type="button"
+          onClick={onOpenIgnition}
+          className={cn(
+            "tnum hidden items-center gap-1.5 rounded-[8px] border px-2.5 py-1 font-mono text-[11px] font-semibold transition-colors md:inline-flex lg:hidden",
+            liveReady
+              ? "border-bull/40 bg-bull-soft text-bull"
+              : "border-border bg-card text-text-2 hover:border-border-hover hover:text-text"
+          )}
+        >
+          <ShieldCheck className="size-3.5" />
+          <span>{liveReady ? "LIVE" : "PAPER"}</span>
+          <span className="opacity-85">
+            {passedCount}/{totalCount}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenPalette}
+          aria-label="打开命令搜索"
+          className="inline-flex size-8 items-center justify-center rounded-[8px] border border-border bg-card text-text-2 hover:border-border-hover hover:text-text lg:hidden"
+        >
+          <Search className="size-3.5" />
+        </button>
+
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => setShowNotifications((v) => !v)}
+            aria-label="消息通知"
+            className="relative inline-flex size-8 items-center justify-center rounded-[8px] border border-border bg-card text-text-2 hover:border-border-hover hover:text-text"
+          >
+            <Bell className="size-3.5" />
+            {unreadAlerts > 0 && (
+              <span className="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-bear shadow-[0_0_8px_var(--bear)]" />
+            )}
+          </button>
+          {showNotifications && (
+            <NotificationPopover onClose={() => setShowNotifications(false)} />
+          )}
+        </div>
+      </div>
     </header>
   );
 }

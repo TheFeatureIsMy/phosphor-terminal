@@ -55,7 +55,7 @@ export function useMarketTickStream(enabled = true) {
               setTicksBySymbol((prev) => ({ ...prev, ...msg.data!.ticks }));
               setLastTickAt(Date.now());
             } else if (msg.channel === "paper_positions") {
-              void qc.invalidateQueries({ queryKey: ["paper", "positions"] });
+              void qc.invalidateQueries({ queryKey: ["signals", "paper-positions"] });
             }
           } catch {
             // ignore malformed frame

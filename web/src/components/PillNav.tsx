@@ -657,7 +657,7 @@ const PillNav = ({
           { opacity: 0, transform: 'scale(0.6)' },
           { opacity: 1, transform: 'scale(1)' }
         ],
-        { duration: 700, delay, easing: 'cubic-bezier(0.34, 1.56, 0.64, 1)', fill: 'backwards' }
+        { duration: 700, delay, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'backwards' }
       );
     const reveal = (element: HTMLElement | null) => {
       if (!element) return;

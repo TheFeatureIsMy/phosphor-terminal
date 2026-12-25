@@ -1,8 +1,9 @@
-import { lazy, Suspense } from "react";
-import { Activity, Plug, SlidersHorizontal } from "lucide-react";
-import LatticeLoader from "@/components/LatticeLoader";
+import { lazy, Suspense, useMemo } from "react";
 import { WorkbenchEmbedProvider } from "@/components/shell/WorkbenchSection";
-import { useUrlTab, WorkbenchTabBar } from "./WorkbenchTabs";
+import { useAdminProviders, useSystemServices } from "@/lib/hooks";
+import { ALL_PROVIDER_SCHEMAS } from "@/lib/provider-schemas";
+import { SettingsTopBar, type SettingsTabId } from "./SettingsTopBar";
+import { useUrlTab } from "./WorkbenchTabs";
 
 const ConnectionsPage = lazy(() =>
   import("@/features/settings").then((m) => ({ default: m.ConnectionsPage }))
@@ -18,28 +19,55 @@ const TABS = ["connections", "workstation", "services"] as const;
 
 function SettingsLoader() {
   return (
-    <div className="flex justify-center py-20">
-      <LatticeLoader pattern="orbit" color="#e5a93c" label="LOADING SETTINGS" />
+    <div className="flex flex-1 items-center justify-center py-20">
+      <div className="flex items-center gap-2 rounded-full border border-border bg-card px-4 py-2 text-[12.5px] font-medium text-text-2 shadow-card">
+        <span className="size-2 animate-pulse rounded-full bg-accent" />
+        <span>加载系统配置…</span>
+      </div>
     </div>
+  );
+}
+
+function isServiceHealthy(status: string): boolean {
+  const s = status.toLowerCase();
+  return (
+    ["ok", "alive", "healthy", "running", "online", "connected", "local_fallback"].includes(s) ||
+    s.endsWith("ms")
   );
 }
 
 export default function SettingsHubPage() {
   const [tab, setTab] = useUrlTab("connections", TABS);
+  const { data: providers } = useAdminProviders();
+  const { data: liveServices } = useSystemServices();
+
+  const configuredCount = useMemo(() => {
+    const rows = providers ?? [];
+    return ALL_PROVIDER_SCHEMAS.filter((schema) => {
+      const row = rows.find(
+        (r) => String(r.category) === schema.category && String(r.provider_name) === schema.name
+      );
+      if (!row || row.enabled === false) return false;
+      return schema.credentialFields.length === 0 || row.credential_status === "configured";
+    }).length;
+  }, [providers]);
+
+  const totalServices = liveServices?.length ?? 0;
+  const healthyServices = (liveServices ?? []).filter((s) =>
+    isServiceHealthy(String(s.status ?? ""))
+  ).length;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <WorkbenchTabBar
-        eyebrow="SYSTEM HUB"
-        title="连接与设置"
-        active={tab}
-        onChange={setTab}
-        tabs={[
-          { id: "connections", label: "数据源 / X / 交易所连接", icon: Plug },
-          { id: "workstation", label: "工作站偏好 & 告警规则", icon: SlidersHorizontal },
-          { id: "services", label: "服务健康状态", icon: Activity },
-        ]}
+      <SettingsTopBar
+        activeTab={tab as SettingsTabId}
+        onChangeTab={(next) => setTab(next)}
+        configuredCount={configuredCount}
+        totalSchemas={ALL_PROVIDER_SCHEMAS.length}
+        healthyServices={healthyServices}
+        totalServices={totalServices}
       />
+
       <WorkbenchEmbedProvider>
         <Suspense fallback={<SettingsLoader />}>
           {tab === "connections" && <ConnectionsPage />}

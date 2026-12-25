@@ -1,204 +1,38 @@
-import { lazy, Suspense, useState } from "react";
-import { useSearchParams } from "react-router-dom";
-import { motion } from "motion/react";
-import { ChevronRight, Cpu, Flame, GitBranch, History, ShieldCheck } from "lucide-react";
-import LatticeLoader from "@/components/LatticeLoader";
-import RubberSegment from "@/components/RubberSegment";
+import { lazy, Suspense } from "react";
+import { Navigate, useSearchParams } from "react-router-dom";
 import { WorkbenchEmbedProvider } from "@/components/shell/WorkbenchSection";
-import { cn } from "@/lib/utils";
-import { useZenMode } from "@/lib/zen";
-import { useUrlTab } from "./WorkbenchTabs";
 
 const StrategyWorkspacePage = lazy(() =>
   import("@/features/strategy-workspace").then((m) => ({ default: m.StrategyWorkspacePage }))
 );
-const BacktestSimulationPage = lazy(() =>
-  import("@/features/backtest").then((m) => ({ default: m.BacktestSimulationPage }))
-);
-const LiveReadinessPage = lazy(() =>
-  import("@/features/live-readiness").then((m) => ({ default: m.LiveReadinessPage }))
-);
-const FailureClusteringPage = lazy(() =>
-  import("@/features/growth").then((m) => ({ default: m.FailureClusteringPage }))
-);
-const StrategyOptimizationPage = lazy(() =>
-  import("@/features/growth").then((m) => ({ default: m.StrategyOptimizationPage }))
-);
-const GrowthReviewPage = lazy(() =>
-  import("@/features/growth").then((m) => ({ default: m.GrowthReviewPage }))
-);
-
-const TABS = ["compose", "backtest", "readiness", "evolve"] as const;
-
-const STEPS = [
-  {
-    id: "compose" as const,
-    step: "STEP 1",
-    title: "策略与画布搭建",
-    desc: "指标 + 操纵雷达/SMC + 热点/X",
-    icon: Cpu,
-  },
-  {
-    id: "backtest" as const,
-    step: "STEP 2",
-    title: "历史回测 & Dry-run",
-    desc: "净值曲线、回撤与 MTFGuard 回放",
-    icon: History,
-  },
-  {
-    id: "readiness" as const,
-    step: "STEP 3",
-    title: "实盘准入门禁",
-    desc: "72h 观察门禁与小资金试跑解锁",
-    icon: ShieldCheck,
-  },
-  {
-    id: "evolve" as const,
-    step: "STEP 4",
-    title: "归因 & 影子进化",
-    desc: "聚类补丁对比回测与版本升级",
-    icon: GitBranch,
-  },
-];
 
 function FactoryLoader() {
   return (
-    <div className="flex justify-center py-20">
-      <LatticeLoader pattern="orbit" color="var(--accent)" label="LOADING FACTORY" />
+    <div className="flex flex-1 items-center justify-center py-20">
+      <div className="flex items-center gap-2 rounded-full border border-border bg-card px-4 py-2 text-[12.5px] font-medium text-text-2 shadow-card">
+        <span className="size-2 animate-pulse rounded-full bg-accent" />
+        <span>加载策略工坊…</span>
+      </div>
     </div>
   );
 }
 
+/**
+ * 策略工坊统一入口：
+ * 彻底移除冗余的顶栏 4-Tab，改为满屏三栏无缝工作台（由 StrategyWorkspacePage 承载左侧目录树与右侧主舞台）。
+ * 实盘准入总控 (/factory?tab=readiness) 统一平滑重定向至 /trade?tab=readiness。
+ */
 export default function QuantFactoryPage() {
-  const { zenMode } = useZenMode();
-  const [tab, setTab] = useUrlTab("compose", TABS);
-  const [params, setParams] = useSearchParams();
-  const rawSub = params.get("sub");
-  const evolveSub: "clusters" | "shadow" | "review" =
-    rawSub === "shadow" || rawSub === "review" ? rawSub : "clusters";
-  const setEvolveSub = (next: "clusters" | "shadow" | "review") => {
-    const sp = new URLSearchParams(params);
-    sp.set("sub", next);
-    setParams(sp, { replace: true });
-  };
-  const hotspotKeyword = params.get("keyword");
-
-  const clearKeyword = () => {
-    const next = new URLSearchParams(params);
-    next.delete("keyword");
-    setParams(next, { replace: true });
-  };
+  const [params] = useSearchParams();
+  if (params.get("tab") === "readiness") {
+    return <Navigate to="/trade?tab=readiness" replace />;
+  }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      {/* 极简 Linear 式单行 4 步进度导轨 */}
-      <nav
-        aria-label="量化工厂工作流"
-        className={cn(
-          "sticky top-0 z-20 flex items-center justify-between gap-4 border-b border-border bg-bg/90 px-5 backdrop-blur-xl xl:px-7 2xl:px-8",
-          zenMode ? "h-10" : "h-12"
-        )}
-      >
-        <div className="flex min-w-0 items-center gap-1 overflow-x-auto sm:gap-2">
-          {STEPS.map((s, idx) => {
-            const Icon = s.icon;
-            const active = tab === s.id;
-            return (
-              <div key={s.id} className="flex shrink-0 items-center gap-1 sm:gap-2">
-                {idx > 0 && <ChevronRight className="size-3.5 shrink-0 text-text-3/60" />}
-                <button
-                  type="button"
-                  onClick={() => setTab(s.id)}
-                  className={cn(
-                    "relative inline-flex items-center gap-2 whitespace-nowrap px-2.5 text-[12.5px] transition-colors",
-                    zenMode ? "h-10" : "h-12",
-                    active
-                      ? "font-semibold text-text"
-                      : "font-medium text-text-2 hover:text-text"
-                  )}
-                >
-                  <span
-                    className={cn(
-                      "grid size-5 shrink-0 place-items-center rounded-full font-mono text-[11px] font-bold transition-colors",
-                      active
-                        ? "bg-accent text-on-accent"
-                        : "bg-surface text-text-3 ring-1 ring-border"
-                    )}
-                  >
-                    {idx + 1}
-                  </span>
-                  <Icon className={cn("hidden size-3.5 shrink-0 sm:block", active ? "text-accent-text" : "text-text-3")} />
-                  <span>{s.title}</span>
-                  {active && (
-                    <motion.span
-                      layoutId="factory-step-bar"
-                      transition={{ type: "spring", stiffness: 500, damping: 38 }}
-                      className="absolute inset-x-1 bottom-0 h-[2px] rounded-full bg-accent"
-                    />
-                  )}
-                </button>
-              </div>
-            );
-          })}
-        </div>
-        {!zenMode && (
-          <div className="hidden shrink-0 items-center gap-2 text-[11.5px] text-text-3 lg:flex">
-            <span className="truncate max-w-[240px]">
-              {STEPS.find((s) => s.id === tab)?.desc}
-            </span>
-          </div>
-        )}
-      </nav>
-
-      {hotspotKeyword && !zenMode && (
-        <div className="mt-3 w-full px-5 xl:px-7 2xl:px-8">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-accent/35 bg-accent-soft/60 px-4 py-2.5 font-mono text-xs">
-            <div className="flex items-center gap-2 text-text">
-              <Flame className="size-4 text-accent-text" />
-              <span>已携带突发热点标的线索：</span>
-              <span className="rounded bg-card px-2 py-0.5 font-bold text-accent-text">
-                ${hotspotKeyword}
-              </span>
-              <span className="text-text-2">新建策略或打开画布后可直接 1 键注入“突发热点/趋势”筛选节点。</span>
-            </div>
-            <button type="button" onClick={clearKeyword} className="text-text-2 hover:text-text">
-              清除线索
-            </button>
-          </div>
-        </div>
-      )}
-
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       <WorkbenchEmbedProvider>
         <Suspense fallback={<FactoryLoader />}>
-          {tab === "compose" && <StrategyWorkspacePage />}
-          {tab === "backtest" && <BacktestSimulationPage />}
-          {tab === "readiness" && <LiveReadinessPage />}
-          {tab === "evolve" && (
-            <div className="w-full space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-2.5 xl:px-7 2xl:px-8">
-                <div className="text-[12px] font-medium text-text-2">
-                  策略自适应进化流
-                </div>
-                <RubberSegment
-                  items={[
-                    { value: "clusters", label: "4.1 失败聚类 & 补丁" },
-                    { value: "shadow", label: "4.2 影子对比 & 升级" },
-                    { value: "review", label: "4.3 成长复盘报告" },
-                  ]}
-                  value={evolveSub}
-                  onChange={(v) => setEvolveSub(v as "clusters" | "shadow" | "review")}
-                  size="sm"
-                  trackColor="var(--surface)"
-                  thumbColor="var(--accent)"
-                  textColor="var(--text-2)"
-                  activeTextColor="var(--on-accent)"
-                />
-              </div>
-              {evolveSub === "clusters" && <FailureClusteringPage />}
-              {evolveSub === "shadow" && <StrategyOptimizationPage />}
-              {evolveSub === "review" && <GrowthReviewPage />}
-            </div>
-          )}
+          <StrategyWorkspacePage />
         </Suspense>
       </WorkbenchEmbedProvider>
     </div>

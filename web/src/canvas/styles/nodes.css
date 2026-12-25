@@ -7,11 +7,12 @@
   background: var(--pa-card);
   border: 1px solid var(--pa-border);
   border-radius: var(--pa-radius-md);
+  box-shadow: var(--shadow-card);
   font-family: var(--pa-font-sans);
   font-size: 12px;
   color: var(--pa-text-primary);
   position: relative;
-  transition: border-color 140ms ease;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
 }
 
 .pa-node:hover {

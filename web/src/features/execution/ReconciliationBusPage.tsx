@@ -1,19 +1,24 @@
-import { RefreshCcw, RotateCw, TerminalSquare } from "lucide-react";
-import SpecularButton from "@/components/SpecularButton";
-import StatusMark from "@/components/StatusMark";
+import { RefreshCcw, RotateCw, TerminalSquare, Unlock } from "lucide-react";
 import { EmptyState } from "@/components/shell/EmptyState";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { VoltButton } from "@/components/shell/VoltButton";
 import { VoltCard } from "@/components/shell/VoltCard";
 import { FadeIn } from "@/components/effects/FadeIn";
-import { useReconciliationBus, useRefreshExchangeState, useRetryReconciliation } from "@/lib/hooks";
+import { formatStatusCn } from "@/lib/format";
+import {
+  useReconciliationBus,
+  useRefreshExchangeState,
+  useReleaseStateLease,
+  useRetryReconciliation,
+  useStateLeases,
+} from "@/lib/hooks";
 import { useToast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
 function statusChip(s: string) {
   const k = s.toLowerCase();
-  if (k === "completed" || k === "success" || k === "done") return "bg-bull/12 text-bull";
-  if (k === "failed" || k === "error") return "bg-bear/12 text-bear";
+  if (k === "completed" || k === "success" || k === "done") return "bg-bull-soft text-bull";
+  if (k === "failed" || k === "error") return "bg-bear-soft text-bear";
   if (k === "running" || k === "pending") return "bg-warn/12 text-warn";
   return "bg-surface text-text-2";
 }
@@ -21,16 +26,18 @@ function statusChip(s: string) {
 export default function ReconciliationBusPage() {
   const { notify } = useToast();
   const { data } = useReconciliationBus();
+  const { data: stateLeases = [] } = useStateLeases();
+  const releaseLease = useReleaseStateLease();
   const retry = useRetryReconciliation();
   const refresh = useRefreshExchangeState();
 
   return (
-    <div className="w-full space-y-3.5 px-5 py-3.5 xl:px-7 2xl:px-8">
+    <div className="w-full space-y-4 px-5 py-4 xl:px-7 2xl:px-8">
       <FadeIn index={0}>
         <PageHeader
           eyebrow="RECONCILIATION"
           title="对账总线"
-          subtitle="命令总线事件流 · 对账运行记录 · 活跃租约"
+          subtitle="命令总线事件流 · 对账运行记录 · 实时 StateLease 活跃租约"
           trailing={
             <div className="flex items-center gap-2">
               <VoltButton
@@ -47,10 +54,10 @@ export default function ReconciliationBusPage() {
               >
                 刷新交易所状态
               </VoltButton>
-              <SpecularButton
+              <VoltButton
                 size="sm"
-                tint="#e5a93c"
-                tintOpacity={0.28}
+                variant="primary"
+                icon={<RotateCw />}
                 disabled={retry.isPending}
                 onClick={() =>
                   retry.mutate(undefined, {
@@ -59,46 +66,37 @@ export default function ReconciliationBusPage() {
                   })
                 }
               >
-                <RotateCw className="size-3.5" /> 重试对账
-              </SpecularButton>
+                重试对账
+              </VoltButton>
             </div>
           }
         />
       </FadeIn>
 
-      <div className="grid grid-cols-2 gap-3.5">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {/* 命令事件流 */}
         <FadeIn index={1}>
-          <VoltCard spotlight className="overflow-hidden">
-            <div className="border-b border-border px-5 py-3.5 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
-              最近命令
+          <VoltCard className="overflow-hidden">
+            <div className="border-b border-border bg-surface/50 px-5 py-3 text-[12px] font-semibold text-text">
+              最近命令 ({(data?.recent_commands ?? []).length})
             </div>
             {(data?.recent_commands ?? []).length === 0 ? (
               <EmptyState compact icon={<TerminalSquare />} title="暂无命令事件" description="回测、部署、同步等命令进入总线后会形成事件流。" />
             ) : (
-              <div className="divide-y divide-border/50">
-                {data!.recent_commands.map((c) => {
-                  const sk = c.status.toLowerCase();
-                  const markState =
-                    sk === "completed" || sk === "success" || sk === "done"
-                      ? "done"
-                      : sk === "failed" || sk === "error"
-                      ? "failed"
-                      : "running";
-                  return (
-                    <div key={c.id} className="flex items-center gap-3 px-5 py-3">
-                      <span className="flex-1 truncate font-mono text-[12.5px] text-text">
-                        <StatusMark status={markState} strike={false} label={c.command_type} />
-                      </span>
-                      <span className={cn("rounded-md px-2 py-0.5 text-[11px] font-semibold", statusChip(c.status))}>
-                        {c.status}
-                      </span>
-                      <span className="font-mono text-[11px] text-text-3">
-                        {c.created_at ? new Date(c.created_at).toLocaleTimeString("zh-CN", { hour12: false }) : "—"}
-                      </span>
-                    </div>
-                  );
-                })}
+              <div className="divide-y divide-border/60">
+                {data!.recent_commands.map((c) => (
+                  <div key={c.id} className="flex items-center gap-3 px-5 py-3">
+                    <span className="flex-1 truncate font-mono text-[12.5px] font-medium text-text">
+                      {c.command_type}
+                    </span>
+                    <span className={cn("rounded-full px-2.5 py-0.5 text-[11px] font-semibold", statusChip(c.status))}>
+                      {formatStatusCn(c.status)}
+                    </span>
+                    <span className="tnum font-mono text-[11px] text-text-3">
+                      {c.created_at ? new Date(c.created_at).toLocaleTimeString("zh-CN", { hour12: false }) : "—"}
+                    </span>
+                  </div>
+                ))}
               </div>
             )}
           </VoltCard>
@@ -106,30 +104,29 @@ export default function ReconciliationBusPage() {
 
         {/* 对账运行 */}
         <FadeIn index={2}>
-          <VoltCard spotlight className="overflow-hidden">
-            <div className="border-b border-border px-5 py-3.5 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
-              对账运行
+          <VoltCard className="overflow-hidden">
+            <div className="border-b border-border bg-surface/50 px-5 py-3 text-[12px] font-semibold text-text">
+              对账运行 ({(data?.reconciliation_runs ?? []).length})
             </div>
             {(data?.reconciliation_runs ?? []).length === 0 ? (
-              <div className="flex flex-col items-center gap-3 py-12">
-                <RefreshCcw className="size-7 text-accent-text" />
-                <div className="text-[13px] text-text-2">暂无对账运行记录</div>
-              </div>
+              <EmptyState compact icon={<RefreshCcw />} title="暂无对账运行记录" description="点击右上角「重试对账」可立即触发一次账本比对。" />
             ) : (
-              <div className="divide-y divide-border/50">
+              <div className="divide-y divide-border/60">
                 {data!.reconciliation_runs.map((r) => (
                   <div key={r.id} className="flex items-center gap-3 px-5 py-3">
-                    <span className="flex-1 truncate font-mono text-[12.5px] text-text">
+                    <span className="flex-1 truncate font-mono text-[12.5px] font-medium text-text">
                       #{r.id.slice(0, 8)}
                     </span>
-                    <span className={cn(
-                      "tnum font-mono text-[12px] font-semibold",
-                      r.discrepancies > 0 ? "text-bear" : "text-bull"
-                    )}>
+                    <span
+                      className={cn(
+                        "tnum font-mono text-[12px] font-semibold",
+                        r.discrepancies > 0 ? "text-bear" : "text-bull",
+                      )}
+                    >
                       {r.discrepancies} 差异
                     </span>
-                    <span className={cn("rounded-md px-2 py-0.5 text-[11px] font-semibold", statusChip(r.status))}>
-                      {r.status}
+                    <span className={cn("rounded-full px-2.5 py-0.5 text-[11px] font-semibold", statusChip(r.status))}>
+                      {formatStatusCn(r.status)}
                     </span>
                   </div>
                 ))}
@@ -139,28 +136,55 @@ export default function ReconciliationBusPage() {
         </FadeIn>
       </div>
 
-      {/* 活跃租约 */}
+      {/* 活跃租约（直接对接真实 GET /api/state-leases + POST /api/state-leases/{id}/release） */}
       <FadeIn index={3}>
-        <VoltCard spotlight className="overflow-hidden">
-          <div className="border-b border-border px-5 py-3.5 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
-            活跃租约
+        <VoltCard className="overflow-hidden">
+          <div className="border-b border-border bg-surface/50 px-5 py-3 text-[12px] font-semibold text-text">
+            活跃 StateLease 租约 ({stateLeases.length})
           </div>
-          {(data?.active_leases ?? []).length === 0 ? (
-            <EmptyState compact icon={<RefreshCcw />} title="当前无活跃租约" description="运行中的任务持有租约后会显示在这里。" />
+          {stateLeases.length === 0 ? (
+            <EmptyState compact icon={<RefreshCcw />} title="当前无活跃租约" description="运行中的对账或执行任务持有分布式状态锁后会显示在这里。" />
           ) : (
-            <div className="divide-y divide-border/50">
-              {data!.active_leases.map((l, i) => {
-                const lease = l as Record<string, unknown>;
-                const holder = String(lease.holder ?? lease.task ?? lease.name ?? `租约 ${i + 1}`);
-                const resource = String(lease.resource ?? lease.type ?? "");
-                const ttl = lease.ttl_seconds != null ? `${lease.ttl_seconds}s` : lease.expires_at ? String(lease.expires_at) : "—";
-                return (
-                  <div key={i} className="flex items-center justify-between px-5 py-3">
-                    <span className="font-mono text-[12.5px] font-semibold text-text">{holder}</span>
-                    <span className="font-mono text-[11px] text-text-3">{resource} · {ttl}</span>
-                  </div>
-                );
-              })}
+            <div className="overflow-x-auto [scroll-padding-top:44px]">
+              <table className="w-full text-left text-[12.5px]">
+                <thead>
+                  <tr className="border-b border-border text-[11px] font-medium text-text-3">
+                    <th className="px-5 py-2.5">资源键</th>
+                    <th className="px-3 py-2.5">持有者</th>
+                    <th className="px-3 py-2.5">用途</th>
+                    <th className="px-3 py-2.5">到期时间</th>
+                    <th className="px-5 py-2.5 text-right">操作</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/60 font-mono">
+                  {stateLeases.map((lease) => (
+                    <tr key={lease.id} className="hover:bg-surface/60">
+                      <td className="px-5 py-2.5 font-semibold text-text">{lease.resource_key}</td>
+                      <td className="px-3 py-2.5 text-text-2">{lease.owner}</td>
+                      <td className="px-3 py-2.5 text-text-2">{lease.purpose}</td>
+                      <td className="tnum px-3 py-2.5 text-[11.5px] text-text-3">
+                        {lease.expires_at ? new Date(lease.expires_at).toLocaleString("zh-CN", { hour12: false }) : "—"}
+                      </td>
+                      <td className="px-5 py-2.5 text-right">
+                        <VoltButton
+                          size="sm"
+                          variant="secondary"
+                          icon={<Unlock />}
+                          disabled={releaseLease.isPending}
+                          onClick={() =>
+                            releaseLease.mutate(lease.id, {
+                              onSuccess: () => notify("租约已释放", lease.resource_key, "bull"),
+                              onError: (e) => notify("释放失败", e instanceof Error ? e.message : "请重试", "bear"),
+                            })
+                          }
+                        >
+                          释放租约
+                        </VoltButton>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           )}
         </VoltCard>

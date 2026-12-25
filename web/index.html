@@ -1,24 +1,22 @@
 <!doctype html>
-<html lang="zh-CN" data-theme="dark">
+<html lang="zh-CN" data-theme="dark" data-palette="volt">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#07090d" />
+    <meta name="theme-color" content="#0a0a0c" />
     <link rel="icon" type="image/png" href="/logo.png" />
-    <title>AlphaLoop</title>
+    <title>AlphaLoop · Quant Terminal</title>
     <script>
       (function () {
         try {
-          var pref = localStorage.getItem("alphaloop-theme");
-          var resolved =
-            pref === "light" || pref === "dark"
-              ? pref
-              : pref === "system" && window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches
-              ? "light"
-              : "dark";
-          document.documentElement.dataset.theme = resolved;
+          var saved = localStorage.getItem("alphaloop-theme-v8");
+          var palette = saved === "cyber" || saved === "volt" ? saved : "volt";
+          document.documentElement.dataset.palette = palette;
+          document.documentElement.dataset.theme = "dark";
           var meta = document.querySelector('meta[name="theme-color"]');
-          if (meta) meta.setAttribute("content", resolved === "light" ? "#f6f7f9" : "#07090d");
+          if (meta) {
+            meta.setAttribute("content", palette === "cyber" ? "#09090b" : "#0a0a0c");
+          }
         } catch (e) {}
       })();
     </script>

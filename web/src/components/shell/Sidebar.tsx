@@ -79,7 +79,7 @@ export function Sidebar() {
                     {route.shortcut && (
                       <span
                         className={cn(
-                          "relative z-10 font-mono text-[10px]",
+                          "relative z-10 font-mono text-[11px]",
                           isActive ? "text-on-nav-sel/55" : "text-text-3/50"
                         )}
                       >

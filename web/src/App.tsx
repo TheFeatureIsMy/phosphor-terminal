@@ -1,26 +1,26 @@
 import { lazy, Suspense, useEffect, useState, type ComponentType } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
-import GradualBlur from "@/components/GradualBlur";
-import LatticeLoader from "@/components/LatticeLoader";
-import LightRays from "@/components/LightRays";
-import Noise from "@/components/Noise";
-import { CommandDock } from "@/components/shell/CommandDock";
+import { motion, useReducedMotion } from "motion/react";
+import { AppSidebar } from "@/components/shell/AppSidebar";
 import { CommandPalette } from "@/components/shell/CommandPalette";
 import { ErrorBoundary } from "@/components/shell/ErrorBoundary";
 import { GlobalStatusBar } from "@/components/shell/GlobalStatusBar";
 import { LiveIgnitionDrawer } from "@/components/shell/LiveIgnitionDrawer";
 import { PageHeader } from "@/components/shell/PageHeader";
+import { VoltTickerTape } from "@/components/shell/VoltTickerTape";
 import { InviteAcceptPage, LoginPage } from "@/features/auth";
 import { getAuthToken } from "@/lib/api";
 import { MarketScopeProvider } from "@/lib/market";
 import { ALL_ROUTES } from "@/lib/nav";
 import { ThesisProvider } from "@/lib/thesisStore";
 import { ToastProvider } from "@/lib/toast";
-import { useZenMode, ZenProvider } from "@/lib/zen";
+import { ZenProvider } from "@/lib/zen";
 import { LandingPage } from "@/pages/Landing/LandingPage";
 import { useTheme } from "@/theme/ThemeProvider";
 
-const DesignPreviews = lazy(() => import("@/pages/Previews/DesignPreviews"));
+const DesignPreviews = import.meta.env.DEV
+  ? lazy(() => import("@/pages/Previews/DesignPreviews"))
+  : null;
 
 const CombatTerminalPage = lazy(() =>
   import("@/features/workbenches").then((m) => ({ default: m.CombatTerminalPage }))
@@ -43,16 +43,11 @@ const ManipulationRadarPage = lazy(() =>
 
 function PageLoader() {
   return (
-    <div className="flex h-full items-center justify-center py-24">
-      <LatticeLoader
-        pattern="orbit"
-        grid={3}
-        color="#e5a93c"
-        cellSize={6}
-        gap={3}
-        label="LOADING MODULE"
-        fontSize={11}
-      />
+    <div className="flex flex-1 items-center justify-center py-24">
+      <div className="flex items-center gap-2.5 rounded-[10px] border border-border bg-card px-4 py-2 font-mono text-[12px] font-semibold tracking-wider text-text-2 shadow-card">
+        <span className="volt-led" />
+        <span>正在加载工作台…</span>
+      </div>
     </div>
   );
 }
@@ -61,7 +56,7 @@ const LEGACY_REDIRECTS: Array<[string, string]> = [
   ["/data-sources", "/settings?tab=connections"],
   ["/connections", "/settings?tab=connections"],
   ["/services", "/settings?tab=services"],
-  ["/live-readiness", "/factory?tab=readiness"],
+  ["/live-readiness", "/trade?tab=readiness"],
   ["/strategy", "/factory?tab=compose"],
   ["/backtest", "/factory?tab=backtest"],
   ["/growth", "/factory?tab=evolve"],
@@ -74,8 +69,8 @@ const LEGACY_REDIRECTS: Array<[string, string]> = [
   ["/orders", "/trade?tab=execution"],
   ["/reconciliation", "/trade?tab=reconcile"],
   ["/risk", "/trade?tab=risk"],
-  ["/stop-protection", "/trade?tab=risk"],
-  ["/circuit-breakers", "/trade?tab=risk"],
+  ["/stop-protection", "/trade?tab=risk&sub=stops"],
+  ["/circuit-breakers", "/trade?tab=risk&sub=breakers"],
   ["/signals", "/research?tab=signals"],
   ["/ai-research", "/research?tab=ai"],
   ["/agent-platform", "/research?tab=ai"],
@@ -90,11 +85,10 @@ const EXTRA_ROUTES: Record<string, ComponentType> = {
   settingsHub: SettingsHubPage,
 };
 
-/** 全量阶段前的占位页 */
 function PlaceholderPage({ title }: { title: string }) {
   return (
-    <div className="w-full px-5 py-6 xl:px-7 2xl:px-8">
-      <PageHeader eyebrow="COMING SOON" title={title} subtitle="该页面将在全量迁移阶段交付" />
+    <div className="w-full px-6 py-6">
+      <PageHeader eyebrow="COMING SOON" title={title} subtitle="该页面将在后续阶段交付" />
     </div>
   );
 }
@@ -111,83 +105,105 @@ function ShellFrame({
   setIgnitionOpen: (v: boolean) => void;
 }) {
   const { pathname } = useLocation();
-  const { isDark } = useTheme();
-  const { zenMode } = useZenMode();
-  const [entered, setEntered] = useState(
-    () => sessionStorage.getItem("alphaloop-launched") === "1"
-  );
+  const { isCyber } = useTheme();
+  const reduce = useReducedMotion();
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+
   useEffect(() => {
-    if (!entered) {
-      const t = window.setTimeout(() => setEntered(true), 30);
-      return () => window.clearTimeout(t);
-    }
-  }, [entered]);
+    const onOpenMobileNav = () => setMobileNavOpen(true);
+    window.addEventListener("alphaloop:open-mobile-nav", onOpenMobileNav);
+    return () => window.removeEventListener("alphaloop:open-mobile-nav", onOpenMobileNav);
+  }, []);
 
-  return (
-    <div
-      className="relative flex h-full flex-col overflow-hidden bg-bg text-text transition-opacity duration-400 ease-out"
-      style={{ opacity: entered ? 1 : 0 }}
-    >
-      {/* Obsidian atmospheric lighting backdrop (dark mode only, hidden in Zen Focus mode) */}
-      {isDark && !zenMode && (
-        <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden" aria-hidden="true">
-          <LightRays
-            raysOrigin="top-center"
-            raysColor="#cbd5e1"
-            opacity={0.06}
-            rayLength={1.25}
-            lightSpread={1.15}
-            fadeDistance={1.1}
-            followMouse
-            mouseInfluence={0.05}
-          />
-          <Noise opacity={0.018} fps={10} blendMode="overlay" />
-        </div>
+  const hasDedicatedTopBar =
+    pathname === "/" ||
+    pathname.startsWith("/factory") ||
+    pathname.startsWith("/radar") ||
+    pathname.startsWith("/research") ||
+    pathname.startsWith("/trade") ||
+    pathname.startsWith("/settings");
+
+  const shellBody = (
+    <div className="relative flex h-full w-full overflow-hidden text-text">
+      {isCyber && (
+        <>
+          <div className="cyber-bg-mesh" aria-hidden="true" />
+          <div className="cyber-grid-overlay" aria-hidden="true" />
+          <div className="cyber-noise-overlay" aria-hidden="true" />
+        </>
       )}
-
-      <GlobalStatusBar
-        onOpenPalette={() => setPaletteOpen(true)}
-        onOpenIgnition={() => setIgnitionOpen(true)}
-      />
-
-      <main className={`relative z-10 flex min-h-0 flex-1 flex-col overflow-y-auto ${zenMode ? "pb-[24px]" : "pb-[116px]"}`}>
-        <ErrorBoundary resetKey={pathname}>
-          <Suspense fallback={<PageLoader />}>
-            <div key={pathname} className="flex min-h-0 w-full flex-1 flex-col">
-              <Routes>
-                <Route path="/" element={<CombatTerminalPage />} />
-                {ALL_ROUTES.filter((r) => r.id !== "dashboard").map((r) => {
-                  const Impl = EXTRA_ROUTES[r.id];
-                  return (
-                    <Route
-                      key={r.id}
-                      path={r.path}
-                      element={Impl ? <Impl /> : <PlaceholderPage title={r.label} />}
-                    />
-                  );
-                })}
-                {LEGACY_REDIRECTS.map(([from, to]) => (
-                  <Route key={from} path={from} element={<Navigate to={to} replace />} />
-                ))}
-              </Routes>
-            </div>
-          </Suspense>
-        </ErrorBoundary>
-      </main>
-
-      {!zenMode && (
-        <GradualBlur
-          position="bottom"
-          target="parent"
-          height="34px"
-          strength={1.1}
-          opacity={0.74}
-          tint={isDark ? "rgba(7, 9, 13, 0.86)" : "rgba(246, 247, 249, 0.88)"}
-          zIndex={30}
+      <div className="relative z-10 flex h-full w-full overflow-hidden">
+        <AppSidebar
+          mobileOpen={mobileNavOpen}
+          onCloseMobile={() => setMobileNavOpen(false)}
+          onOpenPalette={() => setPaletteOpen(true)}
+          onOpenIgnition={() => setIgnitionOpen(true)}
         />
-      )}
 
-      <CommandDock />
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+          <VoltTickerTape />
+          {!hasDedicatedTopBar && (
+            <GlobalStatusBar
+              onOpenPalette={() => setPaletteOpen(true)}
+              onOpenIgnition={() => setIgnitionOpen(true)}
+              onOpenMobileNav={() => setMobileNavOpen(true)}
+            />
+          )}
+
+          <main id="main-content" className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+            <ErrorBoundary resetKey={pathname}>
+              <Suspense fallback={<PageLoader />}>
+                {isCyber && !reduce ? (
+                  <motion.div
+                    key={pathname}
+                    initial={{ opacity: 0, y: 4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                    className="flex min-h-0 w-full flex-1 flex-col"
+                  >
+                    <Routes>
+                      <Route path="/" element={<CombatTerminalPage />} />
+                      {ALL_ROUTES.filter((r) => r.id !== "dashboard").map((r) => {
+                        const Impl = EXTRA_ROUTES[r.id];
+                        return (
+                          <Route
+                            key={r.id}
+                            path={r.path}
+                            element={Impl ? <Impl /> : <PlaceholderPage title={r.label} />}
+                          />
+                        );
+                      })}
+                      {LEGACY_REDIRECTS.map(([from, to]) => (
+                        <Route key={from} path={from} element={<Navigate to={to} replace />} />
+                      ))}
+                    </Routes>
+                  </motion.div>
+                ) : (
+                  <div key={pathname} className="flex min-h-0 w-full flex-1 flex-col">
+                    <Routes>
+                      <Route path="/" element={<CombatTerminalPage />} />
+                      {ALL_ROUTES.filter((r) => r.id !== "dashboard").map((r) => {
+                        const Impl = EXTRA_ROUTES[r.id];
+                        return (
+                          <Route
+                            key={r.id}
+                            path={r.path}
+                            element={Impl ? <Impl /> : <PlaceholderPage title={r.label} />}
+                          />
+                        );
+                      })}
+                      {LEGACY_REDIRECTS.map(([from, to]) => (
+                        <Route key={from} path={from} element={<Navigate to={to} replace />} />
+                      ))}
+                    </Routes>
+                  </div>
+                )}
+              </Suspense>
+            </ErrorBoundary>
+          </main>
+        </div>
+      </div>
+
       <CommandPalette
         open={paletteOpen}
         onClose={() => setPaletteOpen(false)}
@@ -196,6 +212,8 @@ function ShellFrame({
       <LiveIgnitionDrawer open={ignitionOpen} onClose={() => setIgnitionOpen(false)} />
     </div>
   );
+
+  return shellBody;
 }
 
 function Shell() {
@@ -243,7 +261,7 @@ function Shell() {
 
 function AppFrame() {
   const { pathname } = useLocation();
-  if (pathname.startsWith("/previews")) {
+  if (import.meta.env.DEV && DesignPreviews && pathname.startsWith("/previews")) {
     return (
       <Suspense fallback={<PageLoader />}>
         <DesignPreviews />
@@ -254,7 +272,7 @@ function AppFrame() {
 }
 
 export default function App() {
-  const preview = window.location.pathname.startsWith("/previews");
+  const preview = import.meta.env.DEV && window.location.pathname.startsWith("/previews");
   const [launched, setLaunched] = useState(
     () => preview || sessionStorage.getItem("alphaloop-launched") === "1"
   );

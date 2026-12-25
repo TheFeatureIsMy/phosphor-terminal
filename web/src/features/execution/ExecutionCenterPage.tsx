@@ -1,162 +1,206 @@
-import { ArrowRight, BarChart3, Clock, Heart, Layers, PlayCircle, Power, ShieldAlert, Timer } from "lucide-react";
+import { useEffect, useState } from "react";
+import {
+  Activity,
+  AlertTriangle,
+  ArrowRight,
+  Building2,
+  Clock,
+  Heart,
+  Layers,
+  ListOrdered,
+  Package,
+  PlayCircle,
+  Shield,
+  ShieldCheck,
+  Timer,
+  XCircle,
+} from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import CountUp from "@/components/CountUp";
-import HoldButton from "@/components/HoldButton";
-import StatusMark from "@/components/StatusMark";
+import { SpringPillTabs } from "@/components/clarity/MotionPrimitives";
+import { ChainReplay } from "@/components/trace/ChainReplay";
 import { EmptyState } from "@/components/shell/EmptyState";
-import { PageHeader } from "@/components/shell/PageHeader";
+import { ObsidianDrawer } from "@/components/shell/ObsidianDrawer";
+import { ObsidianModal } from "@/components/shell/ObsidianModal";
 import { Skeleton } from "@/components/shell/Skeleton";
+import { SymbolIcon } from "@/components/shell/SymbolIcon";
 import { VoltButton } from "@/components/shell/VoltButton";
 import { VoltCard } from "@/components/shell/VoltCard";
-import { MetricTileGrid } from "@/components/shell/MetricTile";
 import { FadeIn } from "@/components/effects/FadeIn";
 import {
   useBrokerOverview,
   useBrokerStatus,
+  useCancelAllOrders,
   useCancelBrokerOrder,
-  useDisableAuto,
+  useCancelOrder,
+  useClosePosition,
   useExecutionCenter,
+  useForceCloseAllPositions,
+  useLiveReadiness,
   useOrdersPositions,
   usePaperSignalPositions,
   useRiskOverview,
   useSubmitBrokerOrder,
 } from "@/lib/hooks";
 import { ApiError } from "@/lib/api";
-import { useState } from "react";
+import { formatPrice, formatStatusCn } from "@/lib/format";
 import { useMarketScope } from "@/lib/market";
+import { countPassedReadinessChecks } from "@/lib/readinessStatus";
 import { useToast } from "@/lib/toast";
-import { useTheme } from "@/theme/ThemeProvider";
-import { useZenMode } from "@/lib/zen";
 import { cn } from "@/lib/utils";
 
 const REASON_LABELS: Record<string, string> = {
   freqtrade_status_error: "Freqtrade 执行容器尚未启动（当前本地 Paper 模拟盘与回测功能不受影响）",
-  freqtrade_unavailable: "Freqtrade 实盘容器离线待机，如需实盘/Dry-run 托管请在设置或 Docker 中启动",
+  freqtrade_unavailable: "Freqtrade 实盘容器离线待机，如需实盘/模拟托管请在设置或 Docker 中启动",
   data_source_unavailable: "行情数据源待接入或离线基准运行中",
   exchange_unreachable: "交易所连接待响应，请检查网络或 API 密钥",
 };
+
 function reasonText(codes: string[]): string {
   return codes.map((c) => REASON_LABELS[c] ?? c).join("；");
 }
 
-function heartbeatTone(h: string, standby = false): { color: string; label: string } {
+function heartbeatLabel(h: string, standby = false): { color: string; label: string } {
   const k = h.toLowerCase();
-  if (k === "alive" || k === "ok" || k === "healthy") return { color: "var(--bull)", label: "ALIVE" };
+  if (k === "alive" || k === "ok" || k === "healthy") return { color: "var(--bull)", label: "在线" };
   if (standby || k === "unknown" || k === "standby" || k === "offline" || k === "unavailable") {
-    return { color: "var(--accent-text)", label: "STANDBY" };
+    return { color: "var(--accent-text)", label: "待机" };
   }
-  if (k === "stale") return { color: "var(--warn)", label: "STALE" };
-  return { color: "var(--bear)", label: h.toUpperCase() };
+  if (k === "stale") return { color: "var(--warn)", label: "延迟" };
+  return { color: "var(--bear)", label: "异常" };
 }
 
-export default function ExecutionCenterPage() {
+function formatSideCn(side: string): { label: string; tone: string } {
+  const k = side.toLowerCase();
+  if (k === "long" || k === "buy") return { label: "做多", tone: "bg-bull-soft text-bull" };
+  if (k === "short" || k === "sell") return { label: "做空", tone: "bg-bear-soft text-bear" };
+  return { label: side, tone: "bg-surface text-text-2" };
+}
+
+function formatOrderTypeCn(t: string): string {
+  const k = t.toLowerCase();
+  if (k === "market") return "市价";
+  if (k === "limit") return "限价";
+  if (k === "stop" || k === "stop_loss") return "止损";
+  if (k === "take_profit") return "止盈";
+  return t;
+}
+
+function formatModeCn(mode: string): string {
+  const k = mode.toLowerCase();
+  if (k === "paper" || k === "dry_run" || k === "dry-run") return "模拟运行";
+  if (k === "live_small") return "小仓实盘";
+  if (k === "live" || k === "live_full") return "实盘";
+  if (k === "backtest") return "回测";
+  return mode;
+}
+
+const fmt2 = (v: number) =>
+  v.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+export default function ExecutionCenterPage({
+  onJumpTab,
+}: {
+  onJumpTab?: (target: "execution" | "risk" | "readiness" | "reconcile") => void;
+}) {
   const navigate = useNavigate();
   const { notify } = useToast();
-  const { zenMode } = useZenMode();
-  const { isDark } = useTheme();
-  const { meta } = useMarketScope();
+  const { market, meta } = useMarketScope();
+
   const { data, isLoading, error: execError } = useExecutionCenter();
   const { data: ordersData } = useOrdersPositions();
   const { data: paperData } = usePaperSignalPositions();
   const { data: riskOverview } = useRiskOverview();
+  const { data: readinessData } = useLiveReadiness({});
   const { data: brokerStatus } = useBrokerStatus();
   const hasConfiguredBroker = (brokerStatus?.brokers ?? []).some((b) => b.configured);
   const { data: brokerOverview } = useBrokerOverview(hasConfiguredBroker);
+
   const submitBrokerOrder = useSubmitBrokerOrder();
   const cancelBrokerOrder = useCancelBrokerOrder();
-  const disableAuto = useDisableAuto();
-  const [stkSymbol, setStkSymbol] = useState("NVDA");
+  const cancelOrder = useCancelOrder();
+  const closePos = useClosePosition();
+  const cancelAll = useCancelAllOrders();
+  const forceCloseAll = useForceCloseAllPositions();
+
+  const [deskTab, setDeskTab] = useState<"positions" | "orders" | "sessions">("positions");
+  const [traceOpen, setTraceOpen] = useState(false);
+  const [confirmBulk, setConfirmBulk] = useState<"cancel_all" | "force_close_all" | null>(null);
+  const [armedPosId, setArmedPosId] = useState<string | null>(null);
+  const [armedOrderId, setArmedOrderId] = useState<string | null>(null);
+
+  const defaultBrokerSymbol = meta.defaultSymbol.includes("/") ? "NVDA" : meta.defaultSymbol;
+  const [stkSymbol, setStkSymbol] = useState(defaultBrokerSymbol);
   const [stkSide, setStkSide] = useState<"buy" | "sell">("buy");
   const [stkQty, setStkQty] = useState("1");
   const [stkType, setStkType] = useState<"market" | "limit">("market");
   const [stkLimit, setStkLimit] = useState("");
+  const [confirmBrokerOrder, setConfirmBrokerOrder] = useState(false);
+  const [showManualBrokerTicket, setShowManualBrokerTicket] = useState(false);
+
+  useEffect(() => {
+    setStkSymbol(meta.defaultSymbol.includes("/") ? "NVDA" : meta.defaultSymbol);
+  }, [market, meta.defaultSymbol]);
+
+  const currSym = meta.settlement === "CNY" ? "¥" : meta.settlement === "HKD" ? "HK$" : "$";
   const executionRestricted = execError instanceof ApiError && execError.status === 403;
   const healthy = data?.state === "running" || data?.state === "healthy";
   const sandboxStandby =
     executionRestricted ||
     (!healthy &&
-    (data?.state === "degraded" ||
-      data?.state === "unhealthy" ||
-      data?.freqtrade_heartbeat === "unavailable" ||
-      Boolean(data?.reason_codes?.some((c) => c.includes("freqtrade")))));
-  const hb = heartbeatTone(data?.freqtrade_heartbeat ?? "unknown", sandboxStandby);
-  const totalSlots = 6;
-  const activeSlots = Math.min(totalSlots, (ordersData?.positions.length ?? 0) + (paperData?.positions ?? []).filter((p) => p.status === "open").length);
+      (data?.state === "degraded" ||
+        data?.state === "unhealthy" ||
+        data?.freqtrade_heartbeat === "unavailable" ||
+        Boolean(data?.reason_codes?.some((c) => c.includes("freqtrade")))));
+  const hb = heartbeatLabel(data?.freqtrade_heartbeat ?? "unknown", sandboxStandby);
 
+  const positions = ordersData?.positions ?? [];
+  const orders = ordersData?.orders ?? [];
+  const sessions = data?.sessions ?? [];
   const openPaperPositions = (paperData?.positions ?? []).filter((p) => p.status === "open");
-  const openNotional = (ordersData?.positions ?? []).reduce(
-    (sum, p) => sum + Math.abs((p.quantity ?? 0) * (p.current_price ?? p.avg_entry_price ?? 0)),
-    0,
-  ) + openPaperPositions.reduce((sum, p) => sum + (p.size_usdt ?? 0), 0);
+
+  const totalSlots = 6;
+  const activeSlots = Math.min(totalSlots, positions.length + openPaperPositions.length);
+  const openNotional =
+    positions.reduce(
+      (sum, p) => sum + Math.abs((p.quantity ?? 0) * (p.current_price ?? p.avg_entry_price ?? 0)),
+      0
+    ) + openPaperPositions.reduce((sum, p) => sum + (p.size_usdt ?? 0), 0);
+
+  const totalUnrealizedPnl = positions.reduce((sum, p) => sum + (p.unrealized_pnl ?? 0), 0);
+  const { passed: passedChecks, total: totalChecks } = countPassedReadinessChecks(
+    readinessData?.checks ?? []
+  );
 
   return (
-    <div className="w-full space-y-3.5 px-5 py-3.5 xl:px-7 2xl:px-8">
+    <div className="w-full space-y-4 px-5 py-4 xl:px-7 2xl:px-8">
+      {/* Top Unified Telemetry Ribbon */}
       <FadeIn index={0}>
-        <PageHeader
-          eyebrow="EXECUTION & SLOT SCHEDULER"
-          title="执行与并发槽位调度"
-          subtitle={`${data?.total_running ?? 0} 运行 · ${data?.total_open_positions ?? 0} 实盘持仓 · ${openPaperPositions.length} Paper 模拟`}
-          trailing={
-            <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-3 shadow-card">
+          <div className="flex flex-wrap items-center gap-3">
+            <span
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11.5px] font-semibold",
+                healthy
+                  ? "border-bull/35 bg-bull-soft text-bull"
+                  : sandboxStandby
+                  ? "border-accent/35 bg-accent-soft text-accent-text"
+                  : "border-bear/35 bg-bear-soft text-bear"
+              )}
+            >
               <span
-                className={cn(
-                  "flex items-center gap-2 rounded-lg border px-2.5 py-1.5 font-mono text-[10.5px] font-semibold",
-                  healthy
-                    ? "border-bull/35 bg-bull-soft text-bull"
-                    : sandboxStandby
-                    ? "border-accent/35 bg-accent-soft text-accent-text"
-                    : "border-bear/35 bg-bear-soft text-bear"
-                )}
-              >
-                <StatusMark
-                  status={healthy ? "done" : "running"}
-                  size={13}
-                  color={healthy ? "var(--bull)" : sandboxStandby ? "var(--accent)" : "var(--bear)"}
-                />
-                {healthy ? "ENGINE ONLINE" : sandboxStandby ? "PAPER 沙盒就绪 · 引擎待机" : data?.state?.toUpperCase() ?? "—"}
-              </span>
-              <VoltButton
-                size="sm"
-                variant="secondary"
-                icon={<ArrowRight />}
-                onClick={() => navigate("/factory?tab=evolve")}
-              >
-                失败归因与进化
-              </VoltButton>
-              <HoldButton
-                size="sm"
-                holdTime={750}
-                backgroundColor={isDark ? "#241318" : "#fff1f2"}
-                fillColor="#ef455a"
-                textColor={isDark ? "#fda4af" : "#be123c"}
-                fillTextColor="#ffffff"
-                doneLabel="已停止自动交易"
-                icon={<Power className="size-3.5" />}
-                disabled={disableAuto.isPending}
-                onHold={() =>
-                  disableAuto.mutate(
-                    { reason: "manual_execution_center_stop" },
-                    {
-                      onSuccess: () => notify("自动交易已停用", "全部 Dry-run 已中止，开仓防火墙已激活", "amber"),
-                      onError: (e) => notify("操作失败", e instanceof Error ? e.message : "请重试", "bear"),
-                    }
-                  )
-                }
-              >
-                长按停用自动交易
-              </HoldButton>
-            </div>
-          }
-        />
-      </FadeIn>
+                className="size-1.5 rounded-full"
+                style={{
+                  background: healthy ? "var(--bull)" : sandboxStandby ? "var(--accent)" : "var(--bear)",
+                }}
+              />
+              {healthy ? "执行引擎在线" : sandboxStandby ? "沙盒就绪 · 引擎待机" : "引擎待检查"}
+            </span>
 
-      {/* 执行敞口、并发槽位分配条与风控闸门摘要 */}
-      {!zenMode && (
-        <FadeIn index={0}>
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-2.5 text-[12px] shadow-card">
-            <div className="flex flex-wrap items-center gap-3">
-              <span className="inline-flex items-center gap-1.5 rounded bg-accent-soft px-2 py-0.5 font-mono text-[10.5px] font-bold text-accent-text">
-                <Layers className="size-3" />
+            <span className="hidden h-4 w-px bg-border sm:block" />
+
+            <div className="flex items-center gap-2">
+              <span className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-accent-text">
+                <Layers className="size-3.5" />
                 并发槽位 {activeSlots}/{totalSlots}
               </span>
               <div className="flex items-center gap-1" aria-label={`并发槽位占用 ${activeSlots}/${totalSlots}`}>
@@ -164,314 +208,795 @@ export default function ExecutionCenterPage() {
                   <span
                     key={idx}
                     className={cn(
-                      "h-2 w-4 rounded-sm transition-colors",
+                      "h-2 w-3.5 rounded-sm transition-colors",
                       idx < activeSlots ? "bg-accent" : "bg-surface-2"
                     )}
                   />
                 ))}
               </div>
-              <span className="font-medium text-text">{meta.label}</span>
-              <span className="tnum rounded border border-border bg-surface px-2 py-0.5 font-mono text-[11px] text-text-2">
-                实盘 {ordersData?.positions.length ?? 0} · Paper {openPaperPositions.length}
-              </span>
             </div>
-            <div className="flex flex-wrap items-center gap-3 font-mono text-[11px]">
-              <span className="text-text-2">
+
+            <span className="hidden h-4 w-px bg-border md:block" />
+
+            <div className="flex flex-wrap items-center gap-3 font-mono text-[11.5px] text-text-2">
+              <span>
                 名义敞口{" "}
                 <strong className="tnum text-text">
-                  ${openNotional.toLocaleString("zh-CN", { maximumFractionDigits: 0 })}
+                  {currSym}
+                  {openNotional.toLocaleString("zh-CN", { maximumFractionDigits: 0 })}
                 </strong>
               </span>
-              <span
-                className={cn(
-                  "inline-flex items-center gap-1 rounded px-2 py-0.5 font-semibold",
-                  riskOverview?.emergency_locked
-                    ? "bg-bear/15 text-bear"
-                    : riskOverview?.state === "restricted" || riskOverview?.state === "halted"
-                    ? "bg-warn/15 text-warn"
-                    : "bg-bull/12 text-bull"
-                )}
-              >
-                <ShieldAlert className="size-3" />
-                风控闸门: {riskOverview?.emergency_locked ? "LOCKED" : (riskOverview?.state ?? "normal").toUpperCase()}
+              <span>
+                浮动盈亏{" "}
+                <strong className={cn("tnum", totalUnrealizedPnl >= 0 ? "text-bull" : "text-bear")}>
+                  {totalUnrealizedPnl >= 0 ? "+" : ""}
+                  {currSym}
+                  {fmt2(totalUnrealizedPnl)}
+                </strong>
+              </span>
+              <span className="hidden items-center gap-1 xl:inline-flex">
+                <Heart className="size-3" style={{ color: hb.color }} />
+                心跳 <strong style={{ color: hb.color }}>{hb.label}</strong>
+              </span>
+              <span className="hidden items-center gap-1 xl:inline-flex">
+                <Timer className="size-3 text-accent-text" />
+                延迟{" "}
+                <strong className="tnum text-text">
+                  {data?.execution_latency_ms != null && healthy ? `${data.execution_latency_ms}ms` : "—"}
+                </strong>
               </span>
             </div>
           </div>
-        </FadeIn>
-      )}
 
-      {!healthy && data && !zenMode && !sandboxStandby && (
-        <FadeIn index={1}>
-          <div className="flex items-center gap-3 rounded-lg border border-warn/25 bg-warn/10 p-3">
-            <span className="text-warn">⚠</span>
-            <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <VoltButton size="sm" variant="secondary" icon={<Activity />} onClick={() => setTraceOpen(true)}>
+              成交溯源回放
+            </VoltButton>
+            <VoltButton
+              size="sm"
+              variant="secondary"
+              icon={<ArrowRight />}
+              onClick={() => navigate("/factory?view=evolve")}
+            >
+              归因与进化
+            </VoltButton>
+          </div>
+        </div>
+      </FadeIn>
+
+      {!healthy && data && !sandboxStandby && (
+        <FadeIn index={0}>
+          <div className="flex items-center gap-3 rounded-xl border border-warn/30 bg-warn/10 px-4 py-3">
+            <AlertTriangle className="size-4 shrink-0 text-warn" />
+            <div className="min-w-0">
               <div className="text-[12.5px] font-semibold text-text">实盘执行容器状态异常</div>
               {data.reason_codes.length > 0 && (
-                <div className="text-[11.5px] text-text-2">{reasonText(data.reason_codes)}</div>
+                <div className="mt-0.5 text-[12px] text-text-2">{reasonText(data.reason_codes)}</div>
               )}
             </div>
           </div>
         </FadeIn>
       )}
 
-      {!zenMode && (
-      <FadeIn index={2}>
-        {isLoading ? (
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
-            {Array.from({ length: 5 }, (_, i) => (
-              <div key={i} className="space-y-2 rounded-lg border border-border bg-surface p-4">
-                <Skeleton className="h-2.5 w-14" />
-                <Skeleton className="h-6 w-10" />
-              </div>
-            ))}
-          </div>
-        ) : (
-          <MetricTileGrid
-            columns={5}
-            tiles={[
-              { label: "运行会话", value: <CountUp to={data?.total_running ?? 0} from={0} />, color: "var(--bull)", icon: <PlayCircle /> },
-              { label: "持仓", value: <CountUp to={data?.total_open_positions ?? 0} from={0} />, color: "var(--warn)", icon: <BarChart3 /> },
-              { label: "挂单", value: <CountUp to={data?.total_pending_orders ?? 0} from={0} />, color: "var(--warn)", icon: <Clock /> },
-              { label: "Freqtrade", value: hb.label, color: hb.color, icon: <Heart /> },
-              {
-                label: "延迟",
-                value: data?.execution_latency_ms != null && healthy
-                  ? <><CountUp to={data.execution_latency_ms} from={0} />ms</>
-                  : "—",
-                color: "var(--accent-text)",
-                icon: <Timer />,
-              },
-            ]}
-          />
-        )}
-      </FadeIn>
-      )}
+      {/* Main Asymmetric 2-Column Execution Desk */}
+      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1.6fr)_380px]">
+        {/* Left Main Stage: Unified Positions / Orders / Sessions Workbench */}
+        <FadeIn index={1}>
+          <VoltCard className="overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-surface/40 px-4 py-3">
+              <SpringPillTabs
+                size="sm"
+                value={deskTab}
+                onChange={(id) => setDeskTab(id as "positions" | "orders" | "sessions")}
+                items={[
+                  {
+                    id: "positions",
+                    label: "开放持仓",
+                    badge: positions.length > 0 ? positions.length : undefined,
+                    icon: Package,
+                  },
+                  {
+                    id: "orders",
+                    label: "待处理委托",
+                    badge: orders.length > 0 ? orders.length : undefined,
+                    icon: ListOrdered,
+                  },
+                  {
+                    id: "sessions",
+                    label: "运行会话",
+                    badge: sessions.length > 0 ? sessions.length : undefined,
+                    icon: PlayCircle,
+                  },
+                ]}
+              />
 
-      <FadeIn index={3}>
-        <VoltCard spotlight className="overflow-hidden">
-          <div className="border-b border-border px-5 py-3.5 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
-            运行会话
-          </div>
-          {(data?.sessions ?? []).length === 0 ? (
-            <EmptyState compact icon={<PlayCircle />} title="暂无运行会话" description="启动一次回测、模拟或实盘后会出现在这里。" />
-          ) : (
-            <table className="w-full text-[13px]">
-              <thead>
-                <tr className="border-b border-border text-left font-mono text-[10px] uppercase tracking-[0.08em] text-text-3">
-                  <th className="px-5 py-3 font-medium">策略</th>
-                  <th className="px-3 py-3 font-medium">模式</th>
-                  <th className="px-3 py-3 font-medium">标的</th>
-                  <th className="px-3 py-3 font-medium">状态</th>
-                  <th className="px-3 py-3 font-medium">持仓</th>
-                  <th className="px-3 py-3 font-medium">挂单</th>
-                  <th className="px-5 py-3 font-medium">心跳</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data!.sessions.map((s) => (
-                  <tr key={s.run_id} className="border-b border-border/50 transition-colors last:border-0 hover:bg-surface-hover">
-                    <td className="px-5 py-3 font-semibold text-text">{s.strategy_name || s.run_id.slice(0, 8)}</td>
-                    <td className="px-3 py-3">
-                      <span className="rounded-md bg-accent-soft px-2 py-0.5 font-mono text-[11px] font-semibold text-accent-text">
-                        {s.mode}
-                      </span>
-                    </td>
-                    <td className="px-3 py-3 font-mono text-text-2">{s.symbol}</td>
-                    <td className="px-3 py-3">
-                      <span
-                        className={cn(
-                          "rounded-md px-2 py-0.5 text-[11.5px] font-semibold",
-                          s.status === "running" ? "bg-bull/12 text-bull" : "bg-surface text-text-3"
-                        )}
-                      >
-                        {s.status}
-                      </span>
-                    </td>
-                    <td className="tnum px-3 py-3 font-mono text-text">{s.open_positions}</td>
-                    <td className="tnum px-3 py-3 font-mono text-text">{s.pending_orders}</td>
-                    <td className="px-5 py-3 font-mono text-[11px] text-text-3">
-                      {s.last_heartbeat ? new Date(s.last_heartbeat).toLocaleTimeString("zh-CN", { hour12: false }) : "—"}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </VoltCard>
-      </FadeIn>
-
-      <FadeIn index={4}>
-        <VoltCard spotlight className="overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-3.5">
-            <div>
-              <div className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
-                MULTI-MARKET STOCK BROKERS · 美股 Alpaca / 港美股 LongPort / A 股 miniQMT
-              </div>
-              <div className="mt-0.5 text-[12px] text-text-3">
-                按标的后缀自动路由下单（`600519.SH` → miniQMT、`00700.HK` → LongPort、`NVDA` → Alpaca/LongPort），统一受风控防火墙约束。
-              </div>
-            </div>
-            <VoltButton size="sm" variant="secondary" onClick={() => navigate("/settings?tab=connections&group=trade")}>
-              配置券商连接
-            </VoltButton>
-          </div>
-
-          <div className="space-y-4 p-5">
-            <div className="grid grid-cols-1 gap-2.5 md:grid-cols-3">
-              {[
-                { key: "us_stock", label: "美股 US Equities" },
-                { key: "hk_stock", label: "港股 HK Equities" },
-                { key: "a_share", label: "沪深 A 股" },
-              ].map((m) => {
-                const r = brokerStatus?.market_routes?.[m.key];
-                return (
-                  <div key={m.key} className="rounded-lg border border-border bg-surface px-3.5 py-2.5">
-                    <div className="font-mono text-[10px] uppercase tracking-wider text-text-3">{m.label}</div>
-                    <div className="mt-1 flex items-center justify-between font-mono text-[12px]">
-                      <span className={r ? "font-semibold text-bull" : "text-text-3"}>
-                        {r ? `${r.provider_name} (${r.mode})` : "未绑定主力券商"}
-                      </span>
-                      {r && <span className="text-[10.5px] text-text-3">P{r.priority}</span>}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            {hasConfiguredBroker ? (
-              <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.1fr_1.4fr]">
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    const qtyNum = Number(stkQty);
-                    if (!stkSymbol.trim() || !Number.isFinite(qtyNum) || qtyNum <= 0) return;
-                    const limitNum = stkType === "limit" ? Number(stkLimit) : undefined;
-                    submitBrokerOrder.mutate(
-                      {
-                        symbol: stkSymbol.trim().toUpperCase(),
-                        side: stkSide,
-                        qty: qtyNum,
-                        order_type: stkType,
-                        limit_price: limitNum && limitNum > 0 ? limitNum : undefined,
-                      },
-                      {
-                        onSuccess: (res) => {
-                          const r = res as { provider?: string; order_id?: string; symbol?: string };
-                          notify("证券委托已提交", `${r.provider ?? ""} ${r.symbol ?? stkSymbol} #${r.order_id ?? ""}`, "bull");
-                        },
-                        onError: (err) => notify("证券委托被拒", err instanceof Error ? err.message : "请检查配置或风控锁", "bear"),
-                      },
-                    );
-                  }}
-                  className="space-y-2.5 rounded-lg border border-border bg-surface p-3.5"
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="hidden rounded-full border border-border bg-card px-2.5 py-1 font-mono text-[11px] text-text-3 sm:inline-flex">
+                  模拟持仓 {openPaperPositions.length} 笔
+                </span>
+                <VoltButton
+                  size="sm"
+                  variant="secondary"
+                  disabled={orders.length === 0 || cancelAll.isPending}
+                  onClick={() => setConfirmBulk("cancel_all")}
                 >
-                  <div className="font-mono text-[11px] font-semibold text-text-2">快捷股票委托单</div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <input
-                      value={stkSymbol}
-                      onChange={(e) => setStkSymbol(e.target.value)}
-                      placeholder="NVDA / 00700.HK / 600519.SH"
-                      className="rounded border border-border bg-bg px-2.5 py-1.5 font-mono text-[12px] text-text outline-none focus:border-accent"
-                    />
-                    <select
-                      value={stkSide}
-                      onChange={(e) => setStkSide(e.target.value as "buy" | "sell")}
-                      className="rounded border border-border bg-bg px-2.5 py-1.5 font-mono text-[12px] text-text outline-none"
-                    >
-                      <option value="buy">BUY 买入</option>
-                      <option value="sell">SELL 卖出</option>
-                    </select>
-                    <input
-                      type="number"
-                      min="0.01"
-                      step="any"
-                      value={stkQty}
-                      onChange={(e) => setStkQty(e.target.value)}
-                      placeholder="数量 (股)"
-                      className="rounded border border-border bg-bg px-2.5 py-1.5 font-mono text-[12px] text-text outline-none focus:border-accent"
-                    />
-                    <select
-                      value={stkType}
-                      onChange={(e) => setStkType(e.target.value as "market" | "limit")}
-                      className="rounded border border-border bg-bg px-2.5 py-1.5 font-mono text-[12px] text-text outline-none"
-                    >
-                      <option value="market">市价 Market</option>
-                      <option value="limit">限价 Limit</option>
-                    </select>
-                  </div>
-                  {stkType === "limit" && (
-                    <input
-                      type="number"
-                      step="any"
-                      value={stkLimit}
-                      onChange={(e) => setStkLimit(e.target.value)}
-                      placeholder="限价价格"
-                      className="w-full rounded border border-border bg-bg px-2.5 py-1.5 font-mono text-[12px] text-text outline-none focus:border-accent"
-                    />
-                  )}
-                  <VoltButton
-                    type="submit"
-                    size="sm"
-                    variant="primary"
-                    disabled={submitBrokerOrder.isPending}
-                  >
-                    {submitBrokerOrder.isPending ? "委托发送中…" : "发送证券委托"}
-                  </VoltButton>
-                </form>
-
-                <div className="space-y-2.5 rounded-lg border border-border bg-surface p-3.5">
-                  <div className="font-mono text-[11px] font-semibold text-text-2">
-                    证券账户与实时持仓 / 挂单
-                  </div>
-                  {(brokerOverview?.accounts ?? []).map((acc) => (
-                    <div key={`${acc.provider}-${acc.account_id}`} className="flex flex-wrap items-center justify-between gap-2 rounded border border-border bg-card px-3 py-2 font-mono text-[11.5px]">
-                      <span className="font-semibold text-text">{acc.provider} ({acc.mode})</span>
-                      <span className="text-text-2">净资产 {acc.currency} {acc.equity.toLocaleString()}</span>
-                      <span className="text-text-3">购买力 {acc.buying_power.toLocaleString()}</span>
-                    </div>
-                  ))}
-                  {(brokerOverview?.positions ?? []).slice(0, 5).map((pos) => (
-                    <div key={`${pos.provider}-${pos.symbol}`} className="flex items-center justify-between rounded border border-border/60 bg-card/70 px-3 py-1.5 font-mono text-[11px]">
-                      <span className="font-semibold text-text">{pos.symbol}</span>
-                      <span className="text-text-2">{pos.qty} 股 @ {pos.avg_entry_price}</span>
-                      <span className={pos.unrealized_pnl >= 0 ? "text-bull" : "text-bear"}>
-                        {pos.unrealized_pnl >= 0 ? "+" : ""}{pos.unrealized_pnl.toFixed(2)}
-                      </span>
-                    </div>
-                  ))}
-                  {(brokerOverview?.orders ?? []).slice(0, 4).map((ord) => (
-                    <div key={`${ord.provider}-${ord.order_id}`} className="flex items-center justify-between gap-2 rounded border border-border/60 bg-card/50 px-3 py-1.5 font-mono text-[11px]">
-                      <span className="text-text">{ord.symbol} {ord.side.toUpperCase()} {ord.qty}</span>
-                      <span className="text-text-3">{ord.status}</span>
-                      {(ord.status === "new" || ord.status === "accepted" || ord.status === "submitted") && (
-                        <button
-                          type="button"
-                          onClick={() => cancelBrokerOrder.mutate({ provider_name: ord.provider, order_id: ord.order_id })}
-                          className="text-bear underline"
-                        >
-                          撤单
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                  {(brokerOverview?.accounts?.length ?? 0) === 0 && (brokerOverview?.errors?.length ?? 0) === 0 && (
-                    <div className="font-mono text-[11px] text-text-3">已配置券商通道，等待拉取账户快照…</div>
-                  )}
-                  {(brokerOverview?.errors ?? []).map((er) => (
-                    <div key={er.provider} className="font-mono text-[11px] text-warn">
-                      {er.provider}: {er.error}
-                    </div>
-                  ))}
-                </div>
+                  全撤挂单 ({orders.length})
+                </VoltButton>
+                <VoltButton
+                  size="sm"
+                  variant="danger"
+                  disabled={positions.length === 0 || forceCloseAll.isPending}
+                  onClick={() => setConfirmBulk("force_close_all")}
+                >
+                  全部强平 ({positions.length})
+                </VoltButton>
               </div>
+            </div>
+
+            {isLoading ? (
+              <div className="space-y-2.5 p-5">
+                {Array.from({ length: 4 }, (_, i) => (
+                  <Skeleton key={i} className="h-10 w-full" />
+                ))}
+              </div>
+            ) : deskTab === "positions" ? (
+              positions.length === 0 ? (
+                <EmptyState
+                  compact
+                  icon={<Package />}
+                  title="当前无实盘持仓"
+                  description="策略开仓后，实时持仓、未实现盈亏与止盈止损水位会同步显示在这里。"
+                />
+              ) : (
+                <div className="overflow-x-auto [scroll-padding-top:44px]">
+                  <table className="w-full text-[13px]">
+                    <thead>
+                      <tr className="border-b border-border bg-surface/35 text-left text-[11px] font-medium text-text-3">
+                        <th className="px-4 py-2.5">标的</th>
+                        <th className="px-3 py-2.5">方向</th>
+                        <th className="px-3 py-2.5 text-right">数量</th>
+                        <th className="px-3 py-2.5 text-right">入场均价</th>
+                        <th className="px-3 py-2.5 text-right">最新现价</th>
+                        <th className="px-3 py-2.5 text-right">未实现盈亏</th>
+                        <th className="px-3 py-2.5 text-right">止损 / 止盈</th>
+                        <th className="px-4 py-2.5 text-right">操作</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {positions.map((p) => {
+                        const armed = armedPosId === p.id;
+                        const side = formatSideCn(p.side);
+                        return (
+                          <tr
+                            key={p.id}
+                            className="border-b border-border/50 transition-colors last:border-0 hover:bg-surface/60"
+                          >
+                            <td className="px-4 py-3 font-mono font-semibold text-text">
+                              <div className="flex items-center gap-2">
+                                <SymbolIcon symbol={p.symbol} size="sm" />
+                                <span>{p.symbol}</span>
+                              </div>
+                            </td>
+                            <td className="px-3 py-3">
+                              <span className={cn("rounded-full px-2.5 py-0.5 text-[11px] font-semibold", side.tone)}>
+                                {side.label}
+                              </span>
+                            </td>
+                            <td className="tnum px-3 py-3 text-right font-mono text-text">{p.quantity}</td>
+                            <td className="tnum px-3 py-3 text-right font-mono text-text-2">
+                              {formatPrice(p.avg_entry_price)}
+                            </td>
+                            <td className="tnum px-3 py-3 text-right font-mono text-text">
+                              {formatPrice(p.current_price)}
+                            </td>
+                            <td
+                              className={cn(
+                                "tnum px-3 py-3 text-right font-mono font-semibold",
+                                p.unrealized_pnl >= 0 ? "text-bull" : "text-bear"
+                              )}
+                            >
+                              {p.unrealized_pnl >= 0 ? "+" : ""}
+                              {fmt2(p.unrealized_pnl)}
+                              <span className="ml-1 text-[11px] opacity-80">({fmt2(p.unrealized_pnl_pct)}%)</span>
+                            </td>
+                            <td className="tnum px-3 py-3 text-right font-mono text-[12px] text-text-3">
+                              {p.stop_loss ? formatPrice(p.stop_loss) : "—"} /{" "}
+                              {p.take_profit ? formatPrice(p.take_profit) : "—"}
+                            </td>
+                            <td className="px-4 py-3 text-right">
+                              {armed ? (
+                                <div className="inline-flex items-center gap-1.5">
+                                  <VoltButton
+                                    size="sm"
+                                    variant="danger"
+                                    disabled={closePos.isPending}
+                                    onClick={() => {
+                                      setArmedPosId(null);
+                                      closePos.mutate(p.id, {
+                                        onSuccess: () => notify("平仓指令已提交", `${p.symbol} 已发送市价平仓`, "amber"),
+                                        onError: (e) =>
+                                          notify("平仓失败", e instanceof Error ? e.message : "请重试", "bear"),
+                                      });
+                                    }}
+                                  >
+                                    确认平仓
+                                  </VoltButton>
+                                  <button
+                                    type="button"
+                                    onClick={() => setArmedPosId(null)}
+                                    className="text-[11.5px] text-text-3 hover:text-text"
+                                  >
+                                    取消
+                                  </button>
+                                </div>
+                              ) : (
+                                <VoltButton size="sm" variant="secondary" onClick={() => setArmedPosId(p.id)}>
+                                  平仓
+                                </VoltButton>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )
+            ) : deskTab === "orders" ? (
+              orders.length === 0 ? (
+                <EmptyState
+                  compact
+                  icon={<Clock />}
+                  title="当前无待处理挂单"
+                  description="限价单、止损保护单等待成交的委托会实时列在此处。"
+                />
+              ) : (
+                <div className="overflow-x-auto [scroll-padding-top:44px]">
+                  <table className="w-full text-[13px]">
+                    <thead>
+                      <tr className="border-b border-border bg-surface/35 text-left text-[11px] font-medium text-text-3">
+                        <th className="px-4 py-2.5">标的</th>
+                        <th className="px-3 py-2.5">方向</th>
+                        <th className="px-3 py-2.5">类型</th>
+                        <th className="px-3 py-2.5 text-right">数量</th>
+                        <th className="px-3 py-2.5 text-right">委托价</th>
+                        <th className="px-3 py-2.5">状态</th>
+                        <th className="px-3 py-2.5">提交时间</th>
+                        <th className="px-4 py-2.5 text-right">操作</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {orders.map((o) => {
+                        const armed = armedOrderId === o.id;
+                        const side = formatSideCn(o.side);
+                        return (
+                          <tr
+                            key={o.id}
+                            className="border-b border-border/50 transition-colors last:border-0 hover:bg-surface/60"
+                          >
+                            <td className="px-4 py-3 font-mono font-semibold text-text">
+                              <div className="flex items-center gap-2">
+                                <SymbolIcon symbol={o.symbol} size="sm" />
+                                <span>{o.symbol}</span>
+                              </div>
+                            </td>
+                            <td className="px-3 py-3">
+                              <span className={cn("rounded-full px-2.5 py-0.5 text-[11px] font-semibold", side.tone)}>
+                                {side.label}
+                              </span>
+                            </td>
+                            <td className="px-3 py-3 text-[12px] text-text-2">{formatOrderTypeCn(o.type)}</td>
+                            <td className="tnum px-3 py-3 text-right font-mono text-text">{o.quantity}</td>
+                            <td className="tnum px-3 py-3 text-right font-mono text-text">
+                              {o.price ? formatPrice(o.price) : "市价"}
+                            </td>
+                            <td className="px-3 py-3">
+                              <span className="rounded-full bg-warn/12 px-2.5 py-0.5 text-[11px] font-semibold text-warn">
+                                {formatStatusCn(o.status)}
+                              </span>
+                            </td>
+                            <td className="tnum px-3 py-3 font-mono text-[11.5px] text-text-3">
+                              {o.created_at ? new Date(o.created_at).toLocaleString("zh-CN", { hour12: false }) : "—"}
+                            </td>
+                            <td className="px-4 py-3 text-right">
+                              {armed ? (
+                                <div className="inline-flex items-center gap-1.5">
+                                  <VoltButton
+                                    size="sm"
+                                    variant="danger"
+                                    disabled={cancelOrder.isPending}
+                                    onClick={() => {
+                                      setArmedOrderId(null);
+                                      cancelOrder.mutate(o.id, {
+                                        onSuccess: () => notify("撤单已提交", `${o.symbol} 委托已撤回`, "amber"),
+                                        onError: (e) =>
+                                          notify("撤单失败", e instanceof Error ? e.message : "请重试", "bear"),
+                                      });
+                                    }}
+                                  >
+                                    确认撤单
+                                  </VoltButton>
+                                  <button
+                                    type="button"
+                                    onClick={() => setArmedOrderId(null)}
+                                    className="text-[11.5px] text-text-3 hover:text-text"
+                                  >
+                                    取消
+                                  </button>
+                                </div>
+                              ) : (
+                                <VoltButton size="sm" variant="secondary" onClick={() => setArmedOrderId(o.id)}>
+                                  撤单
+                                </VoltButton>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )
+            ) : sessions.length === 0 ? (
+              <EmptyState
+                compact
+                icon={<PlayCircle />}
+                title="暂无运行中的策略会话"
+                description="在策略工坊或实盘准入页启动模拟/实盘策略后，会话状态与心跳会出现在这里。"
+              />
             ) : (
-              <div className="rounded-lg border border-border/70 bg-surface px-4 py-3 font-mono text-[12px] text-text-3">
-                尚未配置美股 / 港股 / A 股券商。点击右上角「配置券商连接」填入 Alpaca 免费模拟盘、LongPort 或 miniQMT Bridge 即可在此直接下单并查看持仓。
+              <div className="overflow-x-auto [scroll-padding-top:44px]">
+                <table className="w-full text-[13px]">
+                  <thead>
+                    <tr className="border-b border-border bg-surface/35 text-left text-[11px] font-medium text-text-3">
+                      <th className="px-4 py-2.5">策略名称</th>
+                      <th className="px-3 py-2.5">模式</th>
+                      <th className="px-3 py-2.5">标的</th>
+                      <th className="px-3 py-2.5">状态</th>
+                      <th className="px-3 py-2.5 text-right">持仓</th>
+                      <th className="px-3 py-2.5 text-right">挂单</th>
+                      <th className="px-4 py-2.5 text-right">最近心跳</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {sessions.map((s) => (
+                      <tr
+                        key={s.run_id}
+                        className="border-b border-border/50 transition-colors last:border-0 hover:bg-surface/60"
+                      >
+                        <td className="px-4 py-3 font-semibold text-text">
+                          {s.strategy_name || s.run_id.slice(0, 8)}
+                        </td>
+                        <td className="px-3 py-3">
+                          <span className="rounded-md bg-accent-soft px-2 py-0.5 text-[11px] font-semibold text-accent-text">
+                            {formatModeCn(s.mode)}
+                          </span>
+                        </td>
+                        <td className="px-3 py-3 font-mono text-text-2">{s.symbol}</td>
+                        <td className="px-3 py-3">
+                          <span
+                            className={cn(
+                              "rounded-full px-2.5 py-0.5 text-[11px] font-semibold",
+                              s.status === "running" ? "bg-bull-soft text-bull" : "bg-surface text-text-3"
+                            )}
+                          >
+                            {formatStatusCn(s.status)}
+                          </span>
+                        </td>
+                        <td className="tnum px-3 py-3 text-right font-mono text-text">{s.open_positions}</td>
+                        <td className="tnum px-3 py-3 text-right font-mono text-text">{s.pending_orders}</td>
+                        <td className="tnum px-4 py-3 text-right font-mono text-[11.5px] text-text-3">
+                          {s.last_heartbeat
+                            ? new Date(s.last_heartbeat).toLocaleTimeString("zh-CN", { hour12: false })
+                            : "—"}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             )}
+          </VoltCard>
+        </FadeIn>
+
+        {/* Right Control Rail: Broker Routing Ticket + Readiness & Firewall Quick Summary */}
+        <FadeIn index={2}>
+          <div className="space-y-4 xl:sticky xl:top-[68px]">
+            {/* Quick Governance Summary */}
+            <VoltCard className="p-4">
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => onJumpTab?.("readiness")}
+                  className="rounded-xl border border-border bg-surface/60 p-3 text-left transition-colors hover:border-accent/45 hover:bg-surface"
+                >
+                  <div className="flex items-center justify-between text-[11px] font-medium text-text-3">
+                    <span>实盘准入门禁</span>
+                    <ShieldCheck className="size-3.5 text-accent-text" />
+                  </div>
+                  <div className="tnum mt-1.5 font-display text-[20px] font-bold text-text">
+                    {passedChecks}
+                    <span className="text-[12px] font-medium text-text-3"> / {totalChecks || 11}</span>
+                  </div>
+                  <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-card">
+                    <div
+                      className="h-full rounded-full bg-accent transition-[width] duration-300"
+                      style={{
+                        width: `${Math.min(100, Math.round((passedChecks / Math.max(1, totalChecks || 11)) * 100))}%`,
+                      }}
+                    />
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onJumpTab?.("risk")}
+                  className="rounded-xl border border-border bg-surface/60 p-3 text-left transition-colors hover:border-accent/45 hover:bg-surface"
+                >
+                  <div className="flex items-center justify-between text-[11px] font-medium text-text-3">
+                    <span>风控防火墙</span>
+                    <Shield className="size-3.5 text-accent-text" />
+                  </div>
+                  <div
+                    className={cn(
+                      "mt-1.5 font-display text-[17px] font-bold",
+                      riskOverview?.emergency_locked
+                        ? "text-bear"
+                        : riskOverview?.state === "normal"
+                        ? "text-bull"
+                        : "text-warn"
+                    )}
+                  >
+                    {riskOverview?.emergency_locked
+                      ? "紧急锁定"
+                      : riskOverview?.state === "normal"
+                      ? "运行正常"
+                      : "已限流"}
+                  </div>
+                  <div className="mt-1.5 font-mono text-[11px] text-text-3">
+                    活跃锁 {riskOverview?.active_locks.length ?? 0} · 守卫 {riskOverview?.guards.length ?? 0}
+                  </div>
+                </button>
+              </div>
+            </VoltCard>
+
+            {/* Multi-Market Stock Broker Routing & Ticket */}
+            <VoltCard className="overflow-hidden">
+              <div className="flex items-center justify-between gap-2 border-b border-border bg-surface/40 px-4 py-3">
+                <div className="flex items-center gap-2">
+                  <Building2 className="size-4 text-accent-text" />
+                  <span className="text-[13px] font-semibold text-text">多市场券商路由</span>
+                </div>
+                <VoltButton
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => navigate("/settings?tab=connections&group=trade")}
+                >
+                  配置通道
+                </VoltButton>
+              </div>
+
+              <div className="space-y-3 p-4">
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    { key: "us_stock", label: "美股" },
+                    { key: "hk_stock", label: "港股" },
+                    { key: "a_share", label: "A 股" },
+                  ].map((m) => {
+                    const r = brokerStatus?.market_routes?.[m.key];
+                    return (
+                      <div key={m.key} className="rounded-lg border border-border bg-surface/60 px-2.5 py-2">
+                        <div className="text-[11px] font-medium text-text-3">{m.label}</div>
+                        <div
+                          className={cn(
+                            "mt-0.5 truncate font-mono text-[11.5px] font-semibold",
+                            r ? "text-bull" : "text-text-3"
+                          )}
+                          title={r ? `${r.provider_name} (${r.mode})` : "未绑定"}
+                        >
+                          {r ? r.provider_name : "未绑定"}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {hasConfiguredBroker ? (
+                  <>
+                    <div className="rounded-xl border border-border bg-surface/45">
+                      <button
+                        type="button"
+                        aria-expanded={showManualBrokerTicket}
+                        onClick={() => setShowManualBrokerTicket((v) => !v)}
+                        className="flex w-full items-center justify-between px-3.5 py-2.5 text-left text-[12px] font-semibold text-text-2 transition-colors hover:text-text"
+                      >
+                        <span>应急人工证券委托（辅助通道）</span>
+                        <span className="font-mono text-[11px] text-text-3">
+                          {showManualBrokerTicket ? "收起 ▴" : "展开 ▾"}
+                        </span>
+                      </button>
+                      {showManualBrokerTicket && (
+                        <form
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            const qtyNum = Number(stkQty);
+                            if (!stkSymbol.trim() || !Number.isFinite(qtyNum) || qtyNum <= 0) return;
+                            setConfirmBrokerOrder(true);
+                          }}
+                          className="space-y-2.5 border-t border-border px-3.5 py-3"
+                        >
+                          <div className="grid grid-cols-2 gap-2">
+                            <input
+                              value={stkSymbol}
+                              onChange={(e) => setStkSymbol(e.target.value)}
+                              placeholder="NVDA / 00700.HK / 600519.SH"
+                              aria-label="证券标的"
+                              className="rounded-lg border border-border bg-card px-2.5 py-1.5 font-mono text-[12px] text-text focus:border-accent"
+                            />
+                            <select
+                              value={stkSide}
+                              onChange={(e) => setStkSide(e.target.value as "buy" | "sell")}
+                              aria-label="买卖方向"
+                              className="rounded-lg border border-border bg-card px-2.5 py-1.5 font-mono text-[12px] text-text focus:border-accent"
+                            >
+                              <option value="buy">买入</option>
+                              <option value="sell">卖出</option>
+                            </select>
+                            <input
+                              type="number"
+                              min="0.01"
+                              step="any"
+                              value={stkQty}
+                              onChange={(e) => setStkQty(e.target.value)}
+                              placeholder="数量 (股)"
+                              aria-label="委托数量"
+                              className="rounded-lg border border-border bg-card px-2.5 py-1.5 font-mono text-[12px] text-text focus:border-accent"
+                            />
+                            <select
+                              value={stkType}
+                              onChange={(e) => setStkType(e.target.value as "market" | "limit")}
+                              aria-label="委托类型"
+                              className="rounded-lg border border-border bg-card px-2.5 py-1.5 font-mono text-[12px] text-text focus:border-accent"
+                            >
+                              <option value="market">市价单</option>
+                              <option value="limit">限价单</option>
+                            </select>
+                          </div>
+                          {stkType === "limit" && (
+                            <input
+                              type="number"
+                              step="any"
+                              value={stkLimit}
+                              onChange={(e) => setStkLimit(e.target.value)}
+                              placeholder="限价价格"
+                              aria-label="限价价格"
+                              className="w-full rounded-lg border border-border bg-card px-2.5 py-1.5 font-mono text-[12px] text-text focus:border-accent"
+                            />
+                          )}
+                          <VoltButton
+                            type="submit"
+                            size="sm"
+                            variant="secondary"
+                            className="w-full"
+                            disabled={submitBrokerOrder.isPending}
+                          >
+                            {submitBrokerOrder.isPending ? "委托发送中…" : "发送证券委托"}
+                          </VoltButton>
+                        </form>
+                      )}
+                    </div>
+
+                    {(brokerOverview?.accounts?.length ?? 0) > 0 && (
+                      <div className="space-y-1.5">
+                        <div className="text-[11px] font-medium text-text-3">券商账户快照</div>
+                        {brokerOverview!.accounts.map((acc) => (
+                          <div
+                            key={`${acc.provider}-${acc.account_id}`}
+                            className="flex items-center justify-between gap-2 rounded-lg border border-border bg-surface/50 px-3 py-2 font-mono text-[11.5px]"
+                          >
+                            <span className="font-semibold text-text">{acc.provider}</span>
+                            <span className="tnum text-text-2">
+                              {acc.currency} {acc.equity.toLocaleString("zh-CN")}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {(brokerOverview?.orders?.length ?? 0) > 0 && (
+                      <div className="space-y-1.5">
+                        <div className="text-[11px] font-medium text-text-3">证券挂单</div>
+                        {brokerOverview!.orders.map((ord) => {
+                          const stLower = ord.status.toLowerCase();
+                          const canCancel = [
+                            "new",
+                            "accepted",
+                            "submitted",
+                            "open",
+                            "pending_new",
+                            "partially_filled",
+                          ].includes(stLower);
+                          return (
+                            <div
+                              key={`${ord.provider}-${ord.order_id}`}
+                              className="flex items-center justify-between gap-2 rounded-lg border border-border/70 bg-surface/40 px-3 py-1.5 font-mono text-[11.5px]"
+                            >
+                              <span className="truncate text-text">
+                                {ord.symbol} {ord.side.toLowerCase() === "buy" ? "买" : "卖"} {ord.qty}
+                              </span>
+                              <span className="text-text-3">{formatStatusCn(ord.status)}</span>
+                              {canCancel && (
+                                <button
+                                  type="button"
+                                  disabled={cancelBrokerOrder.isPending}
+                                  onClick={() =>
+                                    cancelBrokerOrder.mutate(
+                                      { provider_name: ord.provider, order_id: ord.order_id },
+                                      {
+                                        onSuccess: () =>
+                                          notify("证券委托已撤销", `${ord.symbol} #${ord.order_id}`, "amber"),
+                                        onError: (e) =>
+                                          notify("撤单失败", e instanceof Error ? e.message : "请重试", "bear"),
+                                      }
+                                    )
+                                  }
+                                  className="shrink-0 font-semibold text-bear hover:underline disabled:opacity-45"
+                                >
+                                  撤单
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {(brokerOverview?.errors ?? []).map((er) => (
+                      <div key={er.provider} className="rounded-lg bg-warn/10 px-3 py-2 text-[11.5px] text-warn">
+                        {er.provider}：{er.error}
+                      </div>
+                    ))}
+                  </>
+                ) : (
+                  <div className="rounded-xl border border-border/80 bg-surface/50 p-3.5 text-[12px] leading-relaxed text-text-2">
+                    尚未绑定 Alpaca / LongPort / miniQMT 券商通道。点击「配置通道」完成接入后，将按标的后缀自动路由并统一受风控防火墙约束。
+                  </div>
+                )}
+              </div>
+            </VoltCard>
           </div>
-        </VoltCard>
-      </FadeIn>
+        </FadeIn>
+      </div>
+
+      {/* Bulk Action Confirmation Modal */}
+      {confirmBulk && (
+        <ObsidianModal
+          open
+          onClose={() => setConfirmBulk(null)}
+          tone="danger"
+          maxWidth="max-w-[420px]"
+          title={
+            <span className="flex items-center gap-2">
+              {confirmBulk === "force_close_all" ? (
+                <AlertTriangle className="size-5 text-bear" />
+              ) : (
+                <XCircle className="size-5 text-warn" />
+              )}
+              {confirmBulk === "force_close_all" ? "确认全部强平？" : "确认撤销全部挂单？"}
+            </span>
+          }
+          subtitle={
+            confirmBulk === "force_close_all"
+              ? `将向交易所发送 ${positions.length} 笔持仓的市价强平指令，无法撤回。`
+              : `将撤销当前全部 ${orders.length} 笔未成交挂单。`
+          }
+          footer={
+            <>
+              <VoltButton variant="secondary" onClick={() => setConfirmBulk(null)}>
+                取消
+              </VoltButton>
+              <VoltButton
+                variant="danger"
+                disabled={cancelAll.isPending || forceCloseAll.isPending}
+                onClick={() => {
+                  const action = confirmBulk;
+                  setConfirmBulk(null);
+                  if (action === "cancel_all") {
+                    cancelAll.mutate(undefined, {
+                      onSuccess: () => notify("已撤销全部挂单", "全部委托已提交撤单", "amber"),
+                      onError: (e) => notify("全撤失败", e instanceof Error ? e.message : "请重试", "bear"),
+                    });
+                  } else {
+                    forceCloseAll.mutate(undefined, {
+                      onSuccess: () => notify("全部强平已触发", "持仓平仓命令已送出", "bear"),
+                      onError: (e) => notify("强平失败", e instanceof Error ? e.message : "请重试", "bear"),
+                    });
+                  }
+                }}
+              >
+                {confirmBulk === "force_close_all" ? "确认全部强平" : "确认全部撤单"}
+              </VoltButton>
+            </>
+          }
+        >
+          <p className="text-[13px] leading-relaxed text-text-2">
+            请再次核对当前账户状态；执行结果将通过命令总线和对账系统实时回写。
+          </p>
+        </ObsidianModal>
+      )}
+
+      {/* Broker Order Confirmation Modal */}
+      {confirmBrokerOrder && (
+        <ObsidianModal
+          open
+          onClose={() => setConfirmBrokerOrder(false)}
+          tone="amber"
+          maxWidth="max-w-[420px]"
+          title="确认发送证券委托？"
+          subtitle="该委托将经由已绑定的券商路由直接提交。"
+          footer={
+            <>
+              <VoltButton variant="secondary" onClick={() => setConfirmBrokerOrder(false)}>
+                取消
+              </VoltButton>
+              <VoltButton
+                variant="primary"
+                disabled={submitBrokerOrder.isPending}
+                onClick={() => {
+                  setConfirmBrokerOrder(false);
+                  const qtyNum = Number(stkQty);
+                  const limitNum = stkType === "limit" ? Number(stkLimit) : undefined;
+                  submitBrokerOrder.mutate(
+                    {
+                      symbol: stkSymbol.trim().toUpperCase(),
+                      side: stkSide,
+                      qty: qtyNum,
+                      order_type: stkType,
+                      limit_price: limitNum && limitNum > 0 ? limitNum : undefined,
+                    },
+                    {
+                      onSuccess: (res) => {
+                        const r = res as { provider?: string; order_id?: string; symbol?: string };
+                        notify(
+                          "证券委托已提交",
+                          `${r.provider ?? ""} ${r.symbol ?? stkSymbol} #${r.order_id ?? ""}`,
+                          "bull"
+                        );
+                      },
+                      onError: (err) =>
+                        notify("证券委托被拒", err instanceof Error ? err.message : "请检查配置或风控锁", "bear"),
+                    }
+                  );
+                }}
+              >
+                确认下单
+              </VoltButton>
+            </>
+          }
+        >
+          <div className="rounded-xl border border-border bg-surface p-3.5 font-mono text-[12.5px] leading-relaxed text-text">
+            <div>标的：{stkSymbol.trim().toUpperCase()}</div>
+            <div>方向：{stkSide === "buy" ? "买入" : "卖出"}</div>
+            <div>
+              数量：{stkQty} 股 · {stkType === "limit" ? `限价 ${stkLimit}` : "市价"}
+            </div>
+          </div>
+        </ObsidianModal>
+      )}
+
+      {/* Trade Trace Replay Drawer */}
+      {traceOpen && (
+        <ObsidianDrawer
+          open
+          onClose={() => setTraceOpen(false)}
+          maxWidth="max-w-[820px]"
+          eyebrow="TRADE TRACE REPLAY"
+          title="决策与成交全链路回放"
+          subtitle="K 线信号触发 → 风控门禁判定 → 订单簿与持仓执行还原"
+        >
+          <ChainReplay />
+        </ObsidianDrawer>
+      )}
     </div>
   );
 }

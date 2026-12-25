@@ -1,15 +1,19 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { motion } from "motion/react";
 import {
   Activity,
-  AlertTriangle,
   BarChart3,
+  ChevronDown,
   GitMerge,
   Layers,
   Plus,
   Send,
   ShieldCheck,
+  SlidersHorizontal,
   Trash2,
 } from "lucide-react";
+import { EquityChartV5, type EquityChartHover } from "@/components/charts/EquityChartV5";
+import { SmoothCollapse } from "@/components/clarity/MotionPrimitives";
 import { EmptyState } from "@/components/shell/EmptyState";
 import { ObsidianModal } from "@/components/shell/ObsidianModal";
 import { VoltButton } from "@/components/shell/VoltButton";
@@ -68,171 +72,74 @@ const ROLE_OPTIONS: Array<{ value: StrategyGroupRoleKey; label: string }> = [
 const pct = (v: number) => `${(v * 100).toFixed(1)}%`;
 
 const CURVE_SERIES: Array<{ key: keyof Pick<EquityCurvePoint, "shared_slot" | "equal_weight" | "soft_router" | "custom_weight" | "benchmark">; label: string; color: string; dashed?: boolean }> = [
-  { key: "shared_slot", label: "共享槽位", color: "var(--bull)" },
-  { key: "equal_weight", label: "等权对照", color: "var(--accent)" },
-  { key: "soft_router", label: "宏观软路由", color: "var(--info)" },
-  { key: "custom_weight", label: "自定义权重", color: "var(--violet)" },
-  { key: "benchmark", label: "基准", color: "var(--text-3)", dashed: true },
+  { key: "shared_slot", label: "共享槽位", color: "#00a859" },
+  { key: "equal_weight", label: "等权对照", color: "#d97706" },
+  { key: "soft_router", label: "宏观软路由", color: "#0052ff" },
+  { key: "custom_weight", label: "自定义权重", color: "#6366f1" },
+  { key: "benchmark", label: "基准", color: "#94a3b8", dashed: true },
 ];
 
 function GroupEquityChart({ series }: { series: EquityCurvePoint[] }) {
-  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+  const [hover, setHover] = useState<EquityChartHover | null>(null);
+
+  const multiSeries = useMemo(
+    () =>
+      CURVE_SERIES.map((s) => ({
+        id: s.key,
+        label: s.label,
+        color: s.color,
+        dashed: s.dashed,
+        data: series
+          .filter((pt) => typeof pt[s.key] === "number" && Number.isFinite(pt[s.key]))
+          .map((pt) => ({
+            date: pt.date,
+            value: ((pt[s.key] as number) - 1) * 100,
+          })),
+      })).filter((s) => s.data.length >= 2),
+    [series]
+  );
+
   if (series.length < 2) return null;
-  const W = 720;
-  const H = 236;
-  const PAD = { top: 14, right: 18, bottom: 26, left: 48 };
-  const iw = W - PAD.left - PAD.right;
-  const ih = H - PAD.top - PAD.bottom;
-
-  let minV = Infinity;
-  let maxV = -Infinity;
-  for (const pt of series) {
-    for (const s of CURVE_SERIES) {
-      const val = pt[s.key];
-      if (typeof val === "number" && Number.isFinite(val)) {
-        if (val < minV) minV = val;
-        if (val > maxV) maxV = val;
-      }
-    }
-  }
-  if (!Number.isFinite(minV) || !Number.isFinite(maxV) || maxV - minV < 1e-6) {
-    minV = 0.9;
-    maxV = 1.1;
-  }
-  const margin = (maxV - minV) * 0.08;
-  minV -= margin;
-  maxV += margin;
-
-  const x = (i: number) => PAD.left + (i / (series.length - 1)) * iw;
-  const y = (v: number) => PAD.top + (1 - (v - minV) / (maxV - minV)) * ih;
-  const ticks = [0, 0.25, 0.5, 0.75, 1].map((t) => minV + t * (maxV - minV));
-  const activePt = hoverIdx != null ? series[Math.min(hoverIdx, series.length - 1)] : series[series.length - 1];
+  const lastPt = series[series.length - 1];
 
   return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-text-2">
-        <div className="flex flex-wrap items-center gap-3">
+    <div className="space-y-3 rounded-2xl border border-border bg-card p-5 shadow-card">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-text-2">
+        <div className="flex flex-wrap items-center gap-4">
           {CURVE_SERIES.map((s) => {
-            const val = activePt?.[s.key];
-            const pctStr = typeof val === "number" && Number.isFinite(val)
-              ? `${val - 1 >= 0 ? "+" : ""}${((val - 1) * 100).toFixed(1)}%`
-              : null;
+            const hoveredVal = hover?.values[s.key];
+            const fallbackRaw = lastPt?.[s.key];
+            const pctVal =
+              hoveredVal != null
+                ? hoveredVal
+                : typeof fallbackRaw === "number" && Number.isFinite(fallbackRaw)
+                ? (fallbackRaw - 1) * 100
+                : null;
             return (
               <span key={s.key} className="tnum inline-flex items-center gap-1.5">
                 <span
-                  className="inline-block h-[2px] w-4 rounded"
+                  className="inline-block h-[2.5px] w-4 rounded"
                   style={{
                     backgroundColor: s.dashed ? "transparent" : s.color,
                     borderTop: s.dashed ? `2px dashed ${s.color}` : undefined,
                   }}
                 />
                 <span>{s.label}</span>
-                {pctStr && <strong className="text-text">{pctStr}</strong>}
+                {pctVal != null && (
+                  <strong className={cn("font-mono", pctVal >= 0 ? "text-text" : "text-bear")}>
+                    {pctVal >= 0 ? "+" : ""}
+                    {pctVal.toFixed(1)}%
+                  </strong>
+                )}
               </span>
             );
           })}
         </div>
-        <span className="tnum text-text-3">
-          {hoverIdx != null ? `切片 ${activePt?.date}` : "划动曲线读取同期对比"}
+        <span className="tnum font-mono text-[11.5px] text-text-3">
+          {hover ? `切片 ${hover.date}` : `${series[0].date} 至 ${lastPt.date}`}
         </span>
       </div>
-      <div className="overflow-x-auto rounded-xl border border-border bg-surface/40 p-2">
-        <svg
-          viewBox={`0 0 ${W} ${H}`}
-          className="h-[236px] w-full min-w-[480px] cursor-crosshair select-none"
-          onMouseMove={(e) => {
-            const rect = e.currentTarget.getBoundingClientRect();
-            const rel = (e.clientX - rect.left) / Math.max(rect.width, 1);
-            const pL = PAD.left / W;
-            const pR = PAD.right / W;
-            const norm = Math.min(1, Math.max(0, (rel - pL) / (1 - pL - pR)));
-            setHoverIdx(Math.round(norm * (series.length - 1)));
-          }}
-          onMouseLeave={() => setHoverIdx(null)}
-        >
-          {ticks.map((tv, idx) => (
-            <g key={idx}>
-              <line
-                x1={PAD.left}
-                x2={W - PAD.right}
-                y1={y(tv)}
-                y2={y(tv)}
-                stroke="currentColor"
-                strokeOpacity={0.1}
-                strokeDasharray="3 3"
-              />
-              <text
-                x={PAD.left - 6}
-                y={y(tv) + 3.5}
-                textAnchor="end"
-                fontSize={10.5}
-                fill="var(--text-3)"
-                fontFamily="monospace"
-              >
-                {tv.toFixed(2)}
-              </text>
-            </g>
-          ))}
-          {CURVE_SERIES.map((s) => {
-            let started = false;
-            const d = series
-              .map((pt, i) => {
-                const v = pt[s.key];
-                if (typeof v !== "number" || !Number.isFinite(v)) return null;
-                const cmd = started ? "L" : "M";
-                started = true;
-                return `${cmd}${x(i).toFixed(1)},${y(v).toFixed(1)}`;
-              })
-              .filter(Boolean)
-              .join(" ");
-            if (!d) return null;
-            return (
-              <path
-                key={s.key}
-                d={d}
-                fill="none"
-                stroke={s.color}
-                strokeWidth={s.key === "shared_slot" ? 2.4 : 1.6}
-                strokeDasharray={s.dashed ? "4 3" : undefined}
-              />
-            );
-          })}
-          {hoverIdx != null && (
-            <g>
-              <line
-                x1={x(hoverIdx)}
-                x2={x(hoverIdx)}
-                y1={PAD.top}
-                y2={H - PAD.bottom}
-                stroke="var(--text)"
-                strokeOpacity={0.28}
-                strokeDasharray="3 3"
-              />
-              {CURVE_SERIES.map((s) => {
-                const v = series[hoverIdx]?.[s.key];
-                if (typeof v !== "number" || !Number.isFinite(v)) return null;
-                return (
-                  <circle
-                    key={s.key}
-                    cx={x(hoverIdx)}
-                    cy={y(v)}
-                    r={3.2}
-                    fill={s.color}
-                    stroke="var(--bg)"
-                    strokeWidth={1.2}
-                  />
-                );
-              })}
-            </g>
-          )}
-          <text x={PAD.left} y={H - 8} fontSize={10.5} fill="var(--text-3)" fontFamily="monospace">
-            {series[0].date}
-          </text>
-          <text x={W - PAD.right} y={H - 8} textAnchor="end" fontSize={10.5} fill="var(--text-3)" fontFamily="monospace">
-            {series[series.length - 1].date}
-          </text>
-        </svg>
-      </div>
+      <EquityChartV5 mode="multi" multiSeries={multiSeries} height={268} onHover={setHover} />
     </div>
   );
 }
@@ -256,6 +163,7 @@ export function StrategyGroupPanel({ strategies }: { strategies: StrategyOption[
   const [compareResult, setCompareResult] = useState<CompareModesResponse | null>(null);
   const [equityResult, setEquityResult] = useState<EquityCompareResponse | null>(null);
   const [dispatchResult, setDispatchResult] = useState<StrategyGroupDispatchResponse | null>(null);
+  const [showMemberConfig, setShowMemberConfig] = useState(false);
 
   useEffect(() => {
     if (!selectedId && groups.length > 0) {
@@ -401,39 +309,39 @@ export function StrategyGroupPanel({ strategies }: { strategies: StrategyOption[
   };
 
   return (
-    <div className="mt-4 space-y-4">
-      <div className="obsidian-hairline flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3">
-        <div className="flex items-start gap-2.5 text-xs text-text-2">
-          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-accent-text" />
-          <div>
-            <span className="font-semibold text-text">实证提示：</span>
-            多策略组合用于独立归因、单腿启停与轧差省费（Phase 1 为 Dry-Run 预览）。4 票测试中宏观软路由（Sh 0.26）跑输固定等权（Sh 0.35）与去熊腿共享槽位（Sh 0.44）；CSI 300 混拼弱策略亦会稀释核心 Q-Mom Alpha，建议默认使用「共享槽位」并先跑模式对比。
-          </div>
+    <div className="space-y-5">
+      {/* Clean Universal Portfolio Header Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-[20px] border border-border bg-card px-5 py-4 shadow-card">
+        <div>
+          <h3 className="font-display text-[17px] font-bold text-text">多策略组合工作台</h3>
+          <p className="mt-0.5 text-[13px] text-text-2">
+            将任意多个独立策略自由编组，支持权重配比可视化、不同分配模式对比与组内反向单自动净额轧差省费。
+          </p>
         </div>
-        <VoltButton size="sm" variant="primary" icon={<Plus />} onClick={() => setShowCreate(true)}>
+        <VoltButton size="md" variant="primary" icon={<Plus />} onClick={() => setShowCreate(true)}>
           新建策略组合
         </VoltButton>
       </div>
 
       {isLoading ? (
-        <div className="rounded-xl border border-border bg-card p-8 text-center font-mono text-xs text-text-3">
-          LOADING STRATEGY GROUPS...
+        <div className="rounded-[20px] border border-border bg-card p-10 text-center text-[13px] text-text-2 shadow-card">
+          正在加载策略组合…
         </div>
       ) : groups.length === 0 ? (
         <EmptyState
           icon={<Layers />}
-          title="尚无多策略组合"
-          description="将已有策略按 Core / Bull / Range / Bear 组合，支持独立开关、净额轧差预览与 4 模式对比。"
+          title="还没有多策略组合"
+          description="将任意几个策略组合到一起，对比共享槽位、等权与自定义权重表现，并自动抵消组内反向交易节省手续费。"
           action={
-            <VoltButton size="sm" variant="primary" icon={<Plus />} onClick={() => setShowCreate(true)}>
+            <VoltButton size="md" variant="primary" icon={<Plus />} onClick={() => setShowCreate(true)}>
               创建第一个策略组合
             </VoltButton>
           }
         />
       ) : (
-        <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
+        <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
           {/* 左侧：组合列表 */}
-          <div className="space-y-2.5 xl:col-span-4">
+          <div className="space-y-3 xl:col-span-4">
             {groups.map((g) => {
               const selected = active?.id === g.id;
               const modeMeta = MODE_OPTIONS.find((m) => m.value === g.allocation_mode);
@@ -444,65 +352,135 @@ export function StrategyGroupPanel({ strategies }: { strategies: StrategyOption[
                   type="button"
                   onClick={() => setSelectedId(g.id)}
                   className={cn(
-                    "obsidian-hairline w-full rounded-xl border p-4 text-left transition-colors",
+                    "w-full rounded-[20px] border p-5 text-left transition-all",
                     selected
-                      ? "border-accent bg-accent-soft/40"
-                      : "border-border bg-card hover:border-accent/40 hover:bg-surface-hover",
+                      ? "border-accent/55 bg-card shadow-elevated ring-2 ring-accent/15"
+                      : "border-border bg-card shadow-card hover:border-border-hover hover:shadow-elevated",
                   )}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="truncate font-display text-[14px] font-bold text-text">{g.name}</div>
-                      <div className="mt-0.5 font-mono text-[10px] text-accent-text">
-                        {modeMeta?.badge ?? g.allocation_mode}
-                        {g.resolved_benchmark_symbol ? ` · ${g.resolved_benchmark_symbol}` : ""}
+                      <div className="truncate font-display text-[15.5px] font-bold text-text">{g.name}</div>
+                      <div className="mt-1 flex items-center gap-2 text-[12px] text-text-2">
+                        <span className="font-medium text-accent-text">{modeMeta?.label ?? g.allocation_mode}</span>
+                        {g.resolved_benchmark_symbol && (
+                          <span className="font-mono text-[11.5px] text-text-3">{g.resolved_benchmark_symbol}</span>
+                        )}
                       </div>
                     </div>
-                    <span className="shrink-0 rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] text-text-2">
-                      {g.enabled_member_count}/{g.member_count} 腿启用
+                    <span className="tnum shrink-0 rounded-full bg-surface px-2.5 py-0.5 text-[11.5px] font-semibold text-text-2">
+                      {g.enabled_member_count}/{g.member_count} 启用
                     </span>
                   </div>
-                  <div className="mt-3 flex items-center justify-between border-t border-border/70 pt-2.5 font-mono text-[10.5px] text-text-2">
-                    <span>敞口上限 {pct(g.max_gross_exposure)}</span>
-                    <span>单票上限 {pct(g.max_symbol_weight)}</span>
-                    <span>最近省费 {savedPct.toFixed(1)}%</span>
+                  <div className="tnum mt-4 grid grid-cols-3 gap-2 rounded-xl bg-surface px-3 py-2 text-[11.5px]">
+                    <div>
+                      <div className="text-text-3">敞口上限</div>
+                      <div className="mt-0.5 font-display font-bold text-text">{pct(g.max_gross_exposure)}</div>
+                    </div>
+                    <div>
+                      <div className="text-text-3">单票上限</div>
+                      <div className="mt-0.5 font-display font-bold text-text">{pct(g.max_symbol_weight)}</div>
+                    </div>
+                    <div>
+                      <div className="text-text-3">轧差省费</div>
+                      <div className="mt-0.5 font-display font-bold text-bull">{savedPct.toFixed(1)}%</div>
+                    </div>
                   </div>
                 </button>
               );
             })}
           </div>
 
-          {/* 右侧：组合详情 + 成员管理 + 轧差预览 + 对比 */}
+          {/* 右侧：组合详情 + 动态权重可视化 + 轧差预览 + 对比 */}
           {active && (
             <div className="space-y-4 xl:col-span-8">
-              <VoltCard className="space-y-4 p-5">
+              <VoltCard className="space-y-5 rounded-[20px] p-6">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <h3 className="font-display text-[17px] font-bold text-text">{active.name}</h3>
+                    <h3 className="font-display text-[19px] font-bold tracking-tight text-text">{active.name}</h3>
                     {active.description && (
-                      <p className="mt-1 max-w-2xl text-xs leading-relaxed text-text-2">{active.description}</p>
+                      <p className="mt-1 max-w-2xl text-[13px] leading-relaxed text-text-2">{active.description}</p>
                     )}
                   </div>
-                  <button
-                    type="button"
-                    disabled={deleteGroup.isPending}
-                    onClick={() => setConfirmDeleteGroup(true)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-[11.5px] font-semibold text-text-3 hover:border-bear/45 hover:bg-bear/10 hover:text-bear disabled:opacity-50"
-                  >
-                    <Trash2 className="size-3.5" />
-                    删除组合
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowMemberConfig((v) => !v)}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface px-3.5 py-1.5 text-[12px] font-semibold text-text hover:border-border-hover"
+                    >
+                      <SlidersHorizontal className="size-3.5 text-accent-text" />
+                      <span>编辑成员与权重 ({active.members.length})</span>
+                      <ChevronDown className={cn("size-3.5 text-text-3 transition-transform duration-200", (showMemberConfig || active.members.length === 0) && "rotate-180")} />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={deleteGroup.isPending}
+                      onClick={() => setConfirmDeleteGroup(true)}
+                      className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-1.5 text-[12px] font-medium text-text-3 hover:border-bear/35 hover:bg-bear-soft hover:text-bear disabled:opacity-50"
+                    >
+                      <Trash2 className="size-3.5" />
+                      删除
+                    </button>
+                  </div>
                 </div>
 
-                <div className="grid grid-cols-1 gap-3 border-t border-border pt-4 md:grid-cols-3">
+                {/* Wealthfront-Style Fluid Colored Member Allocation Bar */}
+                {active.members.length > 0 && (() => {
+                  const enabledMembers = active.members.filter((m) => m.enabled);
+                  const sumW = enabledMembers.reduce((acc, m) => acc + Math.max(0, m.base_weight), 0);
+                  const palette = ["#0052ff", "#00a859", "#6366f1", "#d97706", "#0ea5e9"];
+                  return (
+                    <div className="space-y-3 rounded-2xl border border-border bg-surface/65 p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[12.5px]">
+                        <span className="font-semibold text-text">子策略权重配比</span>
+                        <span className="tnum text-text-2">
+                          已启用 {enabledMembers.length}/{active.members.length} 个策略 · 权重合计 {Math.round(sumW * 100)}%
+                        </span>
+                      </div>
+                      <div className="flex h-3.5 w-full gap-1 overflow-hidden rounded-full bg-card p-0.5 shadow-card">
+                        {enabledMembers.map((m, idx) => {
+                          const pctW = sumW > 0 ? (m.base_weight / sumW) * 100 : 100 / Math.max(1, enabledMembers.length);
+                          return (
+                            <motion.div
+                              key={m.id}
+                              initial={false}
+                              animate={{ width: `${pctW}%` }}
+                              transition={{ type: "spring", stiffness: 320, damping: 32 }}
+                              title={`${m.strategy_name}: ${Math.round(m.base_weight * 100)}%`}
+                              className="h-full rounded-full"
+                              style={{ background: palette[idx % palette.length] }}
+                            />
+                          );
+                        })}
+                      </div>
+                      <div className="flex flex-wrap gap-x-5 gap-y-2 text-[12.5px] text-text-2">
+                        {enabledMembers.map((m, idx) => (
+                          <span key={m.id} className="tnum inline-flex items-center gap-2">
+                            <span
+                              className="size-2.5 rounded-full"
+                              style={{ background: palette[idx % palette.length] }}
+                            />
+                            <span className="font-medium text-text">{m.strategy_name}</span>
+                            <span className="font-display font-bold text-text">{Math.round(m.base_weight * 100)}%</span>
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                {/* Clean Collapsible Member & Mode Configuration */}
+                <SmoothCollapse open={showMemberConfig || active.members.length === 0}>
+                <div className="space-y-4 border-t border-border pt-4">
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
                   <div>
-                    <label className="mb-1 block font-mono text-[10px] uppercase text-text-3">分配模式</label>
+                    <label className="mb-1.5 block text-[12px] font-medium text-text-2">资金分配模式</label>
                     <select
                       value={active.allocation_mode}
                       onChange={(e) =>
                         updateGroup.mutate({ allocation_mode: e.target.value as StrategyGroupAllocationMode })
                       }
-                      className="w-full rounded-lg border border-border bg-surface px-2.5 py-2 text-xs text-text"
+                      className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-[12.5px] text-text focus:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
                     >
                       {MODE_OPTIONS.map((m) => (
                         <option key={m.value} value={m.value}>
@@ -512,7 +490,7 @@ export function StrategyGroupPanel({ strategies }: { strategies: StrategyOption[
                     </select>
                   </div>
                   <div>
-                    <label className="mb-1 block font-mono text-[10px] uppercase text-text-3">宏观基准标的（可选）</label>
+                    <label className="mb-1.5 block text-[12px] font-medium text-text-2">对照基准标的（可选）</label>
                     <input
                       key={active.id}
                       value={benchInput}
@@ -533,34 +511,34 @@ export function StrategyGroupPanel({ strategies }: { strategies: StrategyOption[
                           );
                         }
                       }}
-                      className="w-full rounded-lg border border-border bg-surface px-2.5 py-2 font-mono text-xs text-text"
+                      className="w-full rounded-xl border border-border bg-surface px-3 py-2 font-mono text-[12.5px] text-text focus:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block font-mono text-[10px] uppercase text-text-3">预览宏观状态</label>
+                    <label className="mb-1.5 block text-[12px] font-medium text-text-2">条件路由试算档位</label>
                     <select
                       value={previewRegime}
                       onChange={(e) => setPreviewRegime(e.target.value as StrategyGroupRegime)}
-                      className="w-full rounded-lg border border-border bg-surface px-2.5 py-2 font-mono text-xs text-text"
+                      className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-[12.5px] text-text focus:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
                     >
-                      <option value="BULL">BULL（牛市态）</option>
-                      <option value="RANGE">RANGE（震荡态）</option>
-                      <option value="BEAR">BEAR（熊市态）</option>
+                      <option value="BULL">进攻档 (BULL)</option>
+                      <option value="RANGE">均衡档 (RANGE)</option>
+                      <option value="BEAR">防御档 (BEAR)</option>
                     </select>
                   </div>
                 </div>
 
                 {/* 成员表 */}
-                <div className="space-y-2.5 border-t border-border pt-4">
+                <div className="space-y-3 border-t border-border pt-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
-                      子策略成员腿 · {active.members.length}
+                    <span className="text-[13px] font-semibold text-text">
+                      成员策略管理 ({active.members.length})
                     </span>
                     <div className="flex flex-wrap items-center gap-2">
                       <select
                         value={addStrategyId}
                         onChange={(e) => setAddStrategyId(e.target.value)}
-                        className="max-w-[200px] rounded-lg border border-border bg-surface px-2 py-1.5 text-xs text-text"
+                        className="max-w-[200px] rounded-xl border border-border bg-surface px-2.5 py-1.5 text-[12.5px] text-text"
                       >
                         <option value="">选择已有策略...</option>
                         {availableStrategies.map((s) => (
@@ -572,7 +550,7 @@ export function StrategyGroupPanel({ strategies }: { strategies: StrategyOption[
                       <select
                         value={addRole}
                         onChange={(e) => setAddRole(e.target.value as StrategyGroupRoleKey)}
-                        className="rounded-lg border border-border bg-surface px-2 py-1.5 text-xs text-text"
+                        className="rounded-xl border border-border bg-surface px-2.5 py-1.5 text-[12.5px] text-text"
                       >
                         {ROLE_OPTIONS.map((r) => (
                           <option key={r.value} value={r.value}>
@@ -581,74 +559,32 @@ export function StrategyGroupPanel({ strategies }: { strategies: StrategyOption[
                         ))}
                       </select>
                       <VoltButton size="sm" variant="secondary" icon={<Plus />} onClick={handleAddMember} disabled={!addStrategyId}>
-                        加入
+                        加入组合
                       </VoltButton>
                     </div>
                   </div>
 
                   {active.members.length === 0 ? (
-                    <div className="rounded-lg border border-dashed border-border p-4 text-center text-xs text-text-3">
-                      暂无成员腿，从上方下拉框添加已有策略。
+                    <div className="rounded-xl border border-dashed border-border p-5 text-center text-[12.5px] text-text-3">
+                      暂无成员策略，从上方选择已有策略加入组合。
                     </div>
                   ) : (
-                    <>
-                    {/* Polymarket 风格成员权重可视化条 */}
-                    {(() => {
-                      const enabledMembers = active.members.filter((m) => m.enabled);
-                      const sumW = enabledMembers.reduce((acc, m) => acc + Math.max(0, m.base_weight), 0);
-                      const palette = ["var(--bull)", "var(--accent)", "var(--info)", "var(--violet)", "var(--warn)"];
-                      return (
-                        <div className="space-y-1.5 rounded-xl border border-border bg-surface/50 px-3.5 py-2.5">
-                          <div className="flex items-center justify-between text-[11.5px]">
-                            <span className="font-medium text-text-2">已启用成员基础权重分布</span>
-                            <span className="tnum font-mono text-text-3">
-                              合计 {Math.round(sumW * 100)}% · 启用 {enabledMembers.length}/{active.members.length} 腿
-                            </span>
-                          </div>
-                          <div className="flex h-2 w-full gap-0.5 overflow-hidden rounded-full bg-card">
-                            {enabledMembers.map((m, idx) => {
-                              const pctW = sumW > 0 ? (m.base_weight / sumW) * 100 : 100 / Math.max(1, enabledMembers.length);
-                              return (
-                                <div
-                                  key={m.id}
-                                  title={`${m.strategy_name}: ${Math.round(m.base_weight * 100)}%`}
-                                  className="h-full rounded-full transition-[width] duration-300"
-                                  style={{ width: `${pctW}%`, background: palette[idx % palette.length] }}
-                                />
-                              );
-                            })}
-                          </div>
-                          <div className="flex flex-wrap gap-3 font-mono text-[11px] text-text-2">
-                            {enabledMembers.map((m, idx) => (
-                              <span key={m.id} className="tnum inline-flex items-center gap-1.5">
-                                <span
-                                  className="size-2 rounded-full"
-                                  style={{ background: palette[idx % palette.length] }}
-                                />
-                                <span>{m.strategy_name}</span>
-                                <strong className="text-text">{Math.round(m.base_weight * 100)}%</strong>
-                              </span>
-                            ))}
-                          </div>
-                        </div>
-                      );
-                    })()}
-                    <div className="overflow-x-auto rounded-lg border border-border">
-                      <table className="w-full text-left text-xs">
-                        <thead className="bg-surface font-mono text-[10px] uppercase text-text-3">
+                    <div className="overflow-x-auto rounded-xl border border-border">
+                      <table className="w-full text-left text-[12.5px]">
+                        <thead className="bg-surface text-[11.5px] font-medium text-text-3">
                           <tr>
-                            <th className="px-3 py-2">启用</th>
-                            <th className="px-3 py-2">子策略</th>
-                            <th className="px-3 py-2">角色</th>
-                            <th className="px-3 py-2">基础权重</th>
-                            <th className="px-3 py-2">上限</th>
-                            <th className="px-3 py-2 text-right">操作</th>
+                            <th className="px-3 py-2.5">启用</th>
+                            <th className="px-3 py-2.5">子策略</th>
+                            <th className="px-3 py-2.5">角色</th>
+                            <th className="px-3 py-2.5">基础权重</th>
+                            <th className="px-3 py-2.5">上限</th>
+                            <th className="px-3 py-2.5 text-right">操作</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-border">
                           {active.members.map((m) => (
-                            <tr key={m.id} className="hover:bg-surface-hover/50">
-                              <td className="px-3 py-2">
+                            <tr key={m.id} className="hover:bg-surface/60">
+                              <td className="px-3 py-2.5">
                                 <input
                                   type="checkbox"
                                   checked={m.enabled}
@@ -665,19 +601,19 @@ export function StrategyGroupPanel({ strategies }: { strategies: StrategyOption[
                                   className="size-3.5 accent-[var(--accent)]"
                                 />
                               </td>
-                              <td className="px-3 py-2">
+                              <td className="px-3 py-2.5">
                                 <div className="font-semibold text-text">{m.strategy_name}</div>
-                                <div className="font-mono text-[10px] text-text-3">
+                                <div className="font-mono text-[11px] text-text-3">
                                   v{m.version_no ?? "—"} · {m.symbols.length} 标的
                                 </div>
                               </td>
-                              <td className="px-3 py-2">
+                              <td className="px-3 py-2.5">
                                 <select
                                   value={m.role_key}
                                   onChange={(e) =>
                                     updateMember.mutate({ memberId: m.id, body: { role_key: e.target.value } })
                                   }
-                                  className="rounded border border-border bg-surface px-1.5 py-1 font-mono text-[11px] text-text"
+                                  className="rounded-lg border border-border bg-surface px-2 py-1 text-[12px] text-text"
                                 >
                                   {ROLE_OPTIONS.map((r) => (
                                     <option key={r.value} value={r.value}>
@@ -686,7 +622,7 @@ export function StrategyGroupPanel({ strategies }: { strategies: StrategyOption[
                                   ))}
                                 </select>
                               </td>
-                              <td className="px-3 py-2">
+                              <td className="px-3 py-2.5">
                                 <input
                                   key={`${m.id}-bw-${m.base_weight}`}
                                   type="number"
@@ -706,11 +642,11 @@ export function StrategyGroupPanel({ strategies }: { strategies: StrategyOption[
                                       );
                                     }
                                   }}
-                                  className="tnum w-16 rounded border border-border bg-surface px-1.5 py-0.5 text-right font-mono text-[11px] text-text"
+                                  className="tnum w-16 rounded-lg border border-border bg-surface px-2 py-1 text-right font-mono text-[12px] text-text"
                                 />
-                                <span className="ml-0.5 text-[10.5px] text-text-3">%</span>
+                                <span className="ml-1 text-[11.5px] text-text-3">%</span>
                               </td>
-                              <td className="px-3 py-2">
+                              <td className="px-3 py-2.5">
                                 <input
                                   key={`${m.id}-cap-${m.max_weight_cap}`}
                                   type="number"
@@ -730,23 +666,24 @@ export function StrategyGroupPanel({ strategies }: { strategies: StrategyOption[
                                       );
                                     }
                                   }}
-                                  className="tnum w-16 rounded border border-border bg-surface px-1.5 py-0.5 text-right font-mono text-[11px] text-text"
+                                  className="tnum w-16 rounded-lg border border-border bg-surface px-2 py-1 text-right font-mono text-[12px] text-text"
                                 />
-                                <span className="ml-0.5 text-[10.5px] text-text-3">%</span>
+                                <span className="ml-1 text-[11.5px] text-text-3">%</span>
                               </td>
-                              <td className="px-3 py-2 text-right">
+                              <td className="px-3 py-2.5 text-right">
                                 <button
                                   type="button"
                                   disabled={deleteMember.isPending}
                                   onClick={() =>
                                     deleteMember.mutate(m.id, {
-                                      onSuccess: () => notify("已移除成员腿", m.strategy_name, "amber"),
+                                      onSuccess: () => notify("已移除成员策略", m.strategy_name, "amber"),
                                       onError: (err) =>
                                         notify("移除成员失败", err instanceof Error ? err.message : "未知错误", "bear"),
                                     })
                                   }
-                                  className="text-text-3 hover:text-bear disabled:opacity-40"
+                                  className="inline-grid size-7 place-items-center rounded-md text-text-3 hover:bg-bear-soft hover:text-bear disabled:opacity-40"
                                   title="移除成员"
+                                  aria-label={`移除成员策略 ${m.strategy_name}`}
                                 >
                                   <Trash2 className="inline size-3.5" />
                                 </button>
@@ -756,9 +693,10 @@ export function StrategyGroupPanel({ strategies }: { strategies: StrategyOption[
                         </tbody>
                       </table>
                     </div>
-                    </>
                   )}
                 </div>
+                </div>
+                </SmoothCollapse>
 
                 <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4">
                   <VoltButton
@@ -807,7 +745,7 @@ export function StrategyGroupPanel({ strategies }: { strategies: StrategyOption[
                       <ShieldCheck className="size-3.5" />
                       Command Bus 已入队 · {dispatchResult.mode}
                     </span>
-                    <span className="font-mono text-[10.5px] text-text-2">
+                    <span className="font-mono text-[11px] text-text-2">
                       {dispatchResult.deduplicated ? "幂等去重命中" : "新建任务"} · {dispatchResult.status}
                     </span>
                   </div>
@@ -830,7 +768,7 @@ export function StrategyGroupPanel({ strategies }: { strategies: StrategyOption[
                     </span>
                     <span
                       className={cn(
-                        "rounded border px-2 py-0.5 font-mono text-[10px] font-semibold",
+                        "rounded border px-2 py-0.5 font-mono text-[11px] font-semibold",
                         equityResult.data_source_mode === "live_cached"
                           ? "border-bull/40 bg-bull/10 text-bull"
                           : "border-accent/40 bg-accent-soft/40 text-accent-text",
@@ -847,7 +785,7 @@ export function StrategyGroupPanel({ strategies }: { strategies: StrategyOption[
                   <GroupEquityChart series={equityResult.series} />
                   <div className="overflow-x-auto rounded-lg border border-border">
                     <table className="w-full text-left font-mono text-[11px]">
-                      <thead className="bg-surface text-[10px] uppercase text-text-3">
+                      <thead className="bg-surface text-[11px] uppercase text-text-3">
                         <tr>
                           <th className="px-3 py-2">模式</th>
                           <th className="px-3 py-2">总收益</th>
@@ -897,7 +835,7 @@ export function StrategyGroupPanel({ strategies }: { strategies: StrategyOption[
                   ))}
                   <div className="overflow-x-auto rounded-lg border border-border">
                     <table className="w-full text-left font-mono text-[11px]">
-                      <thead className="bg-surface text-[10px] uppercase text-text-3">
+                      <thead className="bg-surface text-[11px] uppercase text-text-3">
                         <tr>
                           <th className="px-3 py-2">标的</th>
                           <th className="px-3 py-2">动作</th>
@@ -928,7 +866,7 @@ export function StrategyGroupPanel({ strategies }: { strategies: StrategyOption[
                     <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-text-2">
                       4 模式对比 · 宏观态 {compareResult.macro_regime}
                     </span>
-                    <span className="font-mono text-[10.5px] text-text-3">
+                    <span className="font-mono text-[11px] text-text-3">
                       基准 {compareResult.resolved_benchmark_symbol ?? "—"}
                     </span>
                   </div>
@@ -937,16 +875,16 @@ export function StrategyGroupPanel({ strategies }: { strategies: StrategyOption[
                       <div key={m.allocation_mode} className="rounded-lg border border-border bg-surface/60 p-3">
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-xs font-bold text-text">{m.label}</span>
-                          <span className="font-mono text-[10px] text-accent-text">
+                          <span className="font-mono text-[11px] text-accent-text">
                             敞口 {pct(m.net_exposure_total)}
                           </span>
                         </div>
-                        <div className="mt-1.5 flex items-center gap-3 font-mono text-[10.5px] text-text-2">
+                        <div className="mt-1.5 flex items-center gap-3 font-mono text-[11px] text-text-2">
                           <span>现金 {pct(m.cash_reserve)}</span>
                           <span>BUY {m.action_counts.BUY ?? 0}</span>
                           <span>缩放 {(m.scaling_applied * 100).toFixed(0)}%</span>
                         </div>
-                        <p className="mt-1.5 text-[10.5px] leading-relaxed text-text-3">{m.note}</p>
+                        <p className="mt-1.5 text-[11px] leading-relaxed text-text-3">{m.note}</p>
                       </div>
                     ))}
                   </div>
@@ -959,7 +897,7 @@ export function StrategyGroupPanel({ strategies }: { strategies: StrategyOption[
                   </div>
                   <div className="overflow-x-auto rounded-lg border border-border">
                     <table className="w-full text-left font-mono text-[11px]">
-                      <thead className="bg-surface text-[10px] uppercase text-text-3">
+                      <thead className="bg-surface text-[11px] uppercase text-text-3">
                         <tr>
                           <th className="px-3 py-2">日期</th>
                           <th className="px-3 py-2">类型</th>
@@ -993,7 +931,7 @@ export function StrategyGroupPanel({ strategies }: { strategies: StrategyOption[
       <ObsidianModal open={showCreate} onClose={() => { setShowCreate(false); setNewName(""); }} title="新建多策略组合">
         <div className="space-y-3">
           <div>
-            <label className="mb-1 block font-mono text-[10px] uppercase text-text-3">组合名称</label>
+            <label className="mb-1 block font-mono text-[11px] uppercase text-text-3">组合名称</label>
             <input
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
@@ -1002,7 +940,7 @@ export function StrategyGroupPanel({ strategies }: { strategies: StrategyOption[
             />
           </div>
           <div>
-            <label className="mb-1 block font-mono text-[10px] uppercase text-text-3">默认分配模式</label>
+            <label className="mb-1 block font-mono text-[11px] uppercase text-text-3">默认分配模式</label>
             <select
               value={newMode}
               onChange={(e) => setNewMode(e.target.value as StrategyGroupAllocationMode)}
@@ -1016,7 +954,7 @@ export function StrategyGroupPanel({ strategies }: { strategies: StrategyOption[
             </select>
           </div>
           <div>
-            <label className="mb-1 block font-mono text-[10px] uppercase text-text-3">宏观基准标的（可选，留空自动推断）</label>
+            <label className="mb-1 block font-mono text-[11px] uppercase text-text-3">宏观基准标的（可选，留空自动推断）</label>
             <input
               value={newBenchmark}
               onChange={(e) => setNewBenchmark(e.target.value)}

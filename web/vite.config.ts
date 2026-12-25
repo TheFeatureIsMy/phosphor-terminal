@@ -5,8 +5,31 @@ import path from "node:path";
 
 const apiTarget = process.env.VITE_API_TARGET || "http://127.0.0.1:8000";
 
-export default defineConfig({
-  plugins: [react(), tailwindcss()],
+export default defineConfig(({ command }) => ({
+  plugins: [
+    react(),
+    tailwindcss(),
+    ...(command === "build"
+      ? [
+          {
+            name: "strip-dev-previews",
+            enforce: "pre" as const,
+            resolveId(id: string) {
+              if (id === "@/pages/Previews/DesignPreviews" || id.endsWith("/pages/Previews/DesignPreviews")) {
+                return "\0virtual:empty-previews";
+              }
+              return null;
+            },
+            load(id: string) {
+              if (id === "\0virtual:empty-previews") {
+                return "export default function DesignPreviews() { return null; }";
+              }
+              return null;
+            },
+          },
+        ]
+      : []),
+  ],
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),
@@ -18,7 +41,7 @@ export default defineConfig({
         manualChunks: {
           "react-vendor": ["react", "react-dom", "react-router-dom"],
           "query-vendor": ["@tanstack/react-query"],
-          "motion-vendor": ["motion", "framer-motion", "gsap"],
+          "motion-vendor": ["motion", "gsap"],
           "charts-vendor": ["lightweight-charts"],
           "flow-vendor": ["@xyflow/react", "dagre"],
           "icons-vendor": ["lucide-react", "@hugeicons/react", "@hugeicons/core-free-icons"],
@@ -56,4 +79,4 @@ export default defineConfig({
       },
     },
   },
-});
+}));

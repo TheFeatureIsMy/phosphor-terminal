@@ -459,7 +459,7 @@ export const WarmTooltipGroup = forwardRef<WarmTooltipGroupHandle, WarmTooltipGr
                       ref={el => {
                         if (el) textRef.current = el;
                       }}
-                      className="inline-flex items-center gap-[7px] whitespace-nowrap font-medium leading-[1.2] tracking-[-0.01em] [font-size:var(--wt-font)]"
+                      className="inline-flex max-w-[260px] items-center gap-[7px] whitespace-normal text-left font-medium leading-[1.4] tracking-[-0.01em] [font-size:var(--wt-font)]"
                     >
                       {current.content}
                       {current.shortcut ? (
@@ -678,8 +678,8 @@ const WarmTooltip: React.FC<WarmTooltipProps> = ({
   side = 'top',
   delay,
   warmWindow,
-  surfaceColor = '#f5f5f5',
-  inkColor = '#18181b',
+  surfaceColor = 'var(--surface-elevated)',
+  inkColor = 'var(--text)',
   size = 'md',
   radius = 8,
   gap = 8,

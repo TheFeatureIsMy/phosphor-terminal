@@ -1,14 +1,10 @@
 import { useState } from "react";
 import { ArrowUpRight, Loader2 } from "lucide-react";
-import BorderGlow from "@/components/BorderGlow";
-import LightRays from "@/components/LightRays";
-import SpecularButton from "@/components/SpecularButton";
+import { VoltButton } from "@/components/shell/VoltButton";
 import { api } from "@/lib/api";
-import { useTheme } from "@/theme/ThemeProvider";
 
 /** Public page for accepting a tenant invite link (?invite_token=...). */
 export function InviteAcceptPage({ token, onDone }: { token: string; onDone: () => void }) {
-  const { isDark } = useTheme();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -31,75 +27,67 @@ export function InviteAcceptPage({ token, onDone }: { token: string; onDone: () 
   }
 
   return (
-    <div className="relative flex h-full items-center justify-center overflow-hidden bg-bg px-6 text-text">
-      <div className="pointer-events-none fixed inset-0 z-0" aria-hidden="true">
-        <LightRays raysOrigin="top-center" raysColor={isDark ? "#e5a93c" : "#c26d0b"} opacity={isDark ? 0.12 : 0.06} rayLength={1.2} lightSpread={1.1} />
-      </div>
-
-      <div className="relative z-10 w-full max-w-[400px]">
-        <BorderGlow glowColor="40 76 57" backgroundColor={isDark ? "#0d1017" : "var(--card)"} borderRadius={18}>
-          <form onSubmit={submit} className="obsidian-hairline w-full rounded-[18px] border border-border bg-card/95 p-7 shadow-modal">
-            <div className="mb-6 flex items-center gap-3">
-              <span className="inline-flex size-10 items-center justify-center rounded-[10px] border border-accent/35 bg-accent-soft text-accent-text">
-                <ArrowUpRight size={22} strokeWidth={2.8} />
-              </span>
-              <div>
-                <div className="font-display text-[18px] font-black tracking-[0.06em] text-text">ALPHALOOP</div>
-                <div className="font-mono text-[10px] tracking-[0.25em] text-text-3">JOIN WORKSPACE</div>
-              </div>
+    <div className="flex min-h-screen items-center justify-center bg-bg px-6 py-10 text-text">
+      <div className="w-full max-w-[400px]">
+        <form onSubmit={submit} className="w-full rounded-[20px] border border-border bg-card p-7 shadow-elevated">
+          <div className="mb-6 flex items-center gap-3">
+            <span className="inline-flex size-10 items-center justify-center rounded-xl bg-accent-soft text-accent-text">
+              <ArrowUpRight size={22} strokeWidth={2.5} />
+            </span>
+            <div>
+              <div className="font-display text-[18px] font-bold tracking-tight text-text">AlphaLoop</div>
+              <div className="font-mono text-[11px] uppercase tracking-[0.14em] text-text-3">JOIN WORKSPACE</div>
             </div>
+          </div>
 
-            {done ? (
-              <>
-                <p className="mb-4 text-[13px] text-text-2">账号已创建并加入租户工作空间，现在可以登录。</p>
-                <SpecularButton
-                  type="button"
-                  size="sm"
-                  tint="#e5a93c"
-                  tintOpacity={0.28}
-                  className="w-full"
-                  onClick={onDone}
-                >
-                  去登录
-                </SpecularButton>
-              </>
-            ) : (
-              <>
-                <label className="mb-1.5 block font-mono text-[11px] uppercase tracking-[0.08em] text-text-2" htmlFor="invite-username">
-                  用户名
-                </label>
-                <input
-                  id="invite-username"
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  className="mb-4 w-full rounded-lg border border-border bg-surface px-3 py-2.5 text-[13px] text-text outline-none transition focus:border-accent"
-                />
-                <label className="mb-1.5 block font-mono text-[11px] uppercase tracking-[0.08em] text-text-2" htmlFor="invite-password">
-                  设置密码
-                </label>
-                <input
-                  id="invite-password"
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="mb-4 w-full rounded-lg border border-border bg-surface px-3 py-2.5 text-[13px] text-text outline-none transition focus:border-accent"
-                />
-                {error && <div className="mb-3 rounded-lg border border-bear/25 bg-bear/10 px-3 py-2 text-[12px] text-bear">{error}</div>}
-                <SpecularButton
-                  type="submit"
-                  size="sm"
-                  tint="#e5a93c"
-                  tintOpacity={0.32}
-                  disabled={busy || !username || !password}
-                  className="flex w-full items-center justify-center gap-2"
-                >
-                  {busy && <Loader2 className="animate-spin" size={14} />}
-                  接受邀请
-                </SpecularButton>
-              </>
-            )}
-          </form>
-        </BorderGlow>
+          {done ? (
+            <>
+              <p className="mb-5 text-[13.5px] leading-relaxed text-text-2">
+                账号已创建并加入租户工作空间，现在可以登录使用。
+              </p>
+              <VoltButton type="button" variant="primary" size="md" className="w-full" onClick={onDone}>
+                去登录
+              </VoltButton>
+            </>
+          ) : (
+            <>
+              <label className="mb-1.5 block text-xs font-medium text-text-2" htmlFor="invite-username">
+                用户名
+              </label>
+              <input
+                id="invite-username"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                className="mb-4 w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 text-[13.5px] text-text transition focus:border-accent"
+              />
+              <label className="mb-1.5 block text-xs font-medium text-text-2" htmlFor="invite-password">
+                设置密码
+              </label>
+              <input
+                id="invite-password"
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="mb-4 w-full rounded-xl border border-border bg-surface px-3.5 py-2.5 text-[13.5px] text-text transition focus:border-accent"
+              />
+              {error && (
+                <div className="mb-4 rounded-xl border border-bear/25 bg-bear-soft px-3.5 py-2 text-[12px] text-bear">
+                  {error}
+                </div>
+              )}
+              <VoltButton
+                type="submit"
+                variant="primary"
+                size="md"
+                disabled={busy || !username.trim() || !password}
+                className="w-full"
+              >
+                {busy && <Loader2 className="size-4 animate-spin" />}
+                接受邀请
+              </VoltButton>
+            </>
+          )}
+        </form>
       </div>
     </div>
   );

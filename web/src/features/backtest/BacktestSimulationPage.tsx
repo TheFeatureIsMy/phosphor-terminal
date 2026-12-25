@@ -4,11 +4,10 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, History, PlayCircle, Plus, Radar, RefreshCcw, Search, ShieldCheck, TrendingDown, TrendingUp } from "lucide-react";
 import { api } from "@/lib/api";
 import { backtestRequestBody } from "@/lib/backtest-request";
+import { EquityChartV5, type EquityChartHover } from "@/components/charts/EquityChartV5";
+import { SpringPillTabs } from "@/components/clarity/MotionPrimitives";
 import Counter from "@/components/Counter";
 import HoldButton from "@/components/HoldButton";
-import LatticeLoader from "@/components/LatticeLoader";
-import RubberSegment from "@/components/RubberSegment";
-import SpecularButton from "@/components/SpecularButton";
 import { ObsidianModal } from "@/components/shell/ObsidianModal";
 import { VoltCard } from "@/components/shell/VoltCard";
 import { EmptyState } from "@/components/shell/EmptyState";
@@ -186,7 +185,7 @@ function NewRunDialog({ onClose, onCreated }: { onClose: () => void; onCreated: 
       ) : (
         <div className="space-y-4">
           <div>
-            <div className="mb-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-text-3">策略</div>
+            <div className="mb-1.5 font-mono text-[11px] uppercase tracking-[0.06em] text-text-3">策略</div>
             <VoltSelect
               label="选择策略"
               value={strategyId}
@@ -195,20 +194,20 @@ function NewRunDialog({ onClose, onCreated }: { onClose: () => void; onCreated: 
             />
           </div>
           <div>
-            <div className="mb-1.5 flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.08em] text-text-3">
+            <div className="mb-1.5 flex items-center justify-between font-mono text-[11px] uppercase tracking-[0.06em] text-text-3">
               <span>标的 / 多标的篮子 ({meta.shortLabel} · 逗号分隔)</span>
               <span>{meta.settlement}</span>
             </div>
             <input
               value={symbol}
               onChange={(e) => setSymbol(e.target.value)}
-              className="w-full rounded-lg border border-border bg-surface px-3 py-2.5 font-mono text-[13px] font-semibold text-text outline-none focus:border-accent"
+              className="w-full rounded-lg border border-border bg-surface px-3 py-2.5 font-mono text-[13px] font-semibold text-text focus:border-accent"
             />
             <div className="mt-2 flex flex-wrap gap-1.5">
               <button
                 type="button"
                 onClick={() => setSymbol(watchSymbols.slice(0, 5).join(", "))}
-                className="rounded-md border border-accent/45 bg-accent-soft px-2 py-0.5 font-mono text-[10.5px] font-semibold text-accent-text"
+                className="rounded-md border border-accent/45 bg-accent-soft px-2 py-0.5 font-mono text-[11px] font-semibold text-accent-text"
               >
                 全选代表标的 ({Math.min(5, watchSymbols.length)})
               </button>
@@ -218,7 +217,7 @@ function NewRunDialog({ onClose, onCreated }: { onClose: () => void; onCreated: 
                   type="button"
                   onClick={() => setSymbol(s)}
                   className={cn(
-                    "rounded-md border px-2 py-0.5 font-mono text-[10.5px] transition",
+                    "rounded-md border px-2 py-0.5 font-mono text-[11px] transition",
                     symbol === s
                       ? "border-accent bg-accent-soft text-accent-text"
                       : "border-border bg-surface text-text-2 hover:text-text"
@@ -230,27 +229,26 @@ function NewRunDialog({ onClose, onCreated }: { onClose: () => void; onCreated: 
             </div>
           </div>
           <div>
-            <div className="mb-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-text-3">初始资金 (USDT)</div>
+            <div className="mb-1.5 font-mono text-[11px] uppercase tracking-[0.06em] text-text-3">初始资金 ({meta.settlement})</div>
             <input
               value={capital}
               onChange={(e) => setCapital(e.target.value)}
               inputMode="decimal"
-              className="tnum w-full rounded-lg border border-border bg-surface px-3 py-2.5 font-mono text-[13px] font-semibold text-text outline-none focus:border-accent"
+              className="tnum w-full rounded-lg border border-border bg-surface px-3 py-2.5 font-mono text-[13px] font-semibold text-text focus:border-accent"
             />
           </div>
           {error && (
             <div className="rounded-lg bg-bear/10 px-3 py-2 font-mono text-[11.5px] text-bear">{error}</div>
           )}
-          <SpecularButton
-            size="sm"
-            tint="#e5a93c"
-            tintOpacity={0.32}
+          <VoltButton
+            size="md"
+            variant="primary"
             onClick={submit}
             disabled={!strategyId || submitting}
             className="w-full"
           >
             {submitting ? "创建中…" : "创建并运行"}
-          </SpecularButton>
+          </VoltButton>
         </div>
       )}
     </ObsidianModal>
@@ -422,7 +420,7 @@ function UniverseBacktestDialog({
       <div className="space-y-4">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
-            <div className="mb-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-text-3">目标市场</div>
+            <div className="mb-1.5 font-mono text-[11px] uppercase tracking-[0.06em] text-text-3">目标市场</div>
             <select
               aria-label="目标市场"
               value={targetMarket}
@@ -430,7 +428,7 @@ function UniverseBacktestDialog({
                 setTargetMarket(e.target.value);
                 setTargetSector("all");
               }}
-              className="h-[39px] w-full rounded-lg border border-border bg-surface px-2.5 font-mono text-[12.5px] font-semibold text-text outline-none focus:border-accent"
+              className="h-[39px] w-full rounded-lg border border-border bg-surface px-2.5 font-mono text-[12.5px] font-semibold text-text focus:border-accent"
             >
               {MARKET_LIST.map((m) => (
                 <option key={m.id} value={m.id} className="bg-card text-text">
@@ -440,12 +438,12 @@ function UniverseBacktestDialog({
             </select>
           </div>
           <div>
-            <div className="mb-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-text-3">行业 / 赛道范围</div>
+            <div className="mb-1.5 font-mono text-[11px] uppercase tracking-[0.06em] text-text-3">行业 / 赛道范围</div>
             <select
               aria-label="行业赛道范围"
               value={targetSector}
               onChange={(e) => setTargetSector(e.target.value)}
-              className="h-[39px] w-full rounded-lg border border-border bg-surface px-2.5 font-mono text-[12.5px] font-semibold text-text outline-none focus:border-accent"
+              className="h-[39px] w-full rounded-lg border border-border bg-surface px-2.5 font-mono text-[12.5px] font-semibold text-text focus:border-accent"
             >
               <option value="all" className="bg-card text-text">
                 全部行业 ({sectorChoices.length} 个赛道)
@@ -460,25 +458,21 @@ function UniverseBacktestDialog({
         </div>
 
         <div>
-          <div className="mb-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-text-3">测试模式</div>
-          <RubberSegment
+          <div className="mb-1.5 font-mono text-[11px] uppercase tracking-[0.06em] text-text-3">测试模式</div>
+          <SpringPillTabs
+            size="sm"
             items={[
-              { value: "dynamic_screener", label: "动态标的池 Walk-Forward" },
-              { value: "scanner_replay", label: "扫描事件触发回放" },
+              { id: "dynamic_screener", label: "动态标的池 Walk-Forward" },
+              { id: "scanner_replay", label: "扫描事件触发回放" },
             ]}
             value={mode}
-            onChange={(v) => setMode(v as "dynamic_screener" | "scanner_replay")}
-            size="sm"
-            trackColor="var(--surface)"
-            thumbColor="var(--accent)"
-            textColor="var(--text-2)"
-            activeTextColor="var(--on-accent)"
+            onChange={(v) => setMode(v)}
           />
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
-            <div className="mb-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-text-3">选币排序因子</div>
+            <div className="mb-1.5 font-mono text-[11px] uppercase tracking-[0.06em] text-text-3">选币排序因子</div>
             <VoltSelect
               label="选币因子"
               value={rankBy}
@@ -494,7 +488,7 @@ function UniverseBacktestDialog({
             />
           </div>
           <div>
-            <div className="mb-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-text-3">绑定策略 DSL (可选)</div>
+            <div className="mb-1.5 font-mono text-[11px] uppercase tracking-[0.06em] text-text-3">绑定策略 DSL (可选)</div>
             <VoltSelect
               label="使用内置通用规则"
               value={strategyId}
@@ -522,20 +516,20 @@ function UniverseBacktestDialog({
             <div className="mt-3 space-y-3 border-t border-border pt-3">
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <div>
-                  <div className="mb-1 font-mono text-[10px] text-text-3">窗口池 Top-K</div>
+                  <div className="mb-1 font-mono text-[11px] text-text-3">窗口池 Top-K</div>
                   <input
                     value={topK}
                     onChange={(e) => setTopK(e.target.value)}
-                    className="tnum w-full rounded-lg border border-border bg-surface px-2.5 py-2 font-mono text-[12.5px] font-semibold text-text outline-none focus:border-accent/60"
+                    className="tnum w-full rounded-lg border border-border bg-surface px-2.5 py-2 font-mono text-[12.5px] font-semibold text-text focus:border-accent/60"
                   />
                 </div>
                 <div>
-                  <div className="mb-1 font-mono text-[10px] text-text-3">换仓周期</div>
+                  <div className="mb-1 font-mono text-[11px] text-text-3">换仓周期</div>
                   <select
                     value={rebalance}
                     onChange={(e) => setRebalance(e.target.value)}
                     aria-label="换仓周期"
-                    className="h-[39px] w-full rounded-lg border border-border bg-surface px-2.5 font-mono text-[12.5px] font-semibold text-text outline-none focus:border-accent/60"
+                    className="h-[39px] w-full rounded-lg border border-border bg-surface px-2.5 font-mono text-[12.5px] font-semibold text-text focus:border-accent/60"
                   >
                     <option value="1h">1h</option>
                     <option value="4h">4h</option>
@@ -546,19 +540,19 @@ function UniverseBacktestDialog({
                   </select>
                 </div>
                 <div>
-                  <div className="mb-1 font-mono text-[10px] text-text-3">并发持仓上限</div>
+                  <div className="mb-1 font-mono text-[11px] text-text-3">并发持仓上限</div>
                   <input
                     value={maxOpenTrades}
                     onChange={(e) => setMaxOpenTrades(e.target.value)}
-                    className="tnum w-full rounded-lg border border-border bg-surface px-2.5 py-2 font-mono text-[12.5px] font-semibold text-text outline-none focus:border-accent/60"
+                    className="tnum w-full rounded-lg border border-border bg-surface px-2.5 py-2 font-mono text-[12.5px] font-semibold text-text focus:border-accent/60"
                   />
                 </div>
                 <div>
-                  <div className="mb-1 font-mono text-[10px] text-text-3">组合资金 (U)</div>
+                  <div className="mb-1 font-mono text-[11px] text-text-3">组合资金 (U)</div>
                   <input
                     value={capital}
                     onChange={(e) => setCapital(e.target.value)}
-                    className="tnum w-full rounded-lg border border-border bg-surface px-2.5 py-2 font-mono text-[12.5px] font-semibold text-text outline-none focus:border-accent/60"
+                    className="tnum w-full rounded-lg border border-border bg-surface px-2.5 py-2 font-mono text-[12.5px] font-semibold text-text focus:border-accent/60"
                   />
                 </div>
               </div>
@@ -567,7 +561,7 @@ function UniverseBacktestDialog({
                   type="checkbox"
                   checked={allowOffline}
                   onChange={(e) => setAllowOffline(e.target.checked)}
-                  className="accent-[#e5a93c]"
+                  className="accent-accent"
                 />
                 <span>当交易所 K 线未联通时允许使用多体制离线验证集（结果显式标注来源）</span>
               </label>
@@ -579,16 +573,15 @@ function UniverseBacktestDialog({
           <div className="rounded-lg bg-bear/10 px-3 py-2 font-mono text-[11.5px] text-bear">{error}</div>
         )}
 
-        <SpecularButton
-          size="sm"
-          tint="#e5a93c"
-          tintOpacity={0.32}
+        <VoltButton
+          size="md"
+          variant="primary"
           onClick={submit}
           disabled={universeMut.isPending}
           className="w-full"
         >
           {universeMut.isPending ? "全市场回测计算中…" : "运行全市场组合回测"}
-        </SpecularButton>
+        </VoltButton>
       </div>
     </ObsidianModal>
   );
@@ -597,7 +590,7 @@ function UniverseBacktestDialog({
 function ProcessStat({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-lg border border-border bg-surface px-3 py-2">
-      <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-text-3">{label}</div>
+      <div className="font-mono text-[11px] uppercase tracking-[0.06em] text-text-3">{label}</div>
       <div className="mt-1 font-mono text-[13px] font-semibold text-text">{value}</div>
     </div>
   );
@@ -696,12 +689,12 @@ export default function BacktestSimulationPage() {
   }, [backtestRows, selectedRunId]);
 
   return (
-    <div className="w-full space-y-4 px-5 py-5 xl:px-7 2xl:px-8">
+    <div className="w-full space-y-4 px-6 py-5">
       <FadeIn index={0}>
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
           <div className="flex min-w-0 flex-wrap items-center gap-3">
-            <h1 className="font-display text-[20px] font-bold tracking-tight text-text">
-              回测与模拟
+            <h1 className="font-display text-[19px] font-bold tracking-tight text-text">
+              运行账本与模拟进程
             </h1>
             <span className="tnum rounded-md bg-surface px-2 py-0.5 font-mono text-[11px] font-medium text-text-2">
               {backtestRows.length} 次回测
@@ -715,15 +708,11 @@ export default function BacktestSimulationPage() {
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <RubberSegment
-              items={TABS.map((t) => ({ value: t.id, label: t.label }))}
-              value={tab}
-              onChange={(v) => setTab(v as (typeof TABS)[number]["id"])}
+            <SpringPillTabs
               size="sm"
-              trackColor="var(--surface)"
-              thumbColor="var(--accent)"
-              textColor="var(--text-2)"
-              activeTextColor="var(--on-accent)"
+              items={TABS.map((t) => ({ id: t.id, label: t.label }))}
+              value={tab}
+              onChange={(v) => setTab(v)}
             />
             <VoltButton size="sm" variant="secondary" icon={<Radar />} onClick={() => setShowUniverseNew(true)}>
               全市场回测
@@ -737,10 +726,10 @@ export default function BacktestSimulationPage() {
 
       {showProcess && (
         <FadeIn index={2}>
-          <VoltCard spotlight className="p-5">
+          <VoltCard className="p-5">
             <div className="flex items-start justify-between gap-4">
               <div>
-                <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-text-3">模拟进程</div>
+                <div className="font-mono text-[11px] uppercase tracking-[0.06em] text-text-3">模拟进程</div>
                 <div className="mt-1 text-[16px] font-bold text-text">
                   {process?.strategy ?? "Freqtrade"}
                   <span className="ml-2 font-mono text-[12px] font-semibold text-text-2">
@@ -781,7 +770,7 @@ export default function BacktestSimulationPage() {
             )}
             {simRuns.length > 0 && (
               <div className="mt-4 space-y-2 border-t border-border pt-3">
-                <div className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-text-3">
+                <div className="font-mono text-[11px] uppercase tracking-[0.06em] text-text-3">
                   应用内模拟运行 ({simRuns.length})
                 </div>
                 {simRuns.slice(0, 5).map((sr) => {
@@ -874,7 +863,7 @@ export default function BacktestSimulationPage() {
                       value={railSearch}
                       onChange={(e) => setRailSearch(e.target.value)}
                       placeholder="搜索标的或 #ID…"
-                      className="h-8 w-full rounded-lg border border-border bg-surface pl-8 pr-2.5 text-[12px] text-text placeholder:text-text-3 outline-none focus:border-accent"
+                      className="h-8 w-full rounded-lg border border-border bg-surface pl-8 pr-2.5 text-[12px] text-text placeholder:text-text-3 focus:border-accent"
                     />
                   </div>
                   <div className="flex items-center gap-1">
@@ -956,7 +945,7 @@ export default function BacktestSimulationPage() {
               {activeRunId != null && (
                 <BacktestTearsheetPanel
                   backtestId={activeRunId}
-                  onProceedReadiness={() => navigate("/factory?tab=readiness")}
+                  onProceedReadiness={() => navigate("/trade?tab=readiness")}
                 />
               )}
             </div>
@@ -998,7 +987,8 @@ function BacktestTearsheetPanel({
 }) {
   const { data: detail, isLoading } = useBacktestDetail(backtestId);
   const [diagTab, setDiagTab] = useState<"attribution" | "windows" | "trades">("attribution");
-  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+  const [chartMode, setChartMode] = useState<"equity" | "dd">("equity");
+  const [chartHover, setChartHover] = useState<EquityChartHover | null>(null);
   const [showAllTrades, setShowAllTrades] = useState(false);
   const d = detail as Record<string, unknown> | undefined;
 
@@ -1016,51 +1006,44 @@ function BacktestTearsheetPanel({
     ];
   }, [d]);
 
-  const equityCurve = ((d?.equity_curve ?? []) as Array<Record<string, unknown>>)
-    .map((point) => ({
-      date: String(point.date ?? point.timestamp ?? ""),
-      value: Number(point.value ?? point.equity ?? 0),
-    }))
-    .filter((point) => point.date && Number.isFinite(point.value));
+  const equityCurve = useMemo(
+    () =>
+      ((d?.equity_curve ?? []) as Array<Record<string, unknown>>)
+        .map((point) => ({
+          date: String(point.date ?? point.timestamp ?? ""),
+          value: Number(point.value ?? point.equity ?? 0),
+        }))
+        .filter((point) => point.date && Number.isFinite(point.value) && point.value > 0),
+    [d],
+  );
   const trades = (d?.trades ?? []) as Record<string, unknown>[];
 
-  // SVG equity curve + synchronized underwater drawdown curve
-  const W = 600, H = 135, DH = 56, PAD = 4;
-  const { line, area, ddLine, ddArea, maxUnderwaterPct, eqMin, eqSpan, ddVals } = useMemo(() => {
+  const { primarySeries, drawdownSeries, maxUnderwaterPct, isPositive } = useMemo(() => {
     if (equityCurve.length < 2) {
-      return { line: "", area: "", ddLine: "", ddArea: "", maxUnderwaterPct: 0, eqMin: 0, eqSpan: 1, ddVals: [] as number[] };
+      return {
+        primarySeries: [] as Array<{ date: string; value: number }>,
+        drawdownSeries: [] as Array<{ date: string; value: number }>,
+        maxUnderwaterPct: 0,
+        isPositive: true,
+      };
     }
-    const vals = equityCurve.map((p) => p.value);
-    const min = Math.min(...vals);
-    const max = Math.max(...vals);
-    const span = Math.max(max - min, 0.0001);
-    const pts = vals.map((v, i) => [
-      (W * i) / Math.max(vals.length - 1, 1),
-      H - PAD - ((v - min) / span) * (H - PAD * 2),
-    ] as [number, number]);
-    let eqLine = `M ${pts[0][0]},${pts[0][1]}`;
-    for (let i = 1; i < pts.length; i++) {
-      const [x0, y0] = pts[i - 1];
-      const [x1, y1] = pts[i];
-      const cx = (x0 + x1) / 2;
-      eqLine += ` C ${cx},${y0} ${cx},${y1} ${x1},${y1}`;
-    }
-    const eqArea = eqLine + ` L ${pts[pts.length - 1][0]},${H} L ${pts[0][0]},${H} Z`;
-
-    let peak = vals[0];
-    const dds = vals.map((v) => {
-      if (v > peak) peak = v;
-      return peak > 0 ? ((v - peak) / peak) * 100 : 0;
+    const base = equityCurve[0].value;
+    let peak = base;
+    const primary = equityCurve.map((p) => ({
+      date: p.date,
+      value: base > 0 ? ((p.value - base) / base) * 100 : 0,
+    }));
+    const dd = equityCurve.map((p) => {
+      if (p.value > peak) peak = p.value;
+      return { date: p.date, value: peak > 0 ? ((p.value - peak) / peak) * 100 : 0 };
     });
-    const actualMaxDD = Math.min(...dds, 0);
-    const scaleMinDD = Math.min(...dds, -0.5);
-    const ddPts = dds.map((dd, i) => [
-      (W * i) / Math.max(dds.length - 1, 1),
-      2 + (dd / scaleMinDD) * (DH - 6),
-    ] as [number, number]);
-    const uLine = ddPts.map((pt, i) => `${i === 0 ? "M" : "L"} ${pt[0]},${pt[1]}`).join(" ");
-    const uArea = `M 0,2 ${ddPts.map((pt) => `L ${pt[0]},${pt[1]}`).join(" ")} L ${ddPts[ddPts.length - 1][0]},2 Z`;
-    return { line: eqLine, area: eqArea, ddLine: uLine, ddArea: uArea, maxUnderwaterPct: actualMaxDD, eqMin: min, eqSpan: span, ddVals: dds };
+    const minDd = Math.min(...dd.map((x) => x.value), 0);
+    return {
+      primarySeries: primary,
+      drawdownSeries: dd,
+      maxUnderwaterPct: minDd,
+      isPositive: (primary[primary.length - 1]?.value ?? 0) >= 0,
+    };
   }, [equityCurve]);
 
   const exportTradesCsv = () => {
@@ -1158,7 +1141,10 @@ function BacktestTearsheetPanel({
 
       {isLoading ? (
         <div className="flex justify-center py-16">
-          <LatticeLoader pattern="spiral" color="var(--accent)" label="LOADING TEARSHEET" />
+          <div className="flex items-center gap-2 rounded-full border border-border bg-card px-4 py-2 text-[12.5px] font-medium text-text-2 shadow-card">
+            <span className="size-2 animate-pulse rounded-full bg-accent" />
+            <span>加载回测报告…</span>
+          </div>
         </div>
       ) : !d ? (
         <EmptyState compact icon={<History />} title="加载失败" description="无法获取回测报告详情。" />
@@ -1203,118 +1189,43 @@ function BacktestTearsheetPanel({
             </div>
           )}
 
-          {/* Zone B: Enlarged Equity + Underwater Drawdown Chart with Floating Tooltip */}
+          {/* Zone B: Real TradingView Lightweight Charts v5 Equity & Underwater Drawdown */}
           {equityCurve.length >= 2 && (
-            <div className="space-y-2 border-y border-border/70 py-4">
+            <div className="space-y-3 border-y border-border/70 py-4">
               <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
-                <span className="font-semibold text-text">净值曲线与水下回撤</span>
-                <span className="tnum font-mono text-[11.5px] text-bear">
-                  峰值最大回撤 {maxUnderwaterPct.toFixed(2)}%
-                </span>
-              </div>
-              <div
-                className="relative select-none"
-                onMouseMove={(e) => {
-                  const rect = e.currentTarget.getBoundingClientRect();
-                  const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / Math.max(rect.width, 1)));
-                  setHoverIdx(Math.round(ratio * (equityCurve.length - 1)));
-                }}
-                onMouseLeave={() => setHoverIdx(null)}
-              >
-                {hoverIdx != null && equityCurve[hoverIdx] && (() => {
-                  const pctX = (hoverIdx / Math.max(equityCurve.length - 1, 1)) * 100;
-                  const baseVal = equityCurve[0].value;
-                  const curVal = equityCurve[hoverIdx].value;
-                  const relPct = baseVal > 0 ? ((curVal - baseVal) / baseVal) * 100 : 0;
-                  const dd = ddVals[hoverIdx] ?? 0;
-                  return (
-                    <div
-                      className="pointer-events-none absolute top-2 z-10 w-44 rounded-lg border border-border bg-card/95 px-3 py-2 font-mono text-[11px] shadow-elevated backdrop-blur"
-                      style={{
-                        left: pctX > 72 ? undefined : `calc(${pctX}% + 12px)`,
-                        right: pctX > 72 ? `calc(${100 - pctX}% + 12px)` : undefined,
-                      }}
-                    >
-                      <div className="text-text-3">{equityCurve[hoverIdx].date.slice(0, 10)}</div>
-                      <div className="tnum mt-1 flex items-center justify-between">
-                        <span className="text-text-2">净值</span>
-                        <span className="font-bold text-text">{curVal.toFixed(2)}</span>
-                      </div>
-                      <div className="tnum mt-0.5 flex items-center justify-between">
-                        <span className="text-text-2">累计</span>
-                        <span className={relPct >= 0 ? "font-semibold text-bull" : "font-semibold text-bear"}>
-                          {relPct >= 0 ? "+" : ""}{relPct.toFixed(2)}%
-                        </span>
-                      </div>
-                      <div className="tnum mt-0.5 flex items-center justify-between">
-                        <span className="text-text-2">回撤</span>
-                        <span className="font-semibold text-bear">{dd.toFixed(2)}%</span>
-                      </div>
-                    </div>
-                  );
-                })()}
-                <svg viewBox={`0 0 ${W} ${H}`} className="h-52 w-full cursor-crosshair" preserveAspectRatio="none">
-                  <defs>
-                    <linearGradient id={`btEqFill-${backtestId}`} x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="var(--accent)" stopOpacity="0.22" />
-                      <stop offset="100%" stopColor="var(--accent)" stopOpacity="0" />
-                    </linearGradient>
-                  </defs>
-                  {[0.25, 0.5, 0.75].map((g) => (
-                    <line
-                      key={g}
-                      x1="0"
-                      y1={H * g}
-                      x2={W}
-                      y2={H * g}
-                      stroke="var(--border)"
-                      strokeWidth="0.75"
-                      vectorEffect="non-scaling-stroke"
-                    />
-                  ))}
-                  <line
-                    x1="0"
-                    y1={H - PAD - ((equityCurve[0].value - eqMin) / eqSpan) * (H - PAD * 2)}
-                    x2={W}
-                    y2={H - PAD - ((equityCurve[0].value - eqMin) / eqSpan) * (H - PAD * 2)}
-                    stroke="var(--text-3)"
-                    strokeWidth="1"
-                    strokeDasharray="4 3"
-                    opacity="0.5"
-                    vectorEffect="non-scaling-stroke"
-                  />
-                  <path d={area} fill={`url(#btEqFill-${backtestId})`} />
-                  <path d={line} fill="none" stroke="var(--accent-text)" strokeWidth="2.2" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-                  {hoverIdx != null && (
-                    <line
-                      x1={(W * hoverIdx) / Math.max(equityCurve.length - 1, 1)}
-                      x2={(W * hoverIdx) / Math.max(equityCurve.length - 1, 1)}
-                      y1="0"
-                      y2={H}
-                      stroke="var(--accent-text)"
-                      strokeWidth="1"
-                      strokeDasharray="3 2"
-                      vectorEffect="non-scaling-stroke"
-                    />
+                <div className="flex items-center gap-3">
+                  <span className="font-semibold text-text">净值曲线与水下回撤</span>
+                  <span className="tnum font-mono text-[11.5px] text-bear">
+                    峰值回撤 {maxUnderwaterPct.toFixed(2)}%
+                  </span>
+                  {chartHover && (
+                    <span className="tnum font-mono text-[11.5px] text-text-2">
+                      {chartHover.date} ·{" "}
+                      <strong className={cn((chartHover.values.primary ?? 0) >= 0 ? "text-bull" : "text-bear")}>
+                        {(chartHover.values.primary ?? 0) >= 0 ? "+" : ""}
+                        {(chartHover.values.primary ?? 0).toFixed(2)}%
+                      </strong>
+                    </span>
                   )}
-                </svg>
-                <svg viewBox={`0 0 ${W} ${DH}`} className="h-16 w-full cursor-crosshair border-t border-border/60 pt-1" preserveAspectRatio="none">
-                  <path d={ddArea} fill="color-mix(in srgb, var(--bear) 22%, transparent)" />
-                  <path d={ddLine} fill="none" stroke="var(--bear)" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
-                  {hoverIdx != null && (
-                    <line
-                      x1={(W * hoverIdx) / Math.max(equityCurve.length - 1, 1)}
-                      x2={(W * hoverIdx) / Math.max(equityCurve.length - 1, 1)}
-                      y1="0"
-                      y2={DH}
-                      stroke="var(--bear)"
-                      strokeWidth="1"
-                      strokeDasharray="3 2"
-                      vectorEffect="non-scaling-stroke"
-                    />
-                  )}
-                </svg>
+                </div>
+                <SpringPillTabs
+                  size="sm"
+                  items={[
+                    { id: "equity", label: "累计收益" },
+                    { id: "dd", label: "水下回撤" },
+                  ]}
+                  value={chartMode}
+                  onChange={setChartMode}
+                />
               </div>
+              <EquityChartV5
+                mode={chartMode}
+                primaryData={primarySeries}
+                drawdownData={drawdownSeries}
+                positive={isPositive}
+                height={264}
+                onHover={setChartHover}
+              />
               <div className="tnum flex justify-between font-mono text-[11px] text-text-3">
                 <span>{equityCurve[0]?.date.slice(0, 10) ?? ""} · 期初 {equityCurve[0]?.value.toFixed(0)}</span>
                 <span>{equityCurve[equityCurve.length - 1]?.date.slice(0, 10) ?? ""} · 期末 {equityCurve[equityCurve.length - 1]?.value.toFixed(0)}</span>
@@ -1368,7 +1279,7 @@ function BacktestTearsheetPanel({
 
               {sectorBreakdown.length > 0 && (
                 <div>
-                  <div className="mb-2 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-text-3">
+                  <div className="mb-2 font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-text-3">
                     行业 / 赛道归因分布 ({sectorBreakdown.length})
                   </div>
                   <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
@@ -1376,7 +1287,7 @@ function BacktestTearsheetPanel({
                       <div key={sec.sector_id} className="flex items-center justify-between gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-xs">
                         <div className="min-w-0">
                           <div className="truncate font-semibold text-text">{sec.sector_name}</div>
-                          <div className="font-mono text-[10px] text-text-3">
+                          <div className="font-mono text-[11px] text-text-3">
                             {sec.symbol_count} 标的 · {sec.trades} 笔 · 胜率 {sec.win_rate.toFixed(0)}%
                           </div>
                         </div>
@@ -1391,7 +1302,7 @@ function BacktestTearsheetPanel({
 
               {symbolBreakdown.length > 0 && (
                 <div>
-                  <div className="mb-2 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-text-3">
+                  <div className="mb-2 font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-text-3">
                     个股 / 币种盈亏贡献榜 ({symbolBreakdown.length})
                   </div>
                   <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
@@ -1399,7 +1310,7 @@ function BacktestTearsheetPanel({
                       <div key={row.symbol} className="flex items-center justify-between gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-xs">
                         <div className="min-w-0">
                           <div className="font-mono font-semibold text-text">{row.symbol}</div>
-                          <div className="font-mono text-[10px] text-text-3">
+                          <div className="font-mono text-[11px] text-text-3">
                             {row.trades} 笔 · 胜率 {row.win_rate.toFixed(0)}%
                           </div>
                         </div>
@@ -1418,7 +1329,7 @@ function BacktestTearsheetPanel({
             <div className="space-y-4">
               {universeWindows.length > 0 && (
                 <div>
-                  <div className="mb-2 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-text-3">
+                  <div className="mb-2 font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-text-3">
                     Walk-Forward 换仓标的池切片 (最近 {Math.min(6, universeWindows.length)} 期)
                   </div>
                   <div className="space-y-1.5">
@@ -1430,7 +1341,7 @@ function BacktestTearsheetPanel({
                         </div>
                         <div className="mt-1 flex flex-wrap gap-1">
                           {w.selected_symbols.map((sym) => (
-                            <span key={sym} className="rounded bg-card px-1.5 py-0.5 text-[10px] text-accent-text">
+                            <span key={sym} className="rounded bg-card px-1.5 py-0.5 text-[11px] text-accent-text">
                               {sym}
                             </span>
                           ))}
