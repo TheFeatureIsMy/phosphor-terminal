@@ -9,7 +9,7 @@
 #   - app/services/forecast_adapters.py (TimesFM/Chronos forecast)
 #   - app/services/sentiment_finbert.py (FinBERT sentiment)
 #   - app/services/factor_qlib.py (Qlib factor research)
-timesfm==1.0.0
+timesfm==3.0.2
 chronos-forecasting
 transformers==4.50.3
 torch==2.6.0
