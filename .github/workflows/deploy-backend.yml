@@ -64,6 +64,9 @@ jobs:
         with:
           context: ./backend
           file: ./backend/Dockerfile
+          build-args: |
+            INSTALL_AI_DEPS=false
+            INSTALL_TRADINGAGENTS=false
           push: true
           tags: |
             ${{ steps.meta.outputs.image_ref }}
@@ -71,7 +74,6 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
           provenance: mode=max
-          sbom: true
 
       - name: Generate SLSA Artifact Attestation
         uses: actions/attest-build-provenance@v2
