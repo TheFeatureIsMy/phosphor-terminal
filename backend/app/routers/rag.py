@@ -40,12 +40,54 @@ def _extract_chunks(text: str) -> list[str]:
     return [compact[idx : idx + 800] for idx in range(0, min(len(compact), 8000), 800) if compact[idx : idx + 800]]
 
 
+def _extract_upload_text(content: bytes, filename: str) -> str:
+    """Extract readable text from PDF (via pypdf when available) or UTF-8 text/Markdown."""
+    if filename.lower().endswith(".pdf"):
+        try:
+            import io
+            from pypdf import PdfReader  # type: ignore
+
+            reader = PdfReader(io.BytesIO(content))
+            pages = [p.extract_text() or "" for p in reader.pages[:80]]
+            joined = "\n".join(pages).strip()
+            if joined:
+                return joined
+        except Exception:
+            pass
+    return content.decode("utf-8", errors="ignore")
+
+
+def _tokenize_mixed(text: str) -> set[str]:
+    """Tokenize both English words and Chinese CJK bigrams so Chinese RAG queries match accurately."""
+    import re
+
+    lower = text.lower()
+    en_tokens = set(re.findall(r"[a-z0-9_./-]{2,}", lower))
+    cjk_runs = re.findall(r"[\u4e00-\u9fff]+", lower)
+    cjk_tokens: set[str] = set()
+    for run in cjk_runs:
+        if len(run) <= 2:
+            cjk_tokens.add(run)
+        else:
+            for i in range(len(run) - 1):
+                cjk_tokens.add(run[i : i + 2])
+            if len(run) <= 6:
+                cjk_tokens.add(run)
+    return en_tokens | cjk_tokens
+
+
 def _score_chunk(query: str, content: str) -> float:
-    words = [word for word in query.lower().split() if word]
-    if not words:
-        return 0
-    hits = sum(1 for word in words if word in content.lower())
-    return min(0.98, hits / len(words) + 0.15) if hits else 0
+    q_tokens = _tokenize_mixed(query)
+    if not q_tokens:
+        return 0.0
+    content_lower = content.lower()
+    c_tokens = _tokenize_mixed(content_lower)
+    hits = sum(1 for tok in q_tokens if tok in c_tokens or tok in content_lower)
+    if not hits:
+        return 0.0
+    coverage = hits / len(q_tokens)
+    exact_bonus = 0.15 if query.strip().lower() in content_lower else 0.0
+    return min(0.99, round(coverage * 0.8 + 0.15 + exact_bonus, 4))
 
 
 @router.post("/upload")
@@ -58,7 +100,7 @@ async def upload_document(
         raise HTTPException(400, "No file provided")
 
     content = await file.read()
-    text = content.decode("utf-8", errors="ignore")
+    text = _extract_upload_text(content, file.filename)
     content_hash = hashlib.sha256(content).hexdigest()
     try:
         tenant_id = int(tenant_raw) if tenant_raw is not None else None

@@ -177,7 +177,32 @@ export function ResearchReportShowcase({
  const confPct = Math.round(((report?.confidence ?? focusedRun?.confidence) ?? 0) * 100);
  const uncertPct = Math.round((report?.uncertainty ?? 0.5) * 100);
 
- const bullScore = bullEntry ? Math.round((bullEntry[1].confidence ?? 0.5) * 100) : 50;
+  const bullScore = bullEntry ? Math.round((bullEntry[1].confidence ?? 0.5) * 100) : 50;
+
+  const orchTrace = useMemo(() => {
+    const raw = focusedRun?.runtime_config?.orchestration_trace;
+    if (!raw || typeof raw !== "object") return null;
+    return raw as {
+      engine?: string;
+      skills_applied?: string[];
+      tool_calls?: Array<{
+        evidence_id: string;
+        tool: string;
+        agent: string;
+        summary: string;
+        latency_ms: number;
+      }>;
+      debate_transcript?: Array<{
+        round: number;
+        speaker: string;
+        label: string;
+        stance: string;
+        content: string;
+      }>;
+      total_tokens?: number;
+      total_latency_ms?: number;
+    };
+  }, [focusedRun]);
  const bearScore = bearEntry ? Math.round((bearEntry[1].confidence ?? 0.5) * 100) : 50;
  const scoreSum = Math.max(1, bullScore + bearScore);
  const bullSharePct = Math.round((bullScore / scoreSum) * 100);
@@ -597,6 +622,91 @@ export function ResearchReportShowcase({
                         );
                       })}
                     </div>
+                  </section>
+                )}
+
+                {/* 1c. TradingAgents v3 MCP Tool Evidence Ledger & Mounted Skills */}
+                {orchTrace && ((orchTrace.tool_calls?.length ?? 0) > 0 || (orchTrace.skills_applied?.length ?? 0) > 0) && (
+                  <section className="rounded-2xl border border-accent/25 bg-card p-4 shadow-card space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/80 pb-2.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-accent-text">
+                          <Sparkles className="size-3.5" />
+                          TradingAgents v3 · MCP 工具取证账本 ({orchTrace.tool_calls?.length ?? 0} 项证据)
+                        </span>
+                        {(orchTrace.skills_applied ?? []).map((sk) => (
+                          <span
+                            key={sk}
+                            className="rounded-full border border-accent/30 bg-accent-soft px-2 py-0.5 font-mono text-[10px] font-medium text-accent-text"
+                          >
+                            skill:{sk}
+                          </span>
+                        ))}
+                      </div>
+                      {orchTrace.total_latency_ms != null && (
+                        <span className="tnum font-mono text-[11px] text-text-3">
+                          {(orchTrace.total_latency_ms / 1000).toFixed(1)}s
+                          {orchTrace.total_tokens ? ` · ${orchTrace.total_tokens.toLocaleString()} tok` : ""}
+                        </span>
+                      )}
+                    </div>
+
+                    {(orchTrace.tool_calls?.length ?? 0) > 0 && (
+                      <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
+                        {orchTrace.tool_calls!.map((tc) => (
+                          <div
+                            key={`${tc.evidence_id}-${tc.tool}`}
+                            className="rounded-xl border border-border/80 bg-surface/65 px-3 py-2 text-[11.5px]"
+                          >
+                            <div className="flex items-center justify-between gap-2 font-mono text-[10.5px]">
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <span className="rounded bg-accent-soft px-1.5 py-0.5 font-bold text-accent-text">
+                                  {tc.evidence_id}
+                                </span>
+                                <span className="truncate font-semibold text-text">{tc.tool}</span>
+                                <span className="text-text-3">@{tc.agent}</span>
+                              </div>
+                              <span className="tnum shrink-0 text-text-3">{tc.latency_ms}ms</span>
+                            </div>
+                            <p className="mt-1 line-clamp-2 leading-relaxed text-text-2">{tc.summary}</p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {(orchTrace.debate_transcript?.length ?? 0) > 0 && (
+                      <div className="space-y-2 border-t border-border/80 pt-3">
+                        <div className="font-mono text-[11px] font-semibold text-text-2">
+                          多空对抗原始交锋实录（{orchTrace.debate_transcript!.length} 轮发言）
+                        </div>
+                        <div className="space-y-2">
+                          {orchTrace.debate_transcript!.map((turn, idx) => {
+                            const isBullTurn = turn.speaker === "bull";
+                            return (
+                              <div
+                                key={`${turn.round}-${turn.speaker}-${idx}`}
+                                className={cn(
+                                  "rounded-xl border px-3.5 py-2.5 text-[12.5px] leading-relaxed",
+                                  isBullTurn
+                                    ? "border-bull/25 bg-bull/[0.04]"
+                                    : "border-bear/25 bg-bear/[0.04]"
+                                )}
+                              >
+                                <div className="mb-1 flex items-center justify-between font-mono text-[11px]">
+                                  <span className={cn("font-semibold", isBullTurn ? "text-bull" : "text-bear")}>
+                                    第 {turn.round} 轮 · {turn.label}
+                                  </span>
+                                  <span className="text-text-3">
+                                    {isBullTurn ? "顺势立论" : "反方质证 & 事前验尸"}
+                                  </span>
+                                </div>
+                                <p className="whitespace-pre-line text-text">{turn.content}</p>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
                   </section>
                 )}
 

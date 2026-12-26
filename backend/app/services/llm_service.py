@@ -29,12 +29,14 @@ class LLMResponse:
         provider: str,
         tokens_used: int = 0,
         latency_ms: float = 0,
+        tool_calls: list[dict[str, Any]] | None = None,
     ) -> None:
         self.content = content
         self.model = model
         self.provider = provider
         self.tokens_used = tokens_used
         self.latency_ms = latency_ms
+        self.tool_calls = tool_calls or []
 
 
 class LLMService:
@@ -119,14 +121,17 @@ class LLMService:
 
     async def chat(
         self,
-        messages: list[dict[str, str]],
+        messages: list[dict[str, Any]],
         temperature: float = 0.3,
         max_tokens: int = 4096,
         instance_name: str | None = None,
         provider_name: str | None = None,
         role: str | None = None,
+        tools: list[dict[str, Any]] | None = None,
+        tool_choice: str | dict[str, Any] | None = None,
     ) -> LLMResponse:
-        """Send chat messages to the selected LLM provider with automatic fallback to backup models."""
+        """Send chat messages to the selected LLM provider with optional tools and automatic failover."""
+        import inspect
         from app.database import SessionLocal
 
         with SessionLocal() as db:
@@ -148,19 +153,26 @@ class LLMService:
                 credentials = {}
             config = provider_config.config or {}
             try:
-                result = await adapter.chat(
-                    messages=messages,
-                    credentials=credentials,
-                    config=config,
-                    temperature=temperature,
-                    max_tokens=max_tokens,
-                )
+                sig = inspect.signature(adapter.chat)
+                kwargs: dict[str, Any] = {
+                    "messages": messages,
+                    "credentials": credentials,
+                    "config": config,
+                    "temperature": temperature,
+                    "max_tokens": max_tokens,
+                }
+                if tools and "tools" in sig.parameters:
+                    kwargs["tools"] = tools
+                if tool_choice is not None and "tool_choice" in sig.parameters:
+                    kwargs["tool_choice"] = tool_choice
+                result = await adapter.chat(**kwargs)
                 return LLMResponse(
-                    content=result["content"],
+                    content=result.get("content", ""),
                     model=result.get("model", ""),
                     provider=provider_config.provider_name,
                     tokens_used=result.get("tokens_used", 0),
                     latency_ms=result.get("latency_ms", 0),
+                    tool_calls=result.get("tool_calls") or [],
                 )
             except Exception as exc:
                 last_exc = exc

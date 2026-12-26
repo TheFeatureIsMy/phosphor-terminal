@@ -28,7 +28,7 @@ from app.routers import (
     signals_v2, strategy_runs, inference, hotspots,
     decision, emergency_v2,
 )
-from app.routers import broker_execution
+from app.routers import broker_execution, mcp
 from app.routers import shadow_strategy
 from app.routers import invites, members, overview, execution_bff, reconciliation_bff, risk_bff, structure_bff
 from app.routers import market_structure_bff, failure_clustering_bff
@@ -204,6 +204,7 @@ app.include_router(providers_ws_router)
 app.include_router(decision.router)
 app.include_router(emergency_v2.router)
 app.include_router(broker_execution.router)
+app.include_router(mcp.router)
 
 # BFF aggregation layer
 app.include_router(overview.router)

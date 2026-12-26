@@ -19,22 +19,27 @@ async def openai_compatible_chat(
     base_url: str,
     model: str,
     timeout_s: float,
-    messages: list[dict[str, str]],
+    messages: list[dict[str, Any]],
     api_key: str = "",
     temperature: float = 0.3,
     max_tokens: int = 8192,
+    tools: list[dict[str, Any]] | None = None,
+    tool_choice: str | dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Send an OpenAI-compatible /chat/completions request with >=120s floor timeout."""
+    """Send an OpenAI-compatible /chat/completions request with optional native tool-calling."""
     url = f"{base_url.rstrip('/')}/chat/completions"
     headers = {"Content-Type": "application/json"}
     if api_key:
         headers["Authorization"] = f"Bearer {api_key}"
-    payload = {
+    payload: dict[str, Any] = {
         "model": model,
         "messages": messages,
         "temperature": temperature,
         "max_tokens": max_tokens,
     }
+    if tools:
+        payload["tools"] = tools
+        payload["tool_choice"] = tool_choice or "auto"
     timeout = aiohttp.ClientTimeout(total=max(float(timeout_s or 0), 180.0))
     connector = aiohttp.TCPConnector(ssl=client_ssl_context())
     start = time.monotonic()
@@ -49,19 +54,41 @@ async def openai_compatible_chat(
             msg = choice.get("message") or {}
             content = (msg.get("content") or "").strip()
             reasoning = (msg.get("reasoning_content") or "").strip()
+            raw_tool_calls = msg.get("tool_calls") or []
+            normalized_calls: list[dict[str, Any]] = []
+            for idx, tc in enumerate(raw_tool_calls):
+                if not isinstance(tc, dict):
+                    continue
+                fn = tc.get("function") or {}
+                raw_args = fn.get("arguments")
+                if isinstance(raw_args, str):
+                    try:
+                        parsed_args = _json.loads(raw_args) if raw_args.strip() else {}
+                    except Exception:
+                        parsed_args = {}
+                elif isinstance(raw_args, dict):
+                    parsed_args = raw_args
+                else:
+                    parsed_args = {}
+                normalized_calls.append({
+                    "id": str(tc.get("id") or f"call_{idx}"),
+                    "name": str(fn.get("name") or ""),
+                    "arguments": parsed_args,
+                })
+
             finish_reason = choice.get("finish_reason")
             tokens_used = data.get("usage", {}).get("total_tokens", 0)
             logger.info(
-                "%s chat model=%s latency=%dms tokens=%s finish=%s content_len=%d reasoning_len=%d",
+                "%s chat model=%s latency=%dms tokens=%s finish=%s content_len=%d tool_calls=%d",
                 provider_label,
                 data.get("model", model),
                 latency_ms,
                 tokens_used,
                 finish_reason,
                 len(content),
-                len(reasoning),
+                len(normalized_calls),
             )
-            if not content and reasoning:
+            if not content and not normalized_calls and reasoning:
                 if "{" in reasoning and "}" in reasoning:
                     content = reasoning
                 else:
@@ -70,6 +97,7 @@ async def openai_compatible_chat(
                     )
             return {
                 "content": content,
+                "tool_calls": normalized_calls,
                 "model": data.get("model", model),
                 "latency_ms": latency_ms,
                 "tokens_used": tokens_used,
@@ -84,11 +112,13 @@ class OpenAICompatibleChatMixin:
 
     async def chat(
         self,
-        messages: list[dict[str, str]],
+        messages: list[dict[str, Any]],
         credentials: dict,
         config: dict,
         temperature: float = 0.3,
         max_tokens: int = 8192,
+        tools: list[dict[str, Any]] | None = None,
+        tool_choice: str | dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         cfg = self.config_schema.model_validate(config)
         return await openai_compatible_chat(
@@ -100,6 +130,8 @@ class OpenAICompatibleChatMixin:
             api_key=credentials.get("api_key", ""),
             temperature=temperature,
             max_tokens=max_tokens,
+            tools=tools,
+            tool_choice=tool_choice,
         )
 
 

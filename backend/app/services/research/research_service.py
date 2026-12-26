@@ -26,7 +26,7 @@ from app.schemas.research_v2 import (
     StrategyDraftData,
 )
 from app.services.llm_service import LLMResponse, LLMService
-from app.services.research.report_builder import build_research_report
+from app.services.research.multi_agent_orchestrator import run_multi_agent_research
 from app.services.research.signal_extractor import extract_candidates
 from app.services.research.strategy_drafter import generate_strategy_draft
 
@@ -64,23 +64,32 @@ class ResearchService:
             run.runtime_config = latest_cfg
             self._db.commit()
 
-        report_data, llm_response, input_hash, output_hash = await build_research_report(
+        raw_tid = getattr(self._llm, "_tenant_id", None)
+        safe_tenant_id = raw_tid if isinstance(raw_tid, int) else None
+        report_data, llm_response, input_hash, output_hash, orchestration_trace = await run_multi_agent_research(
+            self._db,
             self._llm,
-            symbol,
-            market,
-            timeframe,
-            analysis_date,
-            selected_analysts,
+            symbol=symbol,
+            market=market,
+            timeframe=timeframe,
+            analysis_date=analysis_date,
+            selected_analysts=selected_analysts,
             user_prompt=user_prompt,
             llm_provider=llm_provider,
             max_debate_rounds=max_debate_rounds,
             max_risk_rounds=max_risk_rounds,
+            tenant_id=safe_tenant_id,
             on_stage=_update_stage,
         )
         final_cfg = dict(run.runtime_config or {})
+        final_cfg["orchestration_trace"] = orchestration_trace
         if isinstance(final_cfg.get("live_stage"), dict):
-            final_cfg["live_stage"] = {**final_cfg["live_stage"], "stage": "completed"}
-            run.runtime_config = final_cfg
+            final_cfg["live_stage"] = {
+                **final_cfg["live_stage"],
+                "stage": "completed",
+                "tool_calls": orchestration_trace.get("tool_calls", []),
+            }
+        run.runtime_config = final_cfg
 
         report_model = ResearchReportModel(
             run_id=run.id,
