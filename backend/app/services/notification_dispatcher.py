@@ -23,8 +23,13 @@ async def dispatch_notification(
     title: str,
     message: str,
     level: str = "info",
+    channels: list[str] | None = None,
 ) -> list[dict[str, Any]]:
-    """Send an alert across all enabled notification providers configured for the tenant."""
+    """Send an alert across enabled notification providers configured for the tenant.
+
+    When ``channels`` is a non-empty list of provider names (e.g. ``["wecom", "telegram"]``),
+    only matching enabled providers are dispatched to.
+    """
     cfg_svc = ProviderConfigService()
     rows = cfg_svc.list(
         db,
@@ -32,6 +37,9 @@ async def dispatch_notification(
         enabled_only=True,
         tenant_id=tenant_id,
     )
+    allowed = {c.strip().lower() for c in channels if c and c.strip()} if channels else None
+    if allowed:
+        rows = [r for r in rows if str(r.provider_name).lower() in allowed]
     results: list[dict[str, Any]] = []
     for row in rows:
         try:

@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 class SignalCreate(BaseModel):
     source_type: str = Field(..., min_length=1, max_length=64)
     symbol: str = Field(..., min_length=1, max_length=32)
+    market: str | None = Field(default=None, max_length=16)
     direction: str = Field(..., min_length=1, max_length=16)
     confidence: float = Field(..., ge=0.0, le=1.0)
     score: float | None = Field(default=None, ge=0.0, le=5.0)

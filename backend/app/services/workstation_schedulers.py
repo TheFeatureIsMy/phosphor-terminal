@@ -289,6 +289,79 @@ class PaperSignalMarkToMarketScheduler:
             return res
 
 
+class DailyOrderDigestScheduler:
+    """Checks every minute and sends each tenant's daily manual order-ticket digest at their configured UTC+8 time."""
+
+    def __init__(self, interval_s: int = 60, session_factory: Callable | None = None) -> None:
+        self._interval = interval_s
+        self._session_factory = session_factory or WorkerSessionLocal
+        self._stop = asyncio.Event()
+        self._task: asyncio.Task | None = None
+
+    async def start(self) -> None:
+        if self._interval <= 0 or self._task is not None:
+            return
+        self._task = asyncio.create_task(self._loop(), name="daily-order-digest")
+        logger.info("DailyOrderDigestScheduler started (interval=%ds)", self._interval)
+
+    async def stop(self) -> None:
+        if self._task is None:
+            return
+        self._stop.set()
+        try:
+            await asyncio.wait_for(self._task, timeout=10.0)
+        except asyncio.TimeoutError:
+            self._task.cancel()
+        self._task = None
+
+    async def _loop(self) -> None:
+        while not self._stop.is_set():
+            try:
+                await self.run_once_async()
+            except Exception as exc:
+                logger.warning("DailyOrderDigestScheduler tick failed: %s", exc)
+            try:
+                await asyncio.wait_for(self._stop.wait(), timeout=float(self._interval))
+                return
+            except asyncio.TimeoutError:
+                pass
+
+    async def run_once_async(self, *, now_utc8=None) -> int:
+        from datetime import datetime
+        from sqlalchemy import inspect
+        from app.services.order_ticket_notifier import (
+            SHANGHAI_TZ,
+            get_signal_push_config,
+            list_configured_push_tenant_scopes,
+            send_daily_order_digest,
+        )
+
+        now_cn = now_utc8 or datetime.now(SHANGHAI_TZ)
+        today_str = now_cn.strftime("%Y-%m-%d")
+        now_hhmm = now_cn.strftime("%H:%M")
+        dispatched = 0
+
+        with self._session_factory() as db:
+            if not inspect(db.get_bind()).has_table("system_settings"):
+                return 0
+            scopes = list_configured_push_tenant_scopes(db)
+            for tid in scopes:
+                cfg = get_signal_push_config(db, tenant_id=tid)
+                if not cfg["enabled"] or cfg["mode"] not in ("daily", "instant_and_daily"):
+                    continue
+                if cfg.get("last_daily_sent_date") == today_str:
+                    continue
+                if now_hhmm < str(cfg.get("daily_time_utc8") or "09:15"):
+                    continue
+                try:
+                    await send_daily_order_digest(db, tenant_id=tid, hours=24, mark_sent=True)
+                    dispatched += 1
+                except Exception as exc:
+                    logger.warning("Daily order digest failed for tenant %s: %s", tid, exc)
+            db.commit()
+        return dispatched
+
+
 def ensure_default_scanner_profiles(
     db,
     *,

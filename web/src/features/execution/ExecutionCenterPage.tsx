@@ -3,6 +3,7 @@ import {
   Activity,
   AlertTriangle,
   ArrowRight,
+  Bell,
   Building2,
   Clock,
   Heart,
@@ -10,6 +11,7 @@ import {
   ListOrdered,
   Package,
   PlayCircle,
+  Send,
   Shield,
   ShieldCheck,
   Timer,
@@ -39,14 +41,34 @@ import {
   useOrdersPositions,
   usePaperSignalPositions,
   useRiskOverview,
+  useSendSignalDigest,
   useSubmitBrokerOrder,
+  useUpdateSignalPushConfig,
 } from "@/lib/hooks";
+import type { SignalPushConfig } from "@/lib/types";
 import { ApiError } from "@/lib/api";
 import { formatPrice, formatStatusCn } from "@/lib/format";
 import { useMarketScope } from "@/lib/market";
 import { countPassedReadinessChecks } from "@/lib/readinessStatus";
 import { useToast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
+
+const CHANNEL_LABELS: Record<string, string> = {
+  wecom: "企业微信",
+  dingtalk: "钉钉",
+  telegram: "Telegram",
+  webhook: "Webhook",
+  discord: "Discord",
+  wxpusher: "个人微信",
+  email: "邮件",
+};
+
+const PUSH_MODE_LABELS: Record<string, string> = {
+  instant: "每次出信号立即推送",
+  daily: "每日定时汇总推送",
+  instant_and_daily: "实时 + 每日定时汇总",
+  off: "已暂停推送",
+};
 
 const REASON_LABELS: Record<string, string> = {
   freqtrade_status_error: "Freqtrade 执行容器尚未启动（当前本地 Paper 模拟盘与回测功能不受影响）",
@@ -136,6 +158,10 @@ export default function ExecutionCenterPage({
   const [stkLimit, setStkLimit] = useState("");
   const [confirmBrokerOrder, setConfirmBrokerOrder] = useState(false);
   const [showManualBrokerTicket, setShowManualBrokerTicket] = useState(false);
+  const [showPushModal, setShowPushModal] = useState(false);
+  const [pushDraft, setPushDraft] = useState<SignalPushConfig | null>(null);
+  const updateSignalPush = useUpdateSignalPushConfig();
+  const sendDigest = useSendSignalDigest();
 
   useEffect(() => {
     setStkSymbol(meta.defaultSymbol.includes("/") ? "NVDA" : meta.defaultSymbol);
@@ -660,12 +686,12 @@ export default function ExecutionCenterPage({
               </div>
             </VoltCard>
 
-            {/* Multi-Market Stock Broker Routing & Ticket */}
+            {/* Multi-Market Auto vs Signal-Push Routing Card */}
             <VoltCard className="overflow-hidden">
               <div className="flex items-center justify-between gap-2 border-b border-border bg-surface/40 px-4 py-3">
                 <div className="flex items-center gap-2">
                   <Building2 className="size-4 text-accent-text" />
-                  <span className="text-[13px] font-semibold text-text">多市场券商路由</span>
+                  <span className="text-[13px] font-semibold text-text">多市场自动交易与路由</span>
                 </div>
                 <VoltButton
                   size="sm"
@@ -677,28 +703,183 @@ export default function ExecutionCenterPage({
               </div>
 
               <div className="space-y-3 p-4">
-                <div className="grid grid-cols-3 gap-2">
-                  {[
-                    { key: "us_stock", label: "美股" },
-                    { key: "hk_stock", label: "港股" },
-                    { key: "a_share", label: "A 股" },
-                  ].map((m) => {
-                    const r = brokerStatus?.market_routes?.[m.key];
+                <div className="grid grid-cols-2 gap-2">
+                  {(
+                    brokerStatus?.market_capabilities ?? [
+                      {
+                        market_id: "crypto",
+                        label: "加密货币",
+                        auto_trade_supported: true,
+                        has_auto_broker: false,
+                        active_mode: "signal_push",
+                        mode_label: "可开通自动交易 · 当前推送",
+                        summary: "个人支持 Binance / OKX / Bybit API 全自动交易",
+                      },
+                      {
+                        market_id: "us_stock",
+                        label: "美股",
+                        auto_trade_supported: true,
+                        has_auto_broker: Boolean(brokerStatus?.market_routes?.us_stock),
+                        active_mode: brokerStatus?.market_routes?.us_stock ? "auto_broker" : "signal_push",
+                        mode_label: brokerStatus?.market_routes?.us_stock ? "已接自动通道" : "支持 Alpaca 自动 / 推送",
+                        summary: "个人支持 Alpaca 免费模拟/实盘 API 自动量化",
+                      },
+                      {
+                        market_id: "hk_stock",
+                        label: "港股",
+                        auto_trade_supported: true,
+                        has_auto_broker: Boolean(brokerStatus?.market_routes?.hk_stock),
+                        active_mode: brokerStatus?.market_routes?.hk_stock ? "auto_broker" : "signal_push",
+                        mode_label: brokerStatus?.market_routes?.hk_stock ? "已接自动通道" : "需富途 OpenD / 推送",
+                        summary: "需富途 OpenAPI，未绑定时自动推送挂单指令",
+                      },
+                      {
+                        market_id: "a_share",
+                        label: "A 股",
+                        auto_trade_supported: false,
+                        has_auto_broker: false,
+                        active_mode: "signal_push",
+                        mode_label: "仅信号 + 挂单推送",
+                        summary: "A 股不支持普通个人云端直连实盘，自动推送挂单信息",
+                      },
+                    ]
+                  ).map((cap) => {
+                    const route = brokerStatus?.market_routes?.[cap.market_id];
+                    const isAuto = cap.has_auto_broker || Boolean(route);
+                    const isPushOnly = !cap.auto_trade_supported;
                     return (
-                      <div key={m.key} className="rounded-lg border border-border bg-surface/60 px-2.5 py-2">
-                        <div className="text-[11px] font-medium text-text-3">{m.label}</div>
+                      <div
+                        key={cap.market_id}
+                        title={cap.summary}
+                        className={cn(
+                          "rounded-lg border px-2.5 py-2",
+                          isAuto
+                            ? "border-bull/30 bg-bull-soft/40"
+                            : isPushOnly
+                            ? "border-accent/30 bg-accent-soft/35"
+                            : "border-border bg-surface/60"
+                        )}
+                      >
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-[11px] font-medium text-text-2">{cap.label}</span>
+                          <span
+                            className={cn(
+                              "rounded px-1 py-0.5 font-mono text-[9.5px] font-semibold",
+                              isAuto
+                                ? "bg-bull-soft text-bull"
+                                : isPushOnly
+                                ? "bg-accent-soft text-accent-text"
+                                : "bg-card text-text-3"
+                            )}
+                          >
+                            {isAuto ? "自动执行" : isPushOnly ? "仅挂单推送" : "可自动/推送"}
+                          </span>
+                        </div>
                         <div
                           className={cn(
-                            "mt-0.5 truncate font-mono text-[11.5px] font-semibold",
-                            r ? "text-bull" : "text-text-3"
+                            "mt-1 truncate font-mono text-[11px]",
+                            isAuto ? "font-semibold text-bull" : isPushOnly ? "text-accent-text" : "text-text-3"
                           )}
-                          title={r ? `${r.provider_name} (${r.mode})` : "未绑定"}
                         >
-                          {r ? r.provider_name : "未绑定"}
+                          {route ? `${route.provider_name} (${route.mode})` : isAuto ? "API 已就绪" : isPushOnly ? "推送后手动挂单" : "未绑实盘 · 走推送"}
                         </div>
                       </div>
                     );
                   })}
+                </div>
+
+                {/* Signal & Manual Order Ticket Push Strip (A-Share & Non-Auto Markets) */}
+                <div className="rounded-xl border border-accent/25 bg-surface/70 p-3 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 text-[12px] font-semibold text-text">
+                        <Bell className="size-3.5 text-accent-text shrink-0" />
+                        <span>不支持自动交易 / 未绑实盘 → 挂单推送</span>
+                      </div>
+                      <p className="mt-0.5 text-[11px] leading-relaxed text-text-3">
+                        {brokerStatus?.signal_push?.enabled
+                          ? `${PUSH_MODE_LABELS[brokerStatus.signal_push.mode] ?? brokerStatus.signal_push.mode} · 每日 ${brokerStatus.signal_push.daily_time_utc8} (北京时间)`
+                          : "当前已暂停外部挂单推送，仅记录站内消息。"}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {(brokerStatus?.notification_channels?.filter((c) => c.ready).length ?? 0) > 0 ? (
+                      (
+                        (brokerStatus?.signal_push?.channels?.length
+                          ? brokerStatus.signal_push.channels
+                          : brokerStatus?.notification_channels
+                              ?.filter((c) => c.ready)
+                              .map((c) => c.provider_name)) ?? []
+                      ).map((ch) => (
+                        <span
+                          key={ch}
+                          className="rounded-full border border-bull/30 bg-bull-soft px-2 py-0.5 font-mono text-[10.5px] font-medium text-bull"
+                        >
+                          {CHANNEL_LABELS[ch] ?? ch}
+                        </span>
+                      ))
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => navigate("/settings?tab=connections&group=notify")}
+                        className="rounded-full border border-warn/40 bg-warn/10 px-2.5 py-0.5 font-mono text-[10.5px] font-medium text-warn hover:bg-warn/20"
+                      >
+                        尚未绑定通知方式 · 点此接入企微 / 钉钉 / Telegram →
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                    <VoltButton
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        setPushDraft(
+                          brokerStatus?.signal_push ?? {
+                            enabled: true,
+                            mode: "instant_and_daily",
+                            daily_time_utc8: "09:15",
+                            channels: [],
+                            markets: ["a_share", "hk_stock", "us_stock", "crypto"],
+                            only_when_no_auto_broker: true,
+                            default_order_amount_cny: 10000,
+                            default_order_amount_usd: 1000,
+                            last_daily_sent_date: null,
+                          }
+                        );
+                        setShowPushModal(true);
+                      }}
+                    >
+                      选择通知与频率
+                    </VoltButton>
+                    <VoltButton
+                      size="sm"
+                      variant="primary"
+                      icon={<Send className="size-3" />}
+                      disabled={sendDigest.isPending}
+                      onClick={() =>
+                        sendDigest.mutate(
+                          { hours: 24 },
+                          {
+                            onSuccess: (res) =>
+                              notify(
+                                res.sent ? "今日挂单清单已推送" : "已生成站内挂单清单",
+                                res.sent
+                                  ? `共汇总 ${res.ticket_count} 条信号并送达外部通知渠道`
+                                  : `共汇总 ${res.ticket_count} 条信号（尚未绑定外部通知或发送被拒，已写入站内通知）`,
+                                res.sent ? "bull" : "amber"
+                              ),
+                            onError: (e) =>
+                              notify("推送失败", e instanceof Error ? e.message : "请重试", "bear"),
+                          }
+                        )
+                      }
+                    >
+                      {sendDigest.isPending ? "发送中…" : "立即发今日挂单"}
+                    </VoltButton>
+                  </div>
                 </div>
 
                 {hasConfiguredBroker ? (
@@ -859,7 +1040,7 @@ export default function ExecutionCenterPage({
                   </>
                 ) : (
                   <div className="rounded-xl border border-border/80 bg-surface/50 p-3.5 text-[12px] leading-relaxed text-text-2">
-                    尚未绑定 Alpaca / LongPort / miniQMT 券商通道。点击「配置通道」完成接入后，将按标的后缀自动路由并统一受风控防火墙约束。
+                    Crypto 与美股支持个人接入 Binance / OKX / Alpaca 开启自动量化；A 股及未绑定实盘的市场会自动切换为上方「信号 + 挂单指令推送」模式。
                   </div>
                 )}
               </div>
@@ -867,6 +1048,238 @@ export default function ExecutionCenterPage({
           </div>
         </FadeIn>
       </div>
+
+      {/* Signal & Manual Order Ticket Push Settings Modal */}
+      {showPushModal && pushDraft && (
+        <ObsidianModal
+          open
+          onClose={() => setShowPushModal(false)}
+          tone="amber"
+          maxWidth="max-w-[540px]"
+          eyebrow="SIGNAL-TO-MANUAL · 信号与挂单指令推送"
+          title="配置不支持自动下单市场的通知方式"
+          subtitle="A 股（及未绑实盘的港/美/加密市场）出信号时，自动计算建议限价、整百股数与止损止盈并推送给您手动挂单。"
+          footer={
+            <>
+              <VoltButton size="sm" variant="secondary" onClick={() => setShowPushModal(false)}>
+                取消
+              </VoltButton>
+              <VoltButton
+                size="sm"
+                variant="primary"
+                disabled={updateSignalPush.isPending}
+                onClick={() =>
+                  updateSignalPush.mutate(pushDraft, {
+                    onSuccess: () => {
+                      notify("推送设置已保存", "后续新信号与每日盘前挂单清单将按此规则发送", "bull");
+                      setShowPushModal(false);
+                    },
+                    onError: (e) =>
+                      notify("保存失败", e instanceof Error ? e.message : "请重试", "bear"),
+                  })
+                }
+              >
+                {updateSignalPush.isPending ? "保存中…" : "保存推送规则"}
+              </VoltButton>
+            </>
+          }
+        >
+          <div className="space-y-4 text-[12.5px]">
+            {/* 1. Delivery cadence */}
+            <div>
+              <div className="mb-1.5 font-mono text-[11px] text-text-3">1. 推送时机</div>
+              <div className="grid grid-cols-2 gap-2">
+                {(
+                  [
+                    { id: "instant_and_daily", label: "实时 + 每日定时汇总", desc: "出信号立刻推，每天盘前再汇总一次" },
+                    { id: "instant", label: "每次出信号立即推送", desc: "适合盘中紧跟挂单" },
+                    { id: "daily", label: "仅每日定时汇总", desc: "适合每天盘前统一挂单不打扰" },
+                    { id: "off", label: "暂停外部推送", desc: "仅在站内信号中心查看" },
+                  ] as const
+                ).map((opt) => {
+                  const active = pushDraft.mode === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() =>
+                        setPushDraft((prev) =>
+                          prev ? { ...prev, mode: opt.id, enabled: opt.id !== "off" } : prev
+                        )
+                      }
+                      className={cn(
+                        "rounded-xl border p-2.5 text-left transition",
+                        active
+                          ? "border-accent bg-accent-soft/60 text-text"
+                          : "border-border bg-surface text-text-2 hover:border-border-hover"
+                      )}
+                    >
+                      <div className="font-semibold">{opt.label}</div>
+                      <div className="mt-0.5 text-[11px] text-text-3">{opt.desc}</div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 2. Notification Channels */}
+            <div>
+              <div className="mb-1.5 flex items-center justify-between">
+                <span className="font-mono text-[11px] text-text-3">2. 接收通知方式（留空默认发往所有已绑定渠道）</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowPushModal(false);
+                    navigate("/settings?tab=connections&group=notify");
+                  }}
+                  className="font-mono text-[11px] text-accent-text hover:underline"
+                >
+                  去绑定新通道 →
+                </button>
+              </div>
+              {(brokerStatus?.notification_channels?.length ?? 0) === 0 ? (
+                <div className="rounded-xl border border-warn/35 bg-warn/10 px-3 py-2.5 text-[11.5px] text-warn">
+                  您尚未配置任何外部通知渠道（企业微信 / 钉钉 / Telegram / Webhook）。请先点击右上角「去绑定新通道」，完成后即可推送到手机。
+                </div>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  {brokerStatus!.notification_channels!.map((ch) => {
+                    const selected = pushDraft.channels.includes(ch.provider_name);
+                    return (
+                      <button
+                        key={ch.id}
+                        type="button"
+                        onClick={() =>
+                          setPushDraft((prev) => {
+                            if (!prev) return prev;
+                            const exists = prev.channels.includes(ch.provider_name);
+                            return {
+                              ...prev,
+                              channels: exists
+                                ? prev.channels.filter((x) => x !== ch.provider_name)
+                                : [...prev.channels, ch.provider_name],
+                            };
+                          })
+                        }
+                        className={cn(
+                          "rounded-lg border px-3 py-1.5 font-mono text-[11.5px] transition",
+                          selected
+                            ? "border-accent bg-accent-soft font-semibold text-accent-text"
+                            : "border-border bg-surface text-text-2 hover:text-text"
+                        )}
+                      >
+                        {CHANNEL_LABELS[ch.provider_name] ?? ch.provider_name}
+                        {!ch.ready && " (未填密钥)"}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* 3. Daily Time + Markets */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <span className="mb-1.5 block font-mono text-[11px] text-text-3">3. 每日汇总推送时间（北京时间）</span>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="time"
+                    value={pushDraft.daily_time_utc8}
+                    onChange={(e) =>
+                      setPushDraft((prev) => (prev ? { ...prev, daily_time_utc8: e.target.value || "09:15" } : prev))
+                    }
+                    className="rounded-lg border border-border bg-surface px-2.5 py-1.5 font-mono text-[12px] text-text focus:border-accent"
+                  />
+                  {[
+                    { label: "09:15 A股", val: "09:15" },
+                    { label: "21:00 美股", val: "21:00" },
+                  ].map((p) => (
+                    <button
+                      key={p.val}
+                      type="button"
+                      onClick={() => setPushDraft((prev) => (prev ? { ...prev, daily_time_utc8: p.val } : prev))}
+                      className="rounded-lg border border-border bg-surface px-2 py-1 font-mono text-[10.5px] text-text-2 hover:border-accent/50 hover:text-text"
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <span className="mb-1.5 block font-mono text-[11px] text-text-3">4. 推送覆盖市场</span>
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    { id: "a_share", label: "A 股" },
+                    { id: "hk_stock", label: "港股" },
+                    { id: "us_stock", label: "美股" },
+                    { id: "crypto", label: "Crypto" },
+                  ].map((m) => {
+                    const active = pushDraft.markets.includes(m.id);
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() =>
+                          setPushDraft((prev) => {
+                            if (!prev) return prev;
+                            const next = active
+                              ? prev.markets.filter((x) => x !== m.id)
+                              : [...prev.markets, m.id];
+                            return { ...prev, markets: next.length ? next : ["a_share"] };
+                          })
+                        }
+                        className={cn(
+                          "rounded-lg border px-2.5 py-1 font-mono text-[11px] transition",
+                          active
+                            ? "border-accent bg-accent-soft font-semibold text-accent-text"
+                            : "border-border bg-surface text-text-3 hover:text-text"
+                        )}
+                      >
+                        {m.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            {/* 5. Default Order Sizing for Auto Lot Calculation */}
+            <div className="grid grid-cols-2 gap-3 rounded-xl border border-border bg-surface/50 p-3">
+              <label className="block">
+                <span className="font-mono text-[11px] text-text-3">A 股单笔参考金额 (¥ · 自动算整百股)</span>
+                <input
+                  type="number"
+                  min={1000}
+                  step={1000}
+                  value={pushDraft.default_order_amount_cny}
+                  onChange={(e) =>
+                    setPushDraft((prev) =>
+                      prev ? { ...prev, default_order_amount_cny: Math.max(1000, Number(e.target.value) || 10000) } : prev
+                    )
+                  }
+                  className="mt-1 w-full rounded-lg border border-border bg-card px-2.5 py-1.5 font-mono text-[12px] text-text focus:border-accent"
+                />
+              </label>
+              <label className="block">
+                <span className="font-mono text-[11px] text-text-3">美/港/Crypto 单笔参考 ($)</span>
+                <input
+                  type="number"
+                  min={50}
+                  step={100}
+                  value={pushDraft.default_order_amount_usd}
+                  onChange={(e) =>
+                    setPushDraft((prev) =>
+                      prev ? { ...prev, default_order_amount_usd: Math.max(50, Number(e.target.value) || 1000) } : prev
+                    )
+                  }
+                  className="mt-1 w-full rounded-lg border border-border bg-card px-2.5 py-1.5 font-mono text-[12px] text-text focus:border-accent"
+                />
+              </label>
+            </div>
+          </div>
+        </ObsidianModal>
+      )}
 
       {/* Bulk Action Confirmation Modal */}
       {confirmBulk && (

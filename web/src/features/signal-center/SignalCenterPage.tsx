@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { AlertTriangle, Archive, ArrowRight, Eye, Radio } from "lucide-react";
+import { AlertTriangle, Archive, ArrowRight, Eye, Radio, Send } from "lucide-react";
 import CountUp from "@/components/CountUp";
 import { ObsidianDrawer } from "@/components/shell/ObsidianDrawer";
 import { PageHeader } from "@/components/shell/PageHeader";
@@ -12,6 +12,7 @@ import { formatStatusCn } from "@/lib/format";
 import {
   useObservePaper,
   usePublishToStrategy,
+  usePushSignalOrderTicket,
   useSignalArchive,
   useSignalDetail,
   useSignalNextActions,
@@ -408,6 +409,7 @@ function SignalDetailDrawer({ signalId, onClose }: { signalId: string; onClose: 
   const archive = useSignalArchive();
   const publish = usePublishToStrategy();
   const observe = useObservePaper();
+  const pushTicket = usePushSignalOrderTicket();
   const [msg, setMsg] = useState("");
 
   const d = detail as Record<string, unknown> | undefined;
@@ -463,7 +465,12 @@ function SignalDetailDrawer({ signalId, onClose }: { signalId: string; onClose: 
     }
   };
 
-  const pending = transition.isPending || archive.isPending || publish.isPending || observe.isPending;
+  const pending =
+    transition.isPending ||
+    archive.isPending ||
+    publish.isPending ||
+    observe.isPending ||
+    pushTicket.isPending;
 
   return (
     <ObsidianDrawer
@@ -474,22 +481,60 @@ function SignalDetailDrawer({ signalId, onClose }: { signalId: string; onClose: 
       title={d ? `${String(d.symbol ?? "—")} · ${directionLabel(String(d.direction ?? ""))}` : "信号详情"}
       subtitle={d ? `状态：${signalStatusLabel(status)} · 来源：${sourceLabel(String(d.source_type ?? "—"))}` : undefined}
       footer={
-        actions && actions.next_actions.length > 0 ? (
-          <div className="flex w-full flex-wrap gap-2">
-            {actions.next_actions.map((a) => (
-              <VoltButton
-                key={a.type}
-                size="sm"
-                variant={a.type === "reject" ? "danger" : a.type === "archive" ? "secondary" : "primary"}
-                disabled={!a.enabled || pending}
-                onClick={() => doAction(a.type)}
-                icon={a.type === "archive" ? <Archive /> : a.type === "observe_in_dryrun" ? <Eye /> : <ArrowRight />}
-              >
-                {a.label}
-              </VoltButton>
-            ))}
-          </div>
-        ) : undefined
+        <div className="flex w-full flex-wrap items-center justify-between gap-2">
+          <VoltButton
+            size="sm"
+            variant="secondary"
+            disabled={pending}
+            icon={<Send className="size-3.5" />}
+            onClick={() => {
+              setMsg("");
+              pushTicket.mutate(
+                { signalId },
+                {
+                  onSuccess: (res) => {
+                    const t = res.ticket;
+                    const px = t.limit_price != null ? `${t.currency_symbol}${t.limit_price}` : "参考现价";
+                    const summary = `${t.symbol} ${t.side_label} · 挂单 ${px} × ${t.qty_label}`;
+                    setMsg(
+                      res.sent
+                        ? `已推送挂单指令：${summary}`
+                        : `已生成站内挂单指令（未绑定外部推送渠道）：${summary}`
+                    );
+                    notify(
+                      res.sent ? "挂单指令已推送" : "挂单指令已写入站内通知",
+                      summary,
+                      res.sent ? "bull" : "amber"
+                    );
+                  },
+                  onError: (e) => {
+                    const text = e instanceof Error ? e.message : "推送失败";
+                    setMsg(text);
+                    notify("挂单指令推送失败", text, "bear");
+                  },
+                }
+              );
+            }}
+          >
+            {pushTicket.isPending ? "推送中…" : "推送挂单指令"}
+          </VoltButton>
+          {actions && actions.next_actions.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {actions.next_actions.map((a) => (
+                <VoltButton
+                  key={a.type}
+                  size="sm"
+                  variant={a.type === "reject" ? "danger" : a.type === "archive" ? "secondary" : "primary"}
+                  disabled={!a.enabled || pending}
+                  onClick={() => doAction(a.type)}
+                  icon={a.type === "archive" ? <Archive /> : a.type === "observe_in_dryrun" ? <Eye /> : <ArrowRight />}
+                >
+                  {a.label}
+                </VoltButton>
+              ))}
+            </div>
+          )}
+        </div>
       }
     >
       <div className="space-y-4">

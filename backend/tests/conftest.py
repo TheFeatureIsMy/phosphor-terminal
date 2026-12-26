@@ -168,6 +168,7 @@ def client(test_engine, monkeypatch):
     import asyncio
 
     from app.services.workstation_schedulers import (
+        DailyOrderDigestScheduler,
         ManipulationWatcherScheduler,
         MarketScannerScheduler,
         PaperSignalMarkToMarketScheduler,
@@ -188,6 +189,7 @@ def client(test_engine, monkeypatch):
     monkeypatch.setattr(ScheduledAgentRunner, "start", _noop_start)
     monkeypatch.setattr(MarketScannerScheduler, "start", _noop_start)
     monkeypatch.setattr(PaperSignalMarkToMarketScheduler, "start", _noop_start)
+    monkeypatch.setattr(DailyOrderDigestScheduler, "start", _noop_start)
     monkeypatch.setattr("app.main.run_binance_ticker_stream", _noop_ticker)
     # BackgroundLoops imported the function into its own module namespace.
     monkeypatch.setattr("app.runtime_loops.run_binance_ticker_stream", _noop_ticker)

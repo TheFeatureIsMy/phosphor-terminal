@@ -437,6 +437,20 @@ class MarketScannerService:
             )
             paper_id = str(pos.id)
 
+        try:
+            from app.services.order_ticket_notifier import trigger_signal_order_push_sync
+
+            payload = sig_svc._repo.get_payload(sig.id)
+            trigger_signal_order_push_sync(
+                db,
+                sig,
+                payload,
+                tenant_id=tenant_id,
+                entry_price=hit.price if hit.price and hit.price > 0 else None,
+            )
+        except Exception:
+            pass
+
         return {
             "hit_id": str(hit.id),
             "signal_id": str(sig.id),

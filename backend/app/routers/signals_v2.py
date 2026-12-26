@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.security.deps import get_current_tenant_id
+from app.services.order_ticket_notifier import push_signal_order_ticket
 from app.services.paper_signal_service import PaperSignalService
 from app.services.signal_service import SignalService
 from app.schemas.signal_v2 import (
@@ -33,6 +34,11 @@ class ObservePaperRequest(BaseModel):
 class ClosePaperRequest(BaseModel):
     exit_price: float | None = None
     reason: str = "manual_close"
+
+
+class PushOrderTicketRequest(BaseModel):
+    channels: list[str] | None = None
+    entry_price: float | None = None
 
 
 @router.get("/paper-positions")
@@ -74,9 +80,24 @@ def get_signal_source_stats(
 
 
 @router.post("", status_code=201, response_model=SignalSummary)
-def create_signal(body: SignalCreate, db: Session = Depends(get_db)):
+async def create_signal(
+    body: SignalCreate,
+    db: Session = Depends(get_db),
+    tenant_raw: str | None = Depends(get_current_tenant_id),
+):
     svc = SignalService(db)
     signal = svc.create_signal(body.model_dump())
+    try:
+        payload = svc._repo.get_payload(signal.id)
+        await push_signal_order_ticket(
+            db,
+            signal,
+            payload,
+            tenant_id=_tenant_int(tenant_raw),
+            force=False,
+        )
+    except Exception:
+        pass
     db.commit()
     return signal
 
@@ -195,6 +216,32 @@ def aggregate_signals(body: SignalAggregateRequest, db: Session = Depends(get_db
     svc = SignalService(db)
     result = svc.aggregate(symbols=body.symbols, group_by=body.group_by)
     return result
+
+
+@router.post("/{signal_id}/push-order-ticket")
+async def push_signal_ticket(
+    signal_id: uuid.UUID,
+    body: PushOrderTicketRequest | None = None,
+    db: Session = Depends(get_db),
+    tenant_raw: str | None = Depends(get_current_tenant_id),
+):
+    """Build a structured manual order ticket for this signal and push via chosen notification channels."""
+    svc = SignalService(db)
+    sig = svc._repo.get_by_id(signal_id)
+    if sig is None:
+        raise HTTPException(status_code=404, detail="Signal not found")
+    payload = svc._repo.get_payload(signal_id)
+    res = await push_signal_order_ticket(
+        db,
+        sig,
+        payload,
+        tenant_id=_tenant_int(tenant_raw),
+        channels=body.channels if body else None,
+        entry_price=body.entry_price if body else None,
+        force=True,
+    )
+    db.commit()
+    return res
 
 
 @router.get("/{signal_id}/next-actions")

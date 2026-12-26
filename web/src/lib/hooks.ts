@@ -798,6 +798,71 @@ export function useCancelBrokerOrder() {
   });
 }
 
+export function useSignalPushConfig() {
+  return useQuery({
+    placeholderData: keepPreviousData,
+    queryKey: ["brokers", "signal-push-config"],
+    queryFn: () =>
+      api.get<import("./types").SignalPushConfigResponse>("/api/v2/brokers/signal-push/config"),
+  });
+}
+
+export function useUpdateSignalPushConfig() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Partial<import("./types").SignalPushConfig>) =>
+      api.put<import("./types").SignalPushConfigResponse>("/api/v2/brokers/signal-push/config", body),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["brokers"] });
+    },
+  });
+}
+
+export function useSendSignalDigest() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body?: { hours?: number; channels?: string[] }) =>
+      api.post<{
+        date: string;
+        ticket_count: number;
+        title: string;
+        sent: boolean;
+        deliveries: Array<{ provider: string; ok: boolean; error?: string }>;
+      }>("/api/v2/brokers/signal-push/send-digest", body ?? {}),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["notifications"] });
+      void qc.invalidateQueries({ queryKey: ["brokers"] });
+    },
+  });
+}
+
+export function usePushSignalOrderTicket() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      signalId,
+      channels,
+      entryPrice,
+    }: {
+      signalId: string;
+      channels?: string[];
+      entryPrice?: number;
+    }) =>
+      api.post<{
+        sent: boolean;
+        inbox_recorded: boolean;
+        ticket: import("./types").ManualOrderTicket;
+        deliveries: Array<{ provider: string; ok: boolean; error?: string }>;
+      }>(`/api/v2/signals/${encodeURIComponent(signalId)}/push-order-ticket`, {
+        ...(channels ? { channels } : {}),
+        ...(entryPrice ? { entry_price: entryPrice } : {}),
+      }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["notifications"] });
+    },
+  });
+}
+
 export function useDeployFutuOpenD() {
   return useMutation({
     mutationFn: (body?: { login_account?: string; login_pwd_md5?: string; port?: number; dry_run?: boolean }) =>

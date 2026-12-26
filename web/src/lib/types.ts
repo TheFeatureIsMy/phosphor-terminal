@@ -813,9 +813,81 @@ export interface BrokerStatusItem {
   mode: string;
 }
 
+export interface MarketExecutionCapability {
+  market_id: "crypto" | "us_stock" | "hk_stock" | "a_share" | string;
+  label: string;
+  auto_trade_supported: boolean;
+  retail_access: "direct_api" | "broker_api" | "broker_gateway" | "signal_push_only" | string;
+  recommended_brokers: string[];
+  currency: string;
+  currency_symbol: string;
+  lot_size: number;
+  summary: string;
+  has_auto_broker: boolean;
+  active_mode: "auto_broker" | "signal_push" | string;
+  mode_label: string;
+  push_enabled: boolean;
+  push_channels: string[];
+}
+
+export interface SignalPushConfig {
+  enabled: boolean;
+  mode: "instant" | "daily" | "instant_and_daily" | "off";
+  daily_time_utc8: string;
+  channels: string[];
+  markets: string[];
+  only_when_no_auto_broker: boolean;
+  default_order_amount_cny: number;
+  default_order_amount_usd: number;
+  last_daily_sent_date: string | null;
+}
+
+export interface NotificationChannelSummary {
+  id: number;
+  provider_name: string;
+  status: string;
+  ready: boolean;
+  dry_run?: boolean;
+}
+
+export interface SignalPushConfigResponse {
+  config: SignalPushConfig;
+  notification_channels: NotificationChannelSummary[];
+  market_capabilities: MarketExecutionCapability[];
+}
+
+export interface ManualOrderTicket {
+  signal_id: string;
+  symbol: string;
+  market_id: string;
+  market_label: string;
+  side: "buy" | "sell";
+  side_label: string;
+  order_type: "limit" | "market";
+  order_type_label: string;
+  reference_price: number | null;
+  limit_price: number | null;
+  stop_loss: number | null;
+  take_profit: number | null;
+  suggested_qty: number | null;
+  qty_label: string;
+  currency: string;
+  currency_symbol: string;
+  estimated_amount: number;
+  confidence: number | null;
+  score: number | null;
+  source_name: string;
+  reasoning: string;
+  execution_notes: string[];
+  created_at: string | null;
+}
+
 export interface BrokerStatusResponse {
   brokers: BrokerStatusItem[];
   market_routes: Record<string, BrokerRouteEntry | null>;
+  market_capabilities?: MarketExecutionCapability[];
+  signal_push?: SignalPushConfig;
+  notification_channels?: NotificationChannelSummary[];
 }
 
 export interface BrokerAccountSummary {
