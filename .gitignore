@@ -55,7 +55,7 @@ canvas-web/dist/
 **/__pycache__/
 .superpowers/
 .agents/
-skills/
+/skills/
 .claude/worktrees/
 
 # web/ (Tauri + Vite) build artifacts
