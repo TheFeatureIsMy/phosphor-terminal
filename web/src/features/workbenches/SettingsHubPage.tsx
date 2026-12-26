@@ -1,7 +1,7 @@
 import { lazy, Suspense, useMemo } from "react";
 import { WorkbenchEmbedProvider } from "@/components/shell/WorkbenchSection";
 import { useAdminProviders, useSystemServices } from "@/lib/hooks";
-import { ALL_PROVIDER_SCHEMAS } from "@/lib/provider-schemas";
+import { ALL_PROVIDER_SCHEMAS, LEGACY_PROVIDER_SCHEMAS } from "@/lib/provider-schemas";
 import { SettingsTopBar, type SettingsTabId } from "./SettingsTopBar";
 import { useUrlTab } from "./WorkbenchTabs";
 
@@ -41,15 +41,22 @@ export default function SettingsHubPage() {
   const { data: providers } = useAdminProviders();
   const { data: liveServices } = useSystemServices();
 
-  const configuredCount = useMemo(() => {
+  const { configuredCount, totalSchemas } = useMemo(() => {
     const rows = providers ?? [];
-    return ALL_PROVIDER_SCHEMAS.filter((schema) => {
+    const activeLegacy = LEGACY_PROVIDER_SCHEMAS.filter((schema) =>
+      rows.some(
+        (r) => String(r.category) === schema.category && String(r.provider_name) === schema.name
+      )
+    );
+    const catalog = [...ALL_PROVIDER_SCHEMAS, ...activeLegacy];
+    const configured = catalog.filter((schema) => {
       const row = rows.find(
         (r) => String(r.category) === schema.category && String(r.provider_name) === schema.name
       );
       if (!row || row.enabled === false) return false;
       return schema.credentialFields.length === 0 || row.credential_status === "configured";
     }).length;
+    return { configuredCount: configured, totalSchemas: catalog.length };
   }, [providers]);
 
   const totalServices = liveServices?.length ?? 0;
@@ -63,7 +70,7 @@ export default function SettingsHubPage() {
         activeTab={tab as SettingsTabId}
         onChangeTab={(next) => setTab(next)}
         configuredCount={configuredCount}
-        totalSchemas={ALL_PROVIDER_SCHEMAS.length}
+        totalSchemas={totalSchemas}
         healthyServices={healthyServices}
         totalServices={totalServices}
       />

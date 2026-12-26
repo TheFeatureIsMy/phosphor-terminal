@@ -21,7 +21,7 @@ import {
   Trash2,
   Zap,
 } from "lucide-react";
-import { AnimatedNumber, SpringPillTabs } from "@/components/clarity/MotionPrimitives";
+import { SpringPillTabs } from "@/components/clarity/MotionPrimitives";
 import { ObsidianDrawer } from "@/components/shell/ObsidianDrawer";
 import { ObsidianModal } from "@/components/shell/ObsidianModal";
 import { PageHeader } from "@/components/shell/PageHeader";
@@ -46,6 +46,8 @@ import {
   CATEGORY_LABELS,
   CONNECTION_GROUPS,
   CONNECTION_META,
+  LEGACY_PROVIDER_SCHEMAS,
+  findProviderSchema,
   type FieldDef,
   type ProviderSchema,
 } from "@/lib/provider-schemas";
@@ -73,12 +75,12 @@ const FALLBACK_PURPOSE: Record<string, string> = {
 };
 
 const GROUP_BENEFITS: Record<string, string> = {
-  trade: "交易执行通道 · 同市场配多家时以显式「主力」路由下单，其余保持备选对账。",
-  market: "行情主备链 · 系统按 Priority 权重与健康延迟自动瀑布降级（主源 → 东财/公开兜底）。",
-  feed: "多源情报并行 · 财联社、Finnhub、Tiingo 与 X 社交信号并行抓取后去重融合。",
-  chain: "链上资金取证 · 巨鲸动向与交易所净流入汇总进入操纵雷达 C 层证据。",
-  notify: "全通道并行广播 · 告警和实盘成交通知同步推送至所有已启用的终端群聊。",
-  model: "大模型角色分工 · 支持指定快扫、深度推理与故障自动备胎模型。",
+  model: "全站 AI 唯一必配项 · 任选 1 个模型即解锁策略生成、投研辩论与智能诊断；新手推荐 OpenRouter 一键授权。",
+  trade: "实盘 / 模拟交易通道 · 仅需自动下单或同步持仓时接入；建议先用模拟盘验证，API 切勿开通提现权限。",
+  market: "核心行情源 · A 股 / 港股 / 美股基础行情已内置东财与公开源免配即用；下方 4 项 Crypto 公开源均免密钥。",
+  feed: "权威快讯与情绪 · 前 3 项免密钥开箱即用（东方财富 7×24、CoinTelegraph、恐慌指数）；Finnhub 按需补充美股新闻。",
+  chain: "链上资金取证 · DefiLlama + Mempool 免密钥已覆盖主流 TVL 与 BTC 链上状态；Glassnode 为机构级进阶选配。",
+  notify: "实时告警广播 · 策略命中与风控熔断秒级触达；国内首选企业微信（个人微信直收）或钉钉，海外推荐 Telegram。",
 };
 
 const DRAFT_PREFIX = "alphaloop:provider-draft:";
@@ -208,19 +210,16 @@ export default function ConnectionsPage() {
     );
   }, [params, setParams, oauthExchange]);
 
-  const totalConfigured = useMemo(
-    () =>
-      ALL_PROVIDER_SCHEMAS.filter((schema) => {
-        const match = rowsFor(schema, rows)[0];
-        return isConfiguredRow(schema, match);
-      }).length,
-    [rows],
-  );
+  // 默认只展示必要且权威的 25 个核心源；若数据库里已有历史/扩展连接，自动并入以便继续管理或移除
+  const catalogSchemas = useMemo(() => {
+    const legacyInUse = LEGACY_PROVIDER_SCHEMAS.filter((schema) => rowsFor(schema, rows).length > 0);
+    return [...ALL_PROVIDER_SCHEMAS, ...legacyInUse];
+  }, [rows]);
 
   const visible = useMemo(() => {
     const spec = CONNECTION_GROUPS.find((g) => g.id === group)!;
     const q = query.trim().toLowerCase();
-    return ALL_PROVIDER_SCHEMAS.filter((schema) => {
+    return catalogSchemas.filter((schema) => {
       if (!spec.categories.includes(schema.category)) return false;
       const existing = rowsFor(schema, rows)[0];
       const configured = isConfiguredRow(schema, existing);
@@ -236,7 +235,7 @@ export default function ConnectionsPage() {
       if (actA !== actB) return actB - actA;
       return spec.categories.indexOf(a.category) - spec.categories.indexOf(b.category);
     });
-  }, [group, query, statusFilter, rows]);
+  }, [group, query, statusFilter, rows, catalogSchemas]);
 
   const switchGroup = (id: string) => {
     setQuery("");
@@ -271,9 +270,7 @@ export default function ConnectionsPage() {
   const openRouteTarget = (targetGroup: string, item?: ProviderRoutingItem | null) => {
     switchGroup(targetGroup);
     if (item) {
-      const schema = ALL_PROVIDER_SCHEMAS.find(
-        (s) => s.category === item.category && s.name === item.provider_name,
-      );
+      const schema = findProviderSchema(item.category, item.provider_name);
       if (schema) setEditingSchema(schema);
     }
   };
@@ -281,9 +278,9 @@ export default function ConnectionsPage() {
   return (
     <div className="w-full space-y-5 px-5 py-5 pb-28 xl:px-7 2xl:px-8">
       <PageHeader
-        eyebrow="CONNECTIONS STUDIO · 多市场数据源中心"
+        eyebrow="CONNECTIONS STUDIO · 精选权威数据源"
         title="连接与多资产数据源"
-        subtitle="统一托管多市场券商、行情、情报与 AI 模型凭据，按租户加密落盘。"
+        subtitle="仅保留必要与权威的主流连接：选 1 个 AI 模型即可开箱，行情 / 快讯 / 链上免密钥源默认可用，实盘与推送按需接入。"
         trailing={
           <div className="flex flex-wrap items-center gap-2">
             <VoltButton
@@ -446,7 +443,7 @@ export default function ConnectionsPage() {
         {CONNECTION_GROUPS.map((item) => {
           const Icon = GROUP_ICONS[item.id] ?? Zap;
           const active = item.id === group;
-          const schemasInGroup = ALL_PROVIDER_SCHEMAS.filter((s) => item.categories.includes(s.category));
+          const schemasInGroup = catalogSchemas.filter((s) => item.categories.includes(s.category));
           const count = schemasInGroup.filter((s) => isConfiguredRow(s, rowsFor(s, rows)[0])).length;
           const total = schemasInGroup.length;
           const pct = total > 0 ? Math.round((count / total) * 100) : 0;
@@ -655,6 +652,7 @@ function ConnectionCard({
   const badge = statusBadge(schema, existing, matches.length);
   const chip = summaryChip(schema, existing);
   const configured = badge.text === "已配置";
+  const isZeroKey = schema.credentialFields.length === 0;
   const isPrimary = Boolean(existing?.is_active);
   const latency = existing?.latency_ms != null ? Number(existing.latency_ms) : null;
 
@@ -721,6 +719,25 @@ function ConnectionCard({
                   <span className="rounded bg-surface px-1.5 py-0.5 font-mono text-[11px] text-text-3">
                     {CATEGORY_LABELS[schema.category] ?? schema.category}
                   </span>
+                  {schema.badge && (
+                    <span
+                      className={cn(
+                        "rounded px-1.5 py-0.5 font-mono text-[10.5px] font-medium",
+                        schema.badge.tone === "recommended"
+                          ? "border border-accent/35 bg-accent-soft text-accent-text"
+                          : schema.badge.tone === "free"
+                          ? "border border-bull/30 bg-bull-soft text-bull"
+                          : "border border-border bg-surface text-text-2",
+                      )}
+                    >
+                      {schema.badge.text}
+                    </span>
+                  )}
+                  {schema.legacy && (
+                    <span className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10.5px] text-text-3">
+                      已保留扩展
+                    </span>
+                  )}
                 </div>
                 <div className="mt-1 flex flex-wrap items-center gap-1.5">
                   {isPrimary && (
@@ -790,7 +807,9 @@ function ConnectionCard({
                 <ExternalLink className="size-3 shrink-0" />
               </a>
             ) : (
-              <span className="font-mono text-[11px] text-text-3">本地密钥加密托管</span>
+              <span className="font-mono text-[11px] text-text-3">
+                {isZeroKey ? "免密钥 · 权威公开源" : "本地密钥加密托管"}
+              </span>
             )}
           </div>
 
@@ -826,7 +845,7 @@ function ConnectionCard({
               onClick={onOpen}
               className={!existing ? "border-border-hover text-text hover:border-accent/55 hover:text-accent-text" : undefined}
             >
-              {existing ? "更换" : "填入"}
+              {existing ? "管理" : isZeroKey ? "启用" : "接入"}
             </VoltButton>
           </div>
         </div>
@@ -1317,7 +1336,7 @@ function BulkImportModal({
       maxWidth="max-w-[560px]"
       eyebrow="BULK IMPORT · 批量导入"
       title="粘贴 .env 或 JSON 一次配齐数据源"
-      subtitle="支持大模型、美港股券商（ALPACA_API_KEY / LONGPORT_*）、新闻（FINNHUB_API_KEY / TIINGO_API_KEY）及钉钉/企微 Webhook。"
+      subtitle="支持主流大模型（DEEPSEEK_API_KEY / OPENAI_API_KEY / ANTHROPIC_API_KEY）、交易（ALPACA_*）、美股新闻（FINNHUB_API_KEY）及企微/钉钉 Webhook。"
       footer={
         <>
           <VoltButton size="sm" variant="secondary" onClick={onClose}>
@@ -1340,7 +1359,7 @@ function BulkImportModal({
             type="button"
             onClick={() =>
               setRawText(
-                "DEEPSEEK_API_KEY=sk-...\nXAI_API_KEY=xai-...\nALPACA_API_KEY=PK...\nALPACA_API_SECRET=...\nFINNHUB_API_KEY=...\nDINGTALK_WEBHOOK=https://oapi.dingtalk.com/robot/send?access_token=...",
+                "DEEPSEEK_API_KEY=sk-...\nOPENAI_API_KEY=sk-...\nALPACA_API_KEY=PK...\nALPACA_API_SECRET=...\nFINNHUB_API_KEY=...\nWECOM_WEBHOOK=https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=...",
               )
             }
             className="rounded-md border border-border bg-surface px-2.5 py-1 font-mono text-[11px] text-text-2 hover:border-accent/50 hover:text-text"
@@ -1352,7 +1371,7 @@ function BulkImportModal({
           rows={8}
           value={rawText}
           onChange={(e) => setRawText(e.target.value)}
-          placeholder={"DEEPSEEK_API_KEY=sk-...\nALPACA_API_KEY=PK...\nALPACA_API_SECRET=...\nDINGTALK_WEBHOOK=https://..."}
+          placeholder={"DEEPSEEK_API_KEY=sk-...\nALPACA_API_KEY=PK...\nALPACA_API_SECRET=...\nWECOM_WEBHOOK=https://..."}
           className="w-full rounded-xl border border-border bg-surface p-3 font-mono text-[12px] text-text focus:border-accent/60"
         />
         {err && <p className="font-mono text-[12px] text-bear">{err}</p>}
