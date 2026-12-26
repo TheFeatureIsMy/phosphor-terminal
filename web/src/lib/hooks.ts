@@ -63,6 +63,8 @@ import type {
   SignalCandidateResponse,
   StrategyDraftResponse,
   FactorMeta,
+  QlibAlpha158RankResponse,
+  QlibStatusResponse,
   RagDocument,
   ShadowWindowRow,
 } from "./types";
@@ -1588,6 +1590,26 @@ export function useRunFactorResearch() {
   });
 }
 
+export function useQlibStatus() {
+  return useQuery({
+    queryKey: ["factors", "qlib", "status"],
+    queryFn: () => api.get<QlibStatusResponse>("/api/factors/qlib/status"),
+    staleTime: 60_000,
+  });
+}
+
+export function useRunQlibAlpha158Rank() {
+  return useMutation({
+    mutationFn: (body: {
+      universe: string[];
+      market?: string;
+      period?: string;
+      forward_days?: number;
+      train_ratio?: number;
+    }) => api.post<QlibAlpha158RankResponse>("/api/factors/qlib/alpha158-rank", body),
+  });
+}
+
 export function useUploadRagDocument() {
   const qc = useQueryClient();
   return useMutation({
@@ -1608,6 +1630,36 @@ export function useUploadRagDocument() {
       }
       return (await res.json()) as Record<string, unknown>;
     },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["rag", "knowledge"] }),
+  });
+}
+
+export function useCreateRagNote() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { title: string; content: string; category?: string }) =>
+      api.post<Record<string, unknown>>("/api/rag/notes", body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["rag", "knowledge"] }),
+  });
+}
+
+export function useDeleteRagDocument() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (docId: number | string) =>
+      api.del<Record<string, unknown>>(`/api/rag/knowledge/${docId}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["rag", "knowledge"] }),
+  });
+}
+
+export function useSyncRagReflections() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (limit: number = 15) =>
+      api.post<{ synced: number; doc_id?: number | null; filename?: string | null; message?: string }>(
+        "/api/rag/sync-reflections",
+        { limit }
+      ),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["rag", "knowledge"] }),
   });
 }

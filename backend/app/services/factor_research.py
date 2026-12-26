@@ -206,6 +206,74 @@ def liquidation_pressure(
 
 
 # ---------------------------------------------------------------------------
+# Qlib Alpha158 Core Factors (10 high-signal cross-sectional features)
+# ---------------------------------------------------------------------------
+
+
+def alpha158_kmid(open: pd.Series, close: pd.Series) -> pd.Series:
+    """Qlib Alpha158 KMID: intraday body return (close - open) / open."""
+    return (close - open) / open.replace(0, np.nan)
+
+
+def alpha158_klen(open: pd.Series, high: pd.Series, low: pd.Series) -> pd.Series:
+    """Qlib Alpha158 KLEN: normalized bar amplitude (high - low) / open."""
+    return (high - low) / open.replace(0, np.nan)
+
+
+def alpha158_ksft(
+    open: pd.Series, high: pd.Series, low: pd.Series, close: pd.Series
+) -> pd.Series:
+    """Qlib Alpha158 KSFT: close shift relative to midpoint (2*close - high - low) / open."""
+    return (2.0 * close - high - low) / open.replace(0, np.nan)
+
+
+def alpha158_roc20(close: pd.Series, window: int = 20) -> pd.Series:
+    """Qlib Alpha158 ROC20: 20-bar rate of change."""
+    return close.pct_change(window)
+
+
+def alpha158_rsv20(
+    high: pd.Series, low: pd.Series, close: pd.Series, window: int = 20
+) -> pd.Series:
+    """Qlib Alpha158 RSV20: close position within rolling N-bar high/low channel."""
+    rolling_low = low.rolling(window).min()
+    rolling_high = high.rolling(window).max()
+    span = (rolling_high - rolling_low).replace(0, np.nan)
+    return (close - rolling_low) / span
+
+
+def alpha158_ma_ratio20(close: pd.Series, window: int = 20) -> pd.Series:
+    """Qlib Alpha158 MA20 deviation: MA(close, 20) / close - 1."""
+    return close.rolling(window).mean() / close.replace(0, np.nan) - 1.0
+
+
+def alpha158_std20(close: pd.Series, window: int = 20) -> pd.Series:
+    """Qlib Alpha158 STD20: rolling 20-bar price dispersion normalized by close."""
+    return close.rolling(window).std() / close.replace(0, np.nan)
+
+
+def alpha158_corr_pv20(
+    close: pd.Series, volume: pd.Series, window: int = 20
+) -> pd.Series:
+    """Qlib Alpha158 CORR20: rolling correlation between close and log(volume + 1)."""
+    log_vol = np.log1p(volume.clip(lower=0))
+    return close.rolling(window).corr(log_vol)
+
+
+def alpha158_vstd20(volume: pd.Series, window: int = 20) -> pd.Series:
+    """Qlib Alpha158 VSTD20: rolling volume dispersion normalized by volume mean."""
+    vmean = volume.rolling(window).mean().replace(0, np.nan)
+    return volume.rolling(window).std() / vmean
+
+
+def alpha158_imxd20(high: pd.Series, low: pd.Series, window: int = 20) -> pd.Series:
+    """Qlib Alpha158 IMXD20: (argmax(high, N) - argmin(low, N)) / N trend impulse."""
+    imax = high.rolling(window).apply(lambda x: float(np.argmax(x)), raw=True)
+    imin = low.rolling(window).apply(lambda x: float(np.argmin(x)), raw=True)
+    return (imax - imin) / float(window)
+
+
+# ---------------------------------------------------------------------------
 # Factor Registry
 # ---------------------------------------------------------------------------
 
@@ -233,6 +301,17 @@ FACTOR_REGISTRY: dict[str, Callable[..., pd.Series]] = {
     "funding_rate_momentum": funding_rate_momentum,
     "open_interest_change": open_interest_change,
     "liquidation_pressure": liquidation_pressure,
+    # Qlib Alpha158 Core
+    "alpha158_kmid": alpha158_kmid,
+    "alpha158_klen": alpha158_klen,
+    "alpha158_ksft": alpha158_ksft,
+    "alpha158_roc20": alpha158_roc20,
+    "alpha158_rsv20": alpha158_rsv20,
+    "alpha158_ma_ratio20": alpha158_ma_ratio20,
+    "alpha158_std20": alpha158_std20,
+    "alpha158_corr_pv20": alpha158_corr_pv20,
+    "alpha158_vstd20": alpha158_vstd20,
+    "alpha158_imxd20": alpha158_imxd20,
 }
 
 # Maps factor name to the columns it needs from OHLCV data.
@@ -256,6 +335,16 @@ _FACTOR_INPUTS: dict[str, list[str]] = {
     "funding_rate_momentum": ["funding_rates"],
     "open_interest_change": ["open_interest"],
     "liquidation_pressure": ["long_liqs", "short_liqs"],
+    "alpha158_kmid": ["open", "close"],
+    "alpha158_klen": ["open", "high", "low"],
+    "alpha158_ksft": ["open", "high", "low", "close"],
+    "alpha158_roc20": ["close"],
+    "alpha158_rsv20": ["high", "low", "close"],
+    "alpha158_ma_ratio20": ["close"],
+    "alpha158_std20": ["close"],
+    "alpha158_corr_pv20": ["close", "volume"],
+    "alpha158_vstd20": ["volume"],
+    "alpha158_imxd20": ["high", "low"],
 }
 
 
@@ -610,6 +699,44 @@ class StubFactorBackend:
         )
 
 
+def _rows_to_ohlcv_df(data: list[Any]) -> pd.DataFrame:
+    """Normalize dict rows or CCXT/Binance list rows into a date-indexed OHLCV DataFrame."""
+    if not data:
+        return pd.DataFrame()
+    first = data[0]
+    if isinstance(first, dict):
+        df = pd.DataFrame(data)
+    elif isinstance(first, (list, tuple)):
+        rows = []
+        for r in data:
+            if len(r) >= 5:
+                rows.append(
+                    {
+                        "timestamp": r[0],
+                        "open": float(r[1]),
+                        "high": float(r[2]),
+                        "low": float(r[3]),
+                        "close": float(r[4]),
+                        "volume": float(r[5]) if len(r) > 5 else 0.0,
+                    }
+                )
+        df = pd.DataFrame(rows)
+    else:
+        return pd.DataFrame()
+    for col in ("open", "high", "low", "close", "volume"):
+        if col in df.columns:
+            df[col] = pd.to_numeric(df[col], errors="coerce")
+    if "timestamp" in df.columns:
+        ts = pd.to_numeric(df["timestamp"], errors="coerce")
+        if ts.notna().any():
+            unit = "ms" if float(ts.dropna().iloc[0]) > 1e11 else "s"
+            df["date"] = pd.to_datetime(ts, unit=unit, utc=True).dt.normalize().dt.tz_localize(None)
+        else:
+            df["date"] = pd.to_datetime(df["timestamp"], errors="coerce").dt.normalize()
+        df = df.dropna(subset=["date", "close"]).drop_duplicates(subset=["date"]).set_index("date").sort_index()
+    return df
+
+
 # ---------------------------------------------------------------------------
 # CryptoFactorBackend (real factor research)
 # ---------------------------------------------------------------------------
@@ -634,33 +761,45 @@ class CryptoFactorBackend:
         factor_name: str,
         period: str = "3M",
         forward_days: int = 1,
+        market: str = "crypto",
     ) -> FactorResult:
         if factor_name not in self.factor_registry:
             return FactorResult(
                 status="error",
                 factor_name=factor_name,
-                market="crypto",
+                market=market,
                 metrics={"error": f"Unknown factor: {factor_name}"},
             )
 
         try:
-            # 1. Fetch OHLCV for all symbols
+            # 1. Fetch OHLCV for all symbols (crypto primary + multi-market public klines fallback)
             limit = _period_to_limit(period)
             ohlcv_map: dict[str, pd.DataFrame] = {}
             for sym in universe:
-                data = await self.market_data.get_ohlcv(sym, "1d", limit)
+                data: Any = None
+                try:
+                    data = await self.market_data.get_ohlcv(sym, "1d", limit)
+                except Exception:
+                    data = None
+                if not data or len(data) <= 20:
+                    try:
+                        from app.services.research import report_builder
+
+                        public_rows = await report_builder.fetch_public_klines(sym, "1d")
+                        if public_rows and len(public_rows) > 20:
+                            data = public_rows[-limit:]
+                    except Exception:
+                        pass
                 if data and len(data) > 20:
-                    df = pd.DataFrame(data)
-                    if "timestamp" in df.columns:
-                        df["date"] = pd.to_datetime(df["timestamp"], unit="ms")
-                        df = df.set_index("date")
-                    ohlcv_map[sym] = df
+                    df = _rows_to_ohlcv_df(data)
+                    if len(df) > 20:
+                        ohlcv_map[sym] = df
 
             if len(ohlcv_map) < MIN_UNIVERSE_SIZE:
                 return FactorResult(
                     status="insufficient_data",
                     factor_name=factor_name,
-                    market="crypto",
+                    market=market,
                     metrics={
                         "error": f"Only {len(ohlcv_map)} symbols had data (need {MIN_UNIVERSE_SIZE})"
                     },
@@ -701,7 +840,7 @@ class CryptoFactorBackend:
                 return FactorResult(
                     status="insufficient_data",
                     factor_name=factor_name,
-                    market="crypto",
+                    market=market,
                     metrics={
                         "error": f"Only {len(factor_values)} symbols computed factor (need {MIN_UNIVERSE_SIZE})"
                     },
@@ -726,11 +865,12 @@ class CryptoFactorBackend:
 
             ic_ir = ic_mean / ic_std if ic_std > 0 else 0.0
             ls_sharpe = (ls_mean / ls_std * math.sqrt(TRADING_DAYS_PER_YEAR)) if ls_std > 0 else 0.0
+            ls_cum = float((1.0 + ls_rets.clip(-0.5, 0.5)).prod() - 1.0) if len(ls_rets) > 0 else 0.0
 
             return FactorResult(
                 status="ok",
                 factor_name=factor_name,
-                market="crypto",
+                market=market,
                 metrics={
                     "ic_mean": round(ic_mean, 4),
                     "ic_std": round(ic_std, 4),
@@ -739,6 +879,7 @@ class CryptoFactorBackend:
                     "rank_ic_std": round(rank_ic_std, 4),
                     "long_short_sharpe": round(ls_sharpe, 4),
                     "long_short_mean_return": round(ls_mean, 6),
+                    "long_short_return": round(ls_cum, 4),
                     "turnover_mean": round(to_mean, 4),
                     "ic_valid": ic_mean > 0.03,
                     "ic_ir_valid": ic_ir > 0.5,

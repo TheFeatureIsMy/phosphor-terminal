@@ -18,12 +18,15 @@ from app.services.factor_research import (
     out_of_sample_test,
     factor_decay_analysis,
 )
+from app.services.factor_qlib import QlibAdapter, QlibAlpha158Engine
 from app.services.market_data import market_data_service
 
 router = APIRouter(prefix="/api/factors", tags=["factor-research"])
 
 # Default backend: real market data; raise 503 on init failure (no silent stub fallback)
 _backend: Any = CryptoFactorBackend(market_data_service)
+_qlib_engine = QlibAlpha158Engine(market_data_service)
+_qlib_adapter = QlibAdapter(market_data_service)
 
 
 # ---------------------------------------------------------------------------
@@ -89,6 +92,21 @@ class RobustnessRequest(BaseModel):
     max_horizon: int = Field(30, ge=1, le=60, description="Max decay horizon in days")
 
 
+class QlibAlpha158RankRequest(BaseModel):
+    """Run Qlib Alpha158 + LightGBM out-of-sample cross-sectional ranking."""
+    market: str = "crypto"
+    universe: list[str] = Field(
+        default=[
+            "BTC/USDT", "ETH/USDT", "SOL/USDT", "BNB/USDT",
+            "XRP/USDT", "AVAX/USDT", "LINK/USDT", "SUI/USDT",
+        ],
+        description="List of multi-market symbols (crypto, A-share, HK, US)",
+    )
+    period: str = Field("6M", description="Lookback period: 3M, 6M, 1Y")
+    forward_days: int = Field(5, ge=1, le=20, description="Forward return horizon in bars")
+    train_ratio: float = Field(0.7, ge=0.5, le=0.85, description="Chronological train/test split")
+
+
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -112,12 +130,41 @@ _FACTOR_META: dict[str, dict[str, str]] = {
     "funding_rate_momentum": {"category": "crypto", "description": "Funding rate trend"},
     "open_interest_change": {"category": "crypto", "description": "Open interest rate of change"},
     "liquidation_pressure": {"category": "crypto", "description": "Net liquidation pressure"},
+    # Qlib Alpha158 Core
+    "alpha158_kmid": {"category": "qlib_alpha158", "description": "Qlib Alpha158 KMID · Intraday body return (Close-Open)/Open"},
+    "alpha158_klen": {"category": "qlib_alpha158", "description": "Qlib Alpha158 KLEN · Normalized K-bar amplitude (High-Low)/Open"},
+    "alpha158_ksft": {"category": "qlib_alpha158", "description": "Qlib Alpha158 KSFT · Closing pressure shift (2C-H-L)/Open"},
+    "alpha158_roc20": {"category": "qlib_alpha158", "description": "Qlib Alpha158 ROC20 · 20-bar price rate of change"},
+    "alpha158_rsv20": {"category": "qlib_alpha158", "description": "Qlib Alpha158 RSV20 · Close percentile inside 20-bar high/low channel"},
+    "alpha158_ma_ratio20": {"category": "qlib_alpha158", "description": "Qlib Alpha158 MA20 · Mean-reversion distance MA(20)/Close - 1"},
+    "alpha158_std20": {"category": "qlib_alpha158", "description": "Qlib Alpha158 STD20 · Rolling 20-bar normalized price dispersion"},
+    "alpha158_corr_pv20": {"category": "qlib_alpha158", "description": "Qlib Alpha158 CORR20 · 20-bar price vs log-volume correlation"},
+    "alpha158_vstd20": {"category": "qlib_alpha158", "description": "Qlib Alpha158 VSTD20 · 20-bar volume dispersion ratio"},
+    "alpha158_imxd20": {"category": "qlib_alpha158", "description": "Qlib Alpha158 IMXD20 · Time distance between 20-bar high and low"},
 }
 
 
 # ---------------------------------------------------------------------------
 # Endpoints
 # ---------------------------------------------------------------------------
+
+
+@router.get("/qlib/status")
+async def get_qlib_status() -> dict:
+    """Return status of the built-in Qlib Alpha158 + LightGBM engine."""
+    return _qlib_adapter.status()
+
+
+@router.post("/qlib/alpha158-rank")
+async def run_qlib_alpha158_rank(body: QlibAlpha158RankRequest) -> dict:
+    """Train a zero-lookahead Qlib Alpha158 + LightGBM model and rank the cross-sectional universe."""
+    return await _qlib_engine.run_cross_sectional_rank(
+        universe=body.universe,
+        market=body.market,
+        period=body.period,
+        forward_days=body.forward_days,
+        train_ratio=body.train_ratio,
+    )
 
 
 @router.post("/research")
@@ -128,6 +175,7 @@ async def run_factor_research(body: FactorResearchRequest) -> dict:
         factor_name=body.factor_name,
         period=body.period,
         forward_days=body.forward_days,
+        market=body.market,
     )
     return {
         "status": result.status,

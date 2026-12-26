@@ -1165,9 +1165,64 @@ export interface FactorMeta {
   description: string;
 }
 
+export interface QlibStatusResponse {
+  ready: boolean;
+  engine: string;
+  lightgbm_available: boolean;
+  pyqlib_native_available: boolean;
+  alpha158_feature_count: number;
+  supported_markets: string[];
+}
+
+export interface QlibFeatureImportance {
+  feature: string;
+  importance_pct: number;
+  description: string;
+}
+
+export interface QlibAssetRanking {
+  rank: number;
+  symbol: string;
+  predicted_return_pct: number;
+  z_score: number;
+  signal: "OVERWEIGHT" | "UNDERWEIGHT" | "NEUTRAL" | string;
+  last_close: number;
+  ret_20d_pct: number;
+  rsv20: number;
+  corr_pv20: number;
+}
+
+export interface QlibAlpha158RankResponse {
+  status: string;
+  engine: string;
+  pyqlib_native_available?: boolean;
+  market: string;
+  period?: string;
+  forward_days?: number;
+  universe_size?: number;
+  train_days?: number;
+  test_days?: number;
+  feature_count?: number;
+  message?: string;
+  metrics?: {
+    ic_mean: number;
+    ic_std: number;
+    ic_ir: number;
+    rank_ic_mean: number;
+    long_short_return: number;
+    long_short_sharpe: number;
+    ic_valid: boolean;
+    rank_ic_valid: boolean;
+  };
+  feature_importances?: QlibFeatureImportance[];
+  rankings?: QlibAssetRanking[];
+}
+
 export interface RagDocument {
   id: number | string;
   filename: string;
+  content_type?: string;
+  preview?: string;
   source?: string;
   chunks?: number;
   concepts?: number;

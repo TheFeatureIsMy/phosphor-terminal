@@ -566,7 +566,7 @@ class ResearchToolRegistry:
         if len(rows) < 25:
             return {"symbol": symbol, "available": False}, f"因子实验室样本不足（仅 {len(rows)} 根 K 线）"
 
-        close, _, _, vol = self._extract_ohlcv(rows)
+        close, high, low, vol = self._extract_ohlcv(rows)
 
         def _last(series: pd.Series) -> float | None:
             clean = series.dropna()
@@ -579,6 +579,11 @@ class ResearchToolRegistry:
         vp_div = _last(fr.volume_price_divergence(close, vol, 20))
         z = _last(fr.z_score(close, 20))
         hurst = _last(fr.hurst_exponent(close, min(60, max(20, len(close) - 5)))) if len(close) >= 35 else None
+        # Qlib Alpha158 microstructure signals
+        a158_rsv20 = _last(fr.alpha158_rsv20(high, low, close, 20))
+        a158_corr_pv20 = _last(fr.alpha158_corr_pv20(close, vol, 20))
+        a158_imxd20 = _last(fr.alpha158_imxd20(high, low, 20))
+        a158_std20 = _last(fr.alpha158_std20(close, 20))
 
         regime = "趋势市" if (hurst is not None and hurst > 0.55) else "均值回归/震荡" if (hurst is not None and hurst < 0.45) else "随机漫步/过渡"
         data = {
@@ -591,17 +596,22 @@ class ResearchToolRegistry:
             "volume_price_divergence": vp_div,
             "z_score_20": z,
             "hurst_exponent": hurst,
+            "alpha158_rsv20": a158_rsv20,
+            "alpha158_corr_pv20": a158_corr_pv20,
+            "alpha158_imxd20": a158_imxd20,
+            "alpha158_std20": a158_std20,
             "regime": regime,
         }
         summary = (
-            f"因子实验室测算：20期动量={mom_20}，动量加速={mom_acc}，Z-Score={z}，"
-            f"VWAP偏离={vwap_dev}，Hurst={hurst}（判定：{regime}）"
+            f"因子实验室+Qlib Alpha158 测算：20期动量={mom_20}，Z-Score={z}，"
+            f"Alpha158 RSV20={a158_rsv20} / 量价相关={a158_corr_pv20} / IMXD20={a158_imxd20}，"
+            f"Hurst={hurst}（判定：{regime}）"
         )
         return data, summary
 
     async def _tool_search_rag_knowledge(self, args: dict[str, Any]) -> tuple[dict[str, Any], str]:
         from app.models.ai import KnowledgeChunk, KnowledgeDocument
-        from app.routers.rag import _score_chunk
+        from app.services.rag_retrieval import rank_chunks_bm25
 
         query = str(args.get("query") or "").strip()
         top_k = max(1, min(int(args.get("top_k") or 4), 8))
@@ -615,24 +625,26 @@ class ResearchToolRegistry:
             chunk_q = chunk_q.filter(KnowledgeChunk.tenant_id == self._tenant_id)
 
         docs = {d.id: d.filename for d in doc_q.all()}
-        chunks = chunk_q.order_by(KnowledgeChunk.created_at.desc()).limit(300).all()
-        hits = []
-        for ch in chunks:
-            sc = _score_chunk(query, ch.content)
-            if sc > 0:
-                hits.append({
-                    "filename": docs.get(ch.document_id, "knowledge_doc"),
-                    "relevance": round(sc, 3),
-                    "excerpt": ch.content[:320],
-                })
-        hits.sort(key=lambda x: x["relevance"], reverse=True)
-        top_hits = hits[:top_k]
+        chunks = chunk_q.order_by(KnowledgeChunk.created_at.desc()).limit(600).all()
+        ranked = rank_chunks_bm25(
+            query,
+            [(ch, ch.content) for ch in chunks],
+            top_k=top_k,
+        )
+        top_hits = [
+            {
+                "filename": docs.get(ch.document_id, "knowledge_doc"),
+                "relevance": round(sc, 3),
+                "excerpt": ch.content[:360],
+            }
+            for ch, sc in ranked
+        ]
         summary = (
-            f"RAG 知识库命中 {len(top_hits)} 条私有文档片段（来源：{', '.join({h['filename'] for h in top_hits})}）"
+            f"RAG v2(BM25) 命中 {len(top_hits)} 条私有知识片段（来源：{', '.join({h['filename'] for h in top_hits})}）"
             if top_hits
             else "RAG 知识库暂无与当前标的/问题相关的私有文档"
         )
-        return {"query": query, "results": top_hits}, summary
+        return {"query": query, "retrieval_engine": "bm25_cjk_hybrid", "results": top_hits}, summary
 
     async def _tool_recall_past_decisions(self, args: dict[str, Any]) -> tuple[dict[str, Any], str]:
         from app.models.research_v2 import ResearchReport as ResearchReportModel
