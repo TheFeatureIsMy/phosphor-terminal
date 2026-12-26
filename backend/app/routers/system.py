@@ -254,3 +254,59 @@ async def get_service_status():
         "services": services,
         "checked_at": datetime.now(timezone.utc).isoformat(),
     }
+
+
+_PROCESS_STARTED_AT = datetime.now(timezone.utc)
+
+
+def _extract_image_tag(image_ref: str | None) -> str:
+    if not image_ref:
+        return "local"
+    if ":" in image_ref:
+        return image_ref.rsplit(":", 1)[-1]
+    return image_ref
+
+
+@router.get("/release-status")
+async def get_release_status():
+    """Return running backend release metadata plus live/last deploy progress from deploy-release.sh."""
+    import json
+    from pathlib import Path
+
+    now = datetime.now(timezone.utc)
+    uptime_s = max(0, int((now - _PROCESS_STARTED_AT).total_seconds()))
+    env_image = os.environ.get("APP_RELEASE_IMAGE") or "local"
+    status_path = Path(
+        os.environ.get("RELEASE_STATUS_FILE") or "/var/lib/alphaloop/deploy/release-status.json"
+    )
+
+    deploy_doc: dict | None = None
+    if status_path.is_file():
+        try:
+            parsed = json.loads(status_path.read_text(encoding="utf-8"))
+            if isinstance(parsed, dict):
+                deploy_doc = parsed
+        except Exception:
+            deploy_doc = None
+
+    active_image = (deploy_doc or {}).get("active_image") or env_image
+    history = (deploy_doc or {}).get("history") if isinstance((deploy_doc or {}).get("history"), list) else []
+
+    return {
+        "app_version": "2.5.0",
+        "backend_image": active_image,
+        "backend_tag": _extract_image_tag(active_image),
+        "started_at": _PROCESS_STARTED_AT.isoformat(),
+        "uptime_seconds": uptime_s,
+        "state": (deploy_doc or {}).get("state", "healthy"),
+        "phase": (deploy_doc or {}).get("phase", "running"),
+        "progress_pct": int((deploy_doc or {}).get("progress_pct", 100)),
+        "message": (deploy_doc or {}).get("message", "当前服务运行正常"),
+        "target_image": (deploy_doc or {}).get("target_image") or active_image,
+        "previous_image": (deploy_doc or {}).get("previous_image"),
+        "deploy_started_at": (deploy_doc or {}).get("started_at"),
+        "deploy_updated_at": (deploy_doc or {}).get("updated_at"),
+        "deploy_finished_at": (deploy_doc or {}).get("finished_at"),
+        "history": history[:8],
+        "checked_at": now.isoformat(),
+    }

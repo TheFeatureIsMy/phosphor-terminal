@@ -35,6 +35,24 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Notify DingTalk (Web Deploy Started)
+        if: ${{ github.ref == 'refs/heads/main' }}
+        working-directory: .
+        env:
+          DINGTALK_DEPLOY_WEBHOOK: ${{ secrets.DINGTALK_DEPLOY_WEBHOOK }}
+          DINGTALK_DEPLOY_SECRET: ${{ secrets.DINGTALK_DEPLOY_SECRET }}
+        run: |
+          SHORT_SHA="$(echo "${{ github.sha }}" | cut -c1-8)"
+          COMMIT_MSG="$(git log -1 --pretty=%s)"
+          RUN_URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          bash scripts/notify-dingtalk.sh \
+            "🟡 开始部署前端 (sha-${SHORT_SHA})" \
+            "### 🟡 开始部署前端（Cloudflare Pages）
+- **版本**：\`sha-${SHORT_SHA}\`
+- **提交**：${COMMIT_MSG}
+- **触发人**：${{ github.actor }}
+- **流水线**：[查看实时进度](${RUN_URL})"
+
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -50,6 +68,7 @@ jobs:
       - name: Typecheck & Production Build
         env:
           VITE_API_BASE: ${{ vars.VITE_API_BASE || 'https://api.novspaceai.xyz' }}
+          VITE_BUILD_SHA: ${{ github.sha }}
         run: npx tsc -b && npm run build
 
       - name: Deploy to Cloudflare Pages
@@ -60,3 +79,32 @@ jobs:
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: web
           command: pages deploy dist --project-name=${{ vars.CF_PAGES_PROJECT || 'alphaloop-web' }} --branch=${{ github.head_ref || github.ref_name }}
+
+      - name: Notify DingTalk (Web Deploy Result)
+        if: ${{ always() && github.ref == 'refs/heads/main' }}
+        working-directory: .
+        env:
+          DINGTALK_DEPLOY_WEBHOOK: ${{ secrets.DINGTALK_DEPLOY_WEBHOOK }}
+          DINGTALK_DEPLOY_SECRET: ${{ secrets.DINGTALK_DEPLOY_SECRET }}
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          SHORT_SHA="$(echo "${{ github.sha }}" | cut -c1-8)"
+          COMMIT_MSG="$(git log -1 --pretty=%s)"
+          RUN_URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          if [[ "$JOB_STATUS" == "success" ]]; then
+            bash scripts/notify-dingtalk.sh \
+              "🟢 前端部署成功 (sha-${SHORT_SHA})" \
+              "### 🟢 前端部署成功（已生效）
+- **版本**：\`sha-${SHORT_SHA}\`
+- **提交**：${COMMIT_MSG}
+- **访问地址**：https://app.novspaceai.xyz
+- **用户提示**：在线浏览器将在 90 秒内自动提示一键刷新升级。"
+          else
+            bash scripts/notify-dingtalk.sh \
+              "🔴 前端部署中断/失败 (sha-${SHORT_SHA})" \
+              "### 🔴 前端部署异常（${JOB_STATUS}）
+- **版本**：\`sha-${SHORT_SHA}\`
+- **提交**：${COMMIT_MSG}
+- **影响**：旧版线上前端不受影响，本次新版未发布。
+- **排错**：[查看报错日志](${RUN_URL})"
+          fi

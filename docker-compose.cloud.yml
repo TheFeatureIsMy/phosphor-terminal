@@ -91,6 +91,8 @@ services:
       ALLOWED_HOSTS: ${ALLOWED_HOSTS:?set ALLOWED_HOSTS}
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:?set PUBLIC_BASE_URL}
       TENANT_DATA_ROOT: /var/lib/alphaloop/tenants
+      APP_RELEASE_IMAGE: ${BACKEND_IMAGE:-local}
+      RELEASE_STATUS_FILE: /var/lib/alphaloop/deploy/release-status.json
       APP_ENV: production
       SERVER_HOST: 0.0.0.0
       AUTH_REQUIRED: "true"
@@ -103,6 +105,7 @@ services:
     volumes:
       - ./freqtrade/user_data:/freqtrade/user_data
       - tenantdata:/var/lib/alphaloop/tenants
+      - ./deploy-state:/var/lib/alphaloop/deploy:ro
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/readiness', timeout=3)"]
       interval: 15s
@@ -138,6 +141,8 @@ services:
       SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY}
       PULSEDESK_ENCRYPTION_KEY: ${PULSEDESK_ENCRYPTION_KEY:?set PULSEDESK_ENCRYPTION_KEY}
       TENANT_DATA_ROOT: /var/lib/alphaloop/tenants
+      APP_RELEASE_IMAGE: ${BACKEND_IMAGE:-local}
+      RELEASE_STATUS_FILE: /var/lib/alphaloop/deploy/release-status.json
       APP_ENV: production
       AUTH_REQUIRED: "true"
       RUN_MIGRATIONS_ON_START: "false"
@@ -146,6 +151,7 @@ services:
     volumes:
       - ./freqtrade/user_data:/freqtrade/user_data
       - tenantdata:/var/lib/alphaloop/tenants
+      - ./deploy-state:/var/lib/alphaloop/deploy:ro
     depends_on:
       postgres:
         condition: service_healthy

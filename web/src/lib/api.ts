@@ -144,7 +144,7 @@ export async function fetchWsTicket(): Promise<string> {
 async function doFetch(path: string, init?: RequestInit): Promise<Response> {
   const token = getAuthToken();
   try {
-    return await fetch(apiUrl(path), {
+    const res = await fetch(apiUrl(path), {
       ...init,
       headers: {
         "Content-Type": "application/json",
@@ -152,7 +152,18 @@ async function doFetch(path: string, init?: RequestInit): Promise<Response> {
         ...init?.headers,
       },
     });
+    if (res.status === 502 || res.status === 503 || res.status === 504) {
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("alphaloop:backend-unavailable", { detail: { status: res.status } }));
+      }
+    } else if (res.ok && typeof window !== "undefined") {
+      window.dispatchEvent(new Event("alphaloop:backend-reachable"));
+    }
+    return res;
   } catch {
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("alphaloop:backend-unavailable", { detail: { status: 0 } }));
+    }
     throw new ApiError(0, "backend unreachable");
   }
 }

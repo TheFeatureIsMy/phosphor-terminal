@@ -1,10 +1,11 @@
-import { RefreshCw, Server } from "lucide-react";
+import { GitCommitHorizontal, RefreshCw, Rocket, Server } from "lucide-react";
 import CountUp from "@/components/CountUp";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { VoltButton } from "@/components/shell/VoltButton";
 import { VoltCard } from "@/components/shell/VoltCard";
 import { FadeIn } from "@/components/effects/FadeIn";
-import { useGlobalStatus, useSystemServices } from "@/lib/hooks";
+import { APP_BUILD_INFO } from "@/lib/buildInfo";
+import { useGlobalStatus, useReleaseStatus, useSystemServices } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
 
 const SERVICE_META: Record<string, { label: string; desc: string }> = {
@@ -18,14 +19,49 @@ const SERVICE_META: Record<string, { label: string; desc: string }> = {
   scheduler: { label: "Scheduler", desc: "全市场定时巡检与风控调度" },
 };
 
+const RELEASE_STATE_META: Record<string, { label: string; tone: string }> = {
+  healthy: { label: "运行稳定", tone: "border-bull/30 bg-bull-soft text-bull" },
+  deploying: { label: "正在部署", tone: "border-accent/40 bg-accent-soft text-accent-text" },
+  rolling_back: { label: "自动回滚中", tone: "border-warn/40 bg-warn/15 text-warn" },
+  rolled_back: { label: "已自动回滚", tone: "border-warn/40 bg-warn/15 text-warn" },
+  failed: { label: "发布异常", tone: "border-bear/40 bg-bear-soft text-bear" },
+};
+
 function isHealthyStatus(status: string): boolean {
   const s = status.toLowerCase();
   return ["ok", "alive", "healthy", "running", "online", "connected", "local_fallback"].includes(s) || s.endsWith("ms");
 }
 
+function formatUptime(seconds?: number): string {
+  if (!seconds || seconds < 60) return `${seconds ?? 0}s`;
+  const mins = Math.floor(seconds / 60);
+  if (mins < 60) return `${mins}m`;
+  const hours = Math.floor(mins / 60);
+  const remMins = mins % 60;
+  if (hours < 24) return `${hours}h ${remMins}m`;
+  const days = Math.floor(hours / 24);
+  return `${days}d ${hours % 24}h`;
+}
+
+function formatShortTime(iso?: string | null): string {
+  if (!iso) return "—";
+  try {
+    return new Date(iso).toLocaleString("zh-CN", {
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    });
+  } catch {
+    return iso;
+  }
+}
+
 export function ServiceManagementPage() {
   const { data: globalStatus, refetch: refetchGlobal, isFetching: fetchingGlobal } = useGlobalStatus();
   const { data: liveServices, refetch: refetchServices, isFetching: fetchingServices } = useSystemServices();
+  const { data: releaseStatus, refetch: refetchRelease, isFetching: fetchingRelease } = useReleaseStatus();
 
   const rows =
     liveServices && liveServices.length > 0
@@ -71,15 +107,17 @@ export function ServiceManagementPage() {
         ];
 
   const healthyCount = rows.filter((r) => r.ok).length;
-  const refreshing = fetchingGlobal || fetchingServices;
+  const refreshing = fetchingGlobal || fetchingServices || fetchingRelease;
+  const relMeta = RELEASE_STATE_META[releaseStatus?.state ?? "healthy"] ?? RELEASE_STATE_META.healthy;
+  const relPct = Math.min(100, Math.max(0, releaseStatus?.progress_pct ?? 100));
 
   return (
     <div className="w-full space-y-4 px-5 py-4 xl:px-7 2xl:px-8">
       <FadeIn index={0}>
         <PageHeader
-          eyebrow="SERVICES HEALTH"
-          title="服务健康状态"
-          subtitle="实时探测后端 API、数据库、Redis、执行引擎与调度进程的真实探针状态。数据源密钥请在「连接」页管理。"
+          eyebrow="SERVICES & RELEASE OBSERVABILITY"
+          title="服务健康与版本发布状态"
+          subtitle="实时探测核心服务探针，展示当前前后端线上版本、发布进度、自动回滚状态与最近部署记录。"
           trailing={
             <VoltButton
               size="sm"
@@ -88,6 +126,7 @@ export function ServiceManagementPage() {
               onClick={() => {
                 void refetchServices();
                 void refetchGlobal();
+                void refetchRelease();
               }}
             >
               <RefreshCw className={cn("size-3.5", refreshing && "animate-spin")} />
@@ -97,7 +136,100 @@ export function ServiceManagementPage() {
         />
       </FadeIn>
 
+      {/* Release & Deployment Progress Card */}
       <FadeIn index={1}>
+        <VoltCard className="p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3.5">
+            <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-text-2">
+              <Rocket className="size-4 text-accent-text" />
+              线上版本与发布进度
+            </div>
+            <span className={cn("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-semibold", relMeta.tone)}>
+              {relMeta.label} · {relPct}%
+            </span>
+          </div>
+
+          <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-3">
+            <div className="rounded-xl border border-border bg-surface p-3.5">
+              <div className="font-mono text-[11px] text-text-3">前端版本（Cloudflare Pages）</div>
+              <div className="mt-1 flex items-center gap-1.5 font-mono text-[14px] font-semibold text-text">
+                <GitCommitHorizontal className="size-4 text-accent-text" />
+                <span>sha-{APP_BUILD_INFO.commit}</span>
+              </div>
+              <div className="mt-1 font-mono text-[11px] text-text-3">
+                构建时间：{formatShortTime(APP_BUILD_INFO.builtAt)}
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-border bg-surface p-3.5">
+              <div className="font-mono text-[11px] text-text-3">后端镜像（阿里云吉隆坡）</div>
+              <div className="mt-1 flex items-center gap-1.5 font-mono text-[14px] font-semibold text-text">
+                <GitCommitHorizontal className="size-4 text-bull" />
+                <span className="truncate">{releaseStatus?.backend_tag ?? "local"}</span>
+              </div>
+              <div className="mt-1 font-mono text-[11px] text-text-3">
+                本次运行时长：{formatUptime(releaseStatus?.uptime_seconds)} · v{releaseStatus?.app_version ?? "2.5.0"}
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-border bg-surface p-3.5">
+              <div className="flex items-center justify-between font-mono text-[11px] text-text-3">
+                <span>最近发布阶段</span>
+                <span>{releaseStatus?.phase ?? "running"}</span>
+              </div>
+              <div className="mt-1.5 text-[12.5px] font-medium text-text">
+                {releaseStatus?.message ?? "当前服务运行正常"}
+              </div>
+              <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-card">
+                <div
+                  className={cn(
+                    "h-full rounded-full transition-all duration-300",
+                    releaseStatus?.state === "failed"
+                      ? "bg-bear"
+                      : releaseStatus?.state === "rolled_back" || releaseStatus?.state === "rolling_back"
+                      ? "bg-warn"
+                      : releaseStatus?.state === "deploying"
+                      ? "bg-accent"
+                      : "bg-bull"
+                  )}
+                  style={{ width: `${relPct}%` }}
+                />
+              </div>
+            </div>
+          </div>
+
+          {(releaseStatus?.history?.length ?? 0) > 0 && (
+            <div className="mt-4 space-y-1.5 border-t border-border/80 pt-3.5">
+              <div className="font-mono text-[11px] text-text-3">最近发布记录（含自动回滚追踪）</div>
+              <div className="space-y-1.5">
+                {releaseStatus!.history.slice(0, 5).map((item, idx) => {
+                  const st = RELEASE_STATE_META[item.state] ?? RELEASE_STATE_META.healthy;
+                  const tag = item.target_image.includes(":")
+                    ? item.target_image.split(":").pop()
+                    : item.target_image;
+                  return (
+                    <div
+                      key={`${item.finished_at ?? idx}-${tag}`}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border/70 bg-surface/50 px-3 py-2 font-mono text-[11.5px]"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className={cn("rounded-full border px-2 py-0.5 text-[10px] font-semibold", st.tone)}>
+                          {st.label}
+                        </span>
+                        <span className="font-semibold text-text">{tag}</span>
+                        <span className="truncate text-text-2">{item.message ?? ""}</span>
+                      </div>
+                      <span className="shrink-0 text-text-3">{formatShortTime(item.finished_at)}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </VoltCard>
+      </FadeIn>
+
+      <FadeIn index={2}>
         <VoltCard className="p-5">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3.5">
             <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-text-2">

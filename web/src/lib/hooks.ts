@@ -750,6 +750,18 @@ export function useUpdateManipulationWatchlist() {
   });
 }
 
+export function useReleaseStatus() {
+  return useQuery({
+    placeholderData: keepPreviousData,
+    queryKey: ["system", "release-status"],
+    queryFn: () => api.get<import("./types").ReleaseStatusResponse>("/api/system/release-status"),
+    refetchInterval: (query) => {
+      const st = query.state.data?.state;
+      return st === "deploying" || st === "rolling_back" ? 4_000 : 30_000;
+    },
+  });
+}
+
 export function useBrokerStatus() {
   return useQuery({
     placeholderData: keepPreviousData,

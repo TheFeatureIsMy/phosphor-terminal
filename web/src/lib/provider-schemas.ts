@@ -268,22 +268,12 @@ const ONCHAIN_PROVIDERS: ProviderSchema[] = [
   },
 ];
 
-/* ---------- Core Notification (4 主流渠道) ---------- */
+/* ---------- Core Notification (5 主流渠道) ---------- */
 
 const NOTIFICATION_PROVIDERS: ProviderSchema[] = [
   {
-    category: "notification", name: "wecom", label: "企业微信",
-    badge: { text: "推荐 · 微信直收", tone: "recommended" },
-    configFields: [
-      { key: "msg_type", label: "消息格式", type: "text", defaultValue: "markdown", placeholder: "markdown / text" },
-    ],
-    credentialFields: [
-      { key: "webhook_url", label: "Webhook URL", type: "url", required: true, placeholder: "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=..." },
-    ],
-  },
-  {
     category: "notification", name: "dingtalk", label: "钉钉群机器人",
-    badge: { text: "国内常用", tone: "optional" },
+    badge: { text: "推荐 · 个人免认证", tone: "recommended" },
     configFields: [
       { key: "msg_type", label: "消息格式", type: "text", defaultValue: "markdown", placeholder: "markdown / text" },
     ],
@@ -293,8 +283,27 @@ const NOTIFICATION_PROVIDERS: ProviderSchema[] = [
     ],
   },
   {
+    category: "notification", name: "wxpusher", label: "个人微信 (WxPusher)",
+    badge: { text: "个人微信直收", tone: "free" },
+    configFields: [],
+    credentialFields: [
+      { key: "app_token", label: "App Token", type: "password", required: true, placeholder: "AT_..." },
+      { key: "uid", label: "微信 UID（多个逗号分隔）", type: "text", required: true, placeholder: "UID_..." },
+    ],
+  },
+  {
+    category: "notification", name: "wecom", label: "企业微信",
+    badge: { text: "企微内部群", tone: "optional" },
+    configFields: [
+      { key: "msg_type", label: "消息格式", type: "text", defaultValue: "markdown", placeholder: "markdown / text" },
+    ],
+    credentialFields: [
+      { key: "webhook_url", label: "Webhook URL", type: "url", required: true, placeholder: "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=..." },
+    ],
+  },
+  {
     category: "notification", name: "telegram", label: "Telegram",
-    badge: { text: "海外常用", tone: "optional" },
+    badge: { text: "海外私聊直发", tone: "optional" },
     configFields: [
       { key: "dry_run", label: "仅演练不真实发送（调试用）", type: "boolean", defaultValue: "false", hint: "打开后仅记录日志，不向 Telegram 发消息" },
     ],
@@ -305,7 +314,7 @@ const NOTIFICATION_PROVIDERS: ProviderSchema[] = [
   },
   {
     category: "notification", name: "webhook", label: "自定义 Webhook",
-    badge: { text: "通用扩展", tone: "optional" },
+    badge: { text: "飞书 / 通用", tone: "optional" },
     configFields: [
       { key: "url", label: "Webhook URL", type: "url", required: true, placeholder: "https://example.com/hook" },
     ],
@@ -475,19 +484,11 @@ export const LEGACY_PROVIDER_SCHEMAS: ProviderSchema[] = [
       { key: "password", label: "密码", type: "password", required: true },
     ],
   },
-  {
-    category: "notification", name: "wxpusher", label: "个人微信 (WxPusher)", legacy: true,
-    configFields: [],
-    credentialFields: [
-      { key: "app_token", label: "App Token", type: "password", required: true },
-      { key: "uid", label: "微信 UID", type: "text", required: true },
-    ],
-  },
 ];
 
 /* ---------- 汇总 ---------- */
 
-/** 默认展示的必要且权威的核心连接（25 项） */
+/** 默认展示的必要且权威的核心连接（26 项） */
 export const ALL_PROVIDER_SCHEMAS: ProviderSchema[] = [
   ...LLM_PROVIDERS,
   ...CEX_PROVIDERS,
@@ -650,15 +651,20 @@ export const CONNECTION_META: Record<string, ConnectionMeta> = {
   },
 
   // Notification
-  "notification/wecom": {
-    purpose: "企业微信群机器人（个人普通微信可直接实时接收告警），国内用户推荐首选。",
-    href: "https://developer.work.weixin.qq.com/document/path/91770",
-    hrefLabel: "查看企业微信文档",
-  },
   "notification/dingtalk": {
-    purpose: "钉钉群机器人推送策略信号与风控熔断通知，支持 SEC 加签防伪。",
+    purpose: "个人免企业认证免费直用：建一个单人群加自定义机器人即可秒收挂单与部署进度，支持 SEC 加签防伪。",
     href: "https://open.dingtalk.com/document/robots/custom-robot-access",
     hrefLabel: "查看钉钉机器人文档",
+  },
+  "notification/wxpusher": {
+    purpose: "合规的个人普通微信服务号推送（基础永久免费），扫码关注获取 AppToken + UID 即可直达微信。",
+    href: "https://wxpusher.zjiecode.com/admin/",
+    hrefLabel: "打开 WxPusher 控制台",
+  },
+  "notification/wecom": {
+    purpose: "企业微信内部群机器人 Webhook（消息收在企业微信 App 内，适合已使用企微团队的用户）。",
+    href: "https://developer.work.weixin.qq.com/document/path/91770",
+    hrefLabel: "查看企业微信文档",
   },
   "notification/telegram": {
     purpose: "Telegram Bot 群聊或私聊秒级推送信号与挂单指令；保存后立即生效（如需调试可开启「仅演练」）。",
@@ -684,5 +690,4 @@ export const CONNECTION_META: Record<string, ConnectionMeta> = {
   "market_data/ths_ifind": { purpose: "同花顺 iFinD 机构数据接口（已保留扩展配置）。" },
   "notification/discord": { purpose: "Discord 频道 Webhook 告警（已保留扩展配置）。" },
   "notification/email": { purpose: "SMTP 邮件告警（已保留扩展配置）。" },
-  "notification/wxpusher": { purpose: "WxPusher 微信推送（已保留扩展配置）。" },
 };

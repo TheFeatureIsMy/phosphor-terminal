@@ -5,6 +5,7 @@ import { AppSidebar } from "@/components/shell/AppSidebar";
 import { CommandPalette } from "@/components/shell/CommandPalette";
 import { ErrorBoundary } from "@/components/shell/ErrorBoundary";
 import { GlobalStatusBar } from "@/components/shell/GlobalStatusBar";
+import { ReleaseUpdateBanner } from "@/components/shell/ReleaseUpdateBanner";
 import { LiveIgnitionDrawer } from "@/components/shell/LiveIgnitionDrawer";
 import { PageHeader } from "@/components/shell/PageHeader";
 import { VoltTickerTape } from "@/components/shell/VoltTickerTape";
@@ -142,6 +143,7 @@ function ShellFrame({
 
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
           <VoltTickerTape />
+          <ReleaseUpdateBanner />
           {!hasDedicatedTopBar && (
             <GlobalStatusBar
               onOpenPalette={() => setPaletteOpen(true)}

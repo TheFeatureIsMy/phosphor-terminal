@@ -9,6 +9,7 @@ on:
       - "freqtrade/**"
       - "docker-compose.cloud.yml"
       - "scripts/deploy-release.sh"
+      - "scripts/notify-dingtalk.sh"
       - ".github/workflows/deploy-backend.yml"
   workflow_dispatch:
     inputs:
@@ -41,6 +42,22 @@ jobs:
       digest: ${{ steps.build.outputs.digest }}
     steps:
       - uses: actions/checkout@v4
+
+      - name: Notify DingTalk (Backend Build Started)
+        env:
+          DINGTALK_DEPLOY_WEBHOOK: ${{ secrets.DINGTALK_DEPLOY_WEBHOOK }}
+          DINGTALK_DEPLOY_SECRET: ${{ secrets.DINGTALK_DEPLOY_SECRET }}
+        run: |
+          SHORT_SHA="$(echo "${{ github.sha }}" | cut -c1-8)"
+          COMMIT_MSG="$(git log -1 --pretty=%s)"
+          RUN_URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          bash scripts/notify-dingtalk.sh \
+            "🟡 开始构建部署后端 (sha-${SHORT_SHA})" \
+            "### 🟡 开始构建并部署后端（吉隆坡 ECS）
+- **版本**：\`sha-${SHORT_SHA}\`
+- **提交**：${COMMIT_MSG}
+- **阶段**：正在构建 Docker 镜像并推送 GHCR
+- **流水线**：[查看实时进度](${RUN_URL})"
 
       - name: Lowercase repository owner for GHCR
         id: meta
@@ -82,6 +99,21 @@ jobs:
           subject-digest: ${{ steps.build.outputs.digest }}
           push-to-registry: true
 
+      - name: Notify DingTalk (Backend Build Failed)
+        if: ${{ failure() }}
+        env:
+          DINGTALK_DEPLOY_WEBHOOK: ${{ secrets.DINGTALK_DEPLOY_WEBHOOK }}
+          DINGTALK_DEPLOY_SECRET: ${{ secrets.DINGTALK_DEPLOY_SECRET }}
+        run: |
+          SHORT_SHA="$(echo "${{ github.sha }}" | cut -c1-8)"
+          RUN_URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          bash scripts/notify-dingtalk.sh \
+            "🔴 后端镜像构建失败 (sha-${SHORT_SHA})" \
+            "### 🔴 后端镜像构建失败
+- **版本**：\`sha-${SHORT_SHA}\`
+- **影响**：尚未触碰线上容器，生产服务正常。
+- **排错**：[查看构建日志](${RUN_URL})"
+
   deploy:
     name: Rolling Deploy to Aliyun ECS
     needs: [build-and-attest]
@@ -115,9 +147,9 @@ jobs:
         run: |
           SSH_OPTS="-i ~/.ssh/id_deploy -p ${{ vars.ECS_SSH_PORT || '22' }} -o StrictHostKeyChecking=yes"
           TARGET="${{ secrets.ECS_USER }}@${{ secrets.ECS_HOST }}"
-          ssh $SSH_OPTS "$TARGET" "mkdir -p /opt/alphaloop/scripts /opt/alphaloop/deploy/postgres /opt/alphaloop/freqtrade/user_data /opt/alphaloop/backend"
+          ssh $SSH_OPTS "$TARGET" "mkdir -p /opt/alphaloop/scripts /opt/alphaloop/deploy-state /opt/alphaloop/deploy/postgres /opt/alphaloop/freqtrade/user_data /opt/alphaloop/backend"
           rsync -az --delete -e "ssh $SSH_OPTS" docker-compose.cloud.yml "$TARGET:/opt/alphaloop/docker-compose.cloud.yml"
-          rsync -az -e "ssh $SSH_OPTS" scripts/deploy-release.sh scripts/bootstrap-server.sh "$TARGET:/opt/alphaloop/scripts/"
+          rsync -az -e "ssh $SSH_OPTS" scripts/deploy-release.sh scripts/bootstrap-server.sh scripts/notify-dingtalk.sh "$TARGET:/opt/alphaloop/scripts/"
           rsync -az -e "ssh $SSH_OPTS" deploy/postgres/ "$TARGET:/opt/alphaloop/deploy/postgres/"
           rsync -az --exclude='*.sqlite*' --exclude='logs/*' --exclude='data/*' -e "ssh $SSH_OPTS" freqtrade/user_data/ "$TARGET:/opt/alphaloop/freqtrade/user_data/"
           rsync -az --exclude='.venv' --exclude='__pycache__' --exclude='data/*.db*' --exclude='.env' -e "ssh $SSH_OPTS" backend/app/ "$TARGET:/opt/alphaloop/backend/app/"
@@ -128,3 +160,32 @@ jobs:
           TARGET="${{ secrets.ECS_USER }}@${{ secrets.ECS_HOST }}"
           printf '%s' "${{ secrets.GITHUB_TOKEN }}" | ssh $SSH_OPTS "$TARGET" \
             "docker login ghcr.io -u '${{ github.actor }}' --password-stdin && chmod +x /opt/alphaloop/scripts/deploy-release.sh && /opt/alphaloop/scripts/deploy-release.sh '${{ steps.target.outputs.image_ref }}'"
+
+      - name: Notify DingTalk (Backend Release Result)
+        if: ${{ always() }}
+        env:
+          DINGTALK_DEPLOY_WEBHOOK: ${{ secrets.DINGTALK_DEPLOY_WEBHOOK }}
+          DINGTALK_DEPLOY_SECRET: ${{ secrets.DINGTALK_DEPLOY_SECRET }}
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          IMAGE_REF="${{ steps.target.outputs.image_ref }}"
+          SHORT_TAG="${IMAGE_REF##*:}"
+          COMMIT_MSG="$(git log -1 --pretty=%s)"
+          RUN_URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          if [[ "$JOB_STATUS" == "success" ]]; then
+            bash scripts/notify-dingtalk.sh \
+              "🟢 后端发布成功 (${SHORT_TAG})" \
+              "### 🟢 后端滚动发布成功（/readiness 已通过）
+- **镜像**：\`${SHORT_TAG}\`
+- **提交**：${COMMIT_MSG}
+- **接口**：https://api.novspaceai.xyz/readiness
+- **状态**：API 与 Worker 均已健康就绪。"
+          else
+            bash scripts/notify-dingtalk.sh \
+              "🔴 后端发布异常/已触发回滚 (${SHORT_TAG})" \
+              "### 🔴 后端发布失败（${JOB_STATUS}）
+- **目标镜像**：\`${SHORT_TAG}\`
+- **提交**：${COMMIT_MSG}
+- **保护**：脚本已自动尝试回滚至上一个稳定镜像，请核对 /readiness 与部署日志。
+- **排错**：[查看部署日志](${RUN_URL})"
+          fi

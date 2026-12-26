@@ -80,7 +80,7 @@ const GROUP_BENEFITS: Record<string, string> = {
   market: "核心行情源 · A 股 / 港股 / 美股基础行情已内置东财与公开源免配即用；下方 4 项 Crypto 公开源均免密钥。",
   feed: "权威快讯与情绪 · 前 3 项免密钥开箱即用（东方财富 7×24、CoinTelegraph、恐慌指数）；Finnhub 按需补充美股新闻。",
   chain: "链上资金取证 · DefiLlama + Mempool 免密钥已覆盖主流 TVL 与 BTC 链上状态；Glassnode 为机构级进阶选配。",
-  notify: "实时告警广播 · 策略命中与风控熔断秒级触达；国内首选企业微信（个人微信直收）或钉钉，海外推荐 Telegram。",
+  notify: "实时告警广播 · 国内推荐钉钉单人群机器人（个人免认证免费）或 WxPusher（个人微信直收），海外推荐 Telegram。",
 };
 
 const DRAFT_PREFIX = "alphaloop:provider-draft:";

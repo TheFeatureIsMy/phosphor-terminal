@@ -882,6 +882,34 @@ export interface ManualOrderTicket {
   created_at: string | null;
 }
 
+export interface ReleaseHistoryEntry {
+  state: string;
+  target_image: string;
+  active_image: string;
+  started_at?: string | null;
+  finished_at?: string | null;
+  message?: string | null;
+}
+
+export interface ReleaseStatusResponse {
+  app_version: string;
+  backend_image: string;
+  backend_tag: string;
+  started_at: string;
+  uptime_seconds: number;
+  state: "healthy" | "deploying" | "rolling_back" | "rolled_back" | "failed" | string;
+  phase: string;
+  progress_pct: number;
+  message: string;
+  target_image: string;
+  previous_image: string | null;
+  deploy_started_at: string | null;
+  deploy_updated_at: string | null;
+  deploy_finished_at: string | null;
+  history: ReleaseHistoryEntry[];
+  checked_at: string;
+}
+
 export interface BrokerStatusResponse {
   brokers: BrokerStatusItem[];
   market_routes: Record<string, BrokerRouteEntry | null>;
