@@ -51,13 +51,8 @@ jobs:
           SHORT_SHA="$(echo "${{ github.sha }}" | cut -c1-8)"
           COMMIT_MSG="$(git log -1 --pretty=%s)"
           RUN_URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-          bash scripts/notify-dingtalk.sh \
-            "🟡 开始构建部署后端 (sha-${SHORT_SHA})" \
-            "### 🟡 开始构建并部署后端（吉隆坡 ECS）
-- **版本**：\`sha-${SHORT_SHA}\`
-- **提交**：${COMMIT_MSG}
-- **阶段**：正在构建 Docker 镜像并推送 GHCR
-- **流水线**：[查看实时进度](${RUN_URL})"
+          MSG=$(printf '### 🟡 开始构建并部署后端（吉隆坡 ECS）\n- **版本**：`sha-%s`\n- **提交**：%s\n- **阶段**：正在构建 Docker 镜像并推送 GHCR\n- **流水线**：[查看实时进度](%s)' "$SHORT_SHA" "$COMMIT_MSG" "$RUN_URL")
+          bash scripts/notify-dingtalk.sh "🟡 开始构建部署后端 (sha-${SHORT_SHA})" "$MSG"
 
       - name: Lowercase repository owner for GHCR
         id: meta
@@ -107,12 +102,8 @@ jobs:
         run: |
           SHORT_SHA="$(echo "${{ github.sha }}" | cut -c1-8)"
           RUN_URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-          bash scripts/notify-dingtalk.sh \
-            "🔴 后端镜像构建失败 (sha-${SHORT_SHA})" \
-            "### 🔴 后端镜像构建失败
-- **版本**：\`sha-${SHORT_SHA}\`
-- **影响**：尚未触碰线上容器，生产服务正常。
-- **排错**：[查看构建日志](${RUN_URL})"
+          MSG=$(printf '### 🔴 后端镜像构建失败\n- **版本**：`sha-%s`\n- **影响**：尚未触碰线上容器，生产服务正常。\n- **排错**：[查看构建日志](%s)' "$SHORT_SHA" "$RUN_URL")
+          bash scripts/notify-dingtalk.sh "🔴 后端镜像构建失败 (sha-${SHORT_SHA})" "$MSG"
 
   deploy:
     name: Rolling Deploy to Aliyun ECS
@@ -173,19 +164,9 @@ jobs:
           COMMIT_MSG="$(git log -1 --pretty=%s)"
           RUN_URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
           if [[ "$JOB_STATUS" == "success" ]]; then
-            bash scripts/notify-dingtalk.sh \
-              "🟢 后端发布成功 (${SHORT_TAG})" \
-              "### 🟢 后端滚动发布成功（/readiness 已通过）
-- **镜像**：\`${SHORT_TAG}\`
-- **提交**：${COMMIT_MSG}
-- **接口**：https://api.novspaceai.xyz/readiness
-- **状态**：API 与 Worker 均已健康就绪。"
+            MSG=$(printf '### 🟢 后端滚动发布成功（/readiness 已通过）\n- **镜像**：`%s`\n- **提交**：%s\n- **接口**：https://api.novspaceai.xyz/readiness\n- **状态**：API 与 Worker 均已健康就绪。' "$SHORT_TAG" "$COMMIT_MSG")
+            bash scripts/notify-dingtalk.sh "🟢 后端发布成功 (${SHORT_TAG})" "$MSG"
           else
-            bash scripts/notify-dingtalk.sh \
-              "🔴 后端发布异常/已触发回滚 (${SHORT_TAG})" \
-              "### 🔴 后端发布失败（${JOB_STATUS}）
-- **目标镜像**：\`${SHORT_TAG}\`
-- **提交**：${COMMIT_MSG}
-- **保护**：脚本已自动尝试回滚至上一个稳定镜像，请核对 /readiness 与部署日志。
-- **排错**：[查看部署日志](${RUN_URL})"
+            MSG=$(printf '### 🔴 后端发布失败（%s）\n- **目标镜像**：`%s`\n- **提交**：%s\n- **保护**：脚本已自动尝试回滚至上一个稳定镜像，请核对 /readiness 与部署日志。\n- **排错**：[查看部署日志](%s)' "$JOB_STATUS" "$SHORT_TAG" "$COMMIT_MSG" "$RUN_URL")
+            bash scripts/notify-dingtalk.sh "🔴 后端发布异常/已触发回滚 (${SHORT_TAG})" "$MSG"
           fi
