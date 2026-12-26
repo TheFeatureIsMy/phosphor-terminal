@@ -23,7 +23,7 @@ lightgbm>=4.0.0
 joblib>=1.3.0
 alembic==1.18.4
 redis>=5.0
-cryptography>=42.0
+cryptography>=51.0.1
 pypdf>=5.0.0
 
 # Agent 平台沙箱运行时(一期)
