@@ -223,7 +223,66 @@ def list_configured_notification_channels(db: Session, tenant_id: int | None = N
     return out
 
 
-def market_has_auto_broker(db: Session, market_id: str, tenant_id: int | None = None) -> bool:
+def _round_price(price: float, market_id: str) -> float:
+    if price <= 0:
+        return 0.0
+    if market_id in ("a_share", "hk_stock", "us_stock") and price >= 1.0:
+        return round(price, 2)
+    if price >= 100.0:
+        return round(price, 2)
+    if price >= 1.0:
+        return round(price, 4)
+    if price >= 0.01:
+        return round(price, 5)
+    if price >= 0.0001:
+        return round(price, 6)
+    return round(price, 8)
+
+
+def _resolve_live_price(symbol: str) -> float:
+    """Best-effort live price fallback when a signal lacks an explicit entry price."""
+    try:
+        from app.services.providers.realtime.ticker_cache import ticker_cache
+
+        cached = ticker_cache.get(symbol)
+        if isinstance(cached, dict) and float(cached.get("last") or 0) > 0:
+            return float(cached["last"])
+    except Exception:
+        pass
+    try:
+        from app.services.equity_market_data import is_equity_symbol
+        import app.services.manipulation.data_adapter as da
+
+        tf = "1d" if is_equity_symbol(symbol) else "15m"
+        candles = da.LiveMarketDataAdapter().get_ohlcv(symbol, tf, limit=2)
+        if candles:
+            last = candles[-1]
+            px = float(last["close"] if isinstance(last, dict) else last.close)
+            if px > 0:
+                return px
+    except Exception as exc:
+        logger.debug("Live price fallback skipped for %s: %s", symbol, exc)
+    return 0.0
+
+
+def _is_live_broker_mode(row: Any) -> bool:
+    cfg = row.config or {}
+    mode = str(cfg.get("mode") or "").strip().lower()
+    if mode in ("demo", "paper", "simulate", "sim", "dry_run", "testnet"):
+        return False
+    # Binance / Alpaca / Futu default to demo/paper unless explicitly switched to live/real
+    if row.provider_name in ("binance", "alpaca", "futu") and mode not in ("live", "real"):
+        return False
+    return True
+
+
+def market_has_auto_broker(
+    db: Session,
+    market_id: str,
+    tenant_id: int | None = None,
+    *,
+    only_live: bool = False,
+) -> bool:
     cap = MARKET_EXECUTION_CAPABILITIES.get(market_id)
     if not cap or not cap["auto_trade_supported"]:
         return False
@@ -232,7 +291,8 @@ def market_has_auto_broker(db: Session, market_id: str, tenant_id: int | None = 
         cex_rows = cfg_svc.list(db, category="cex", enabled_only=True, tenant_id=tenant_id)
         for r in cex_rows:
             if r.provider_name in ("binance", "okx", "bybit", "bitget") and r.credential_status == "configured":
-                return True
+                if not only_live or _is_live_broker_mode(r):
+                    return True
         dex_rows = cfg_svc.list(db, category="dex", enabled_only=True, tenant_id=tenant_id)
         for r in dex_rows:
             if r.provider_name == "hyperliquid" and r.credential_status == "configured":
@@ -244,7 +304,8 @@ def market_has_auto_broker(db: Session, market_id: str, tenant_id: int | None = 
     broker_rows = BrokerExecutionService(cfg_svc).list_broker_configs(db, tenant_id=tenant_id)
     for r in broker_rows:
         if market_id in BROKER_MARKETS.get(r.provider_name, ()) and BrokerExecutionService._eligible(r):
-            return True
+            if not only_live or _is_live_broker_mode(r):
+                return True
     return False
 
 
@@ -285,6 +346,7 @@ def build_order_ticket(
     *,
     config: dict[str, Any] | None = None,
     entry_price: float | None = None,
+    fetch_live_price: bool = True,
 ) -> dict[str, Any]:
     """Compute a concrete, broker-ready manual order ticket from a signal."""
     cfg = config or DEFAULT_SIGNAL_PUSH_CONFIG
@@ -302,6 +364,8 @@ def build_order_ticket(
         or 0.0
     )
     price = float(raw_price) if raw_price else 0.0
+    if price <= 0 and fetch_live_price:
+        price = _resolve_live_price(sig.symbol)
 
     raw_dir = str(sig.direction or "long").lower()
     if market_id == "a_share" and raw_dir == "short":
@@ -319,47 +383,63 @@ def build_order_ticket(
 
     if price > 0:
         if side == "sell":
-            limit_price = round(price * 0.999, 4 if price < 10 else 2)
-            stop_loss = round(price * (1.0 + sl_pct), 4 if price < 10 else 2)
-            take_profit = round(price * (1.0 - tp_pct), 4 if price < 10 else 2)
+            limit_price = _round_price(price * 0.999, market_id)
+            stop_loss = _round_price(price * (1.0 + sl_pct), market_id)
+            take_profit = _round_price(price * (1.0 - tp_pct), market_id)
         else:
-            limit_price = round(price * 1.001, 4 if price < 10 else 2)
-            stop_loss = round(price * (1.0 - sl_pct), 4 if price < 10 else 2)
-            take_profit = round(price * (1.0 + tp_pct), 4 if price < 10 else 2)
+            limit_price = _round_price(price * 1.001, market_id)
+            stop_loss = _round_price(price * (1.0 - sl_pct), market_id)
+            take_profit = _round_price(price * (1.0 + tp_pct), market_id)
     else:
         limit_price = None
         stop_loss = None
         take_profit = None
 
-    budget = (
-        float(cfg.get("default_order_amount_cny", 10000.0))
-        if market_id == "a_share"
-        else float(cfg.get("default_order_amount_usd", 1000.0))
-    )
+    if market_id == "a_share":
+        budget = float(cfg.get("default_order_amount_cny", 10000.0))
+    elif market_id == "hk_stock":
+        # Convert USD default budget into HKD (~7.8 peg) so HK share count matches intended USD sizing
+        budget = round(float(cfg.get("default_order_amount_usd", 1000.0)) * 7.8, 2)
+    else:
+        budget = float(cfg.get("default_order_amount_usd", 1000.0))
+
     suggested_qty: float | None = None
     qty_label = "按风控仓位自定"
+    over_budget = False
     if price > 0:
         if market_id in ("a_share", "hk_stock"):
-            lots = max(1, int(math.floor(budget / (price * 100.0))))
+            min_lot_cost = price * 100.0
+            lots = max(1, int(math.floor(budget / min_lot_cost)))
             suggested_qty = float(lots * 100)
-            qty_label = f"{int(suggested_qty)} 股（{lots} 手）"
+            over_budget = min_lot_cost > budget * 1.05
+            if over_budget:
+                qty_label = f"{int(suggested_qty)} 股（1 手 · 超单笔预算）"
+            elif market_id == "hk_stock":
+                qty_label = f"{int(suggested_qty)} 股（按 100 股/手估算 {lots} 手）"
+            else:
+                qty_label = f"{int(suggested_qty)} 股（{lots} 手）"
         elif market_id == "us_stock":
             shares = max(1, int(math.floor(budget / price))) if budget >= price else round(budget / price, 3)
             suggested_qty = float(shares)
             qty_label = f"{shares} 股"
         else:
-            qty = round(budget / price, 4)
+            qty = round(budget / price, 4 if price >= 0.01 else 0)
             suggested_qty = qty
-            qty_label = f"{qty} {sig.symbol.split('/')[0]}"
+            qty_label = f"{qty:g} {sig.symbol.split('/')[0]}"
 
     estimated_amount = round(price * suggested_qty, 2) if (price > 0 and suggested_qty) else budget
     notes: list[str] = []
+    if over_budget:
+        notes.append(
+            f"⚠️ 最低 1 手（100 股）约需 {currency_symbol}{estimated_amount:,.2f}，"
+            f"已高于您设置的单笔预算 {currency_symbol}{budget:,.0f}，请谨慎核对资金再挂单。"
+        )
     if market_id == "a_share":
         notes.append("A 股实行 T+1 交收与 100 股整数倍申报，请在券商 App 手动核对涨跌停价后挂单。")
     elif market_id == "hk_stock":
-        notes.append("港股实行 T+0 回转，请核对每手股数与港币汇率后挂单。")
+        notes.append("港股实行 T+0 回转且各股票每手股数不同（如 100/200/500 股），请以券商 App 实际每手为准。")
     elif market_id == "us_stock":
-        notes.append("美股如未绑定 Alpaca 自动下单，请按下方限价与止损止盈在券商手动委托。")
+        notes.append("美股如未绑定 Alpaca 自动实盘，请按下方限价与止损止盈在券商手动委托。")
     else:
         notes.append("Crypto 可在「连接中心」绑定 Binance/OKX/Bybit 开启全自动执行，当前提供人工挂单参考。")
 
@@ -372,7 +452,7 @@ def build_order_ticket(
         "side_label": side_label,
         "order_type": "limit" if limit_price else "market",
         "order_type_label": "限价挂单" if limit_price else "市价/现价参考",
-        "reference_price": price or None,
+        "reference_price": _round_price(price, market_id) if price > 0 else None,
         "limit_price": limit_price,
         "stop_loss": stop_loss,
         "take_profit": take_profit,
@@ -380,6 +460,8 @@ def build_order_ticket(
         "qty_label": qty_label,
         "currency": cap["currency"],
         "currency_symbol": currency_symbol,
+        "budget_amount": budget,
+        "over_budget": over_budget,
         "estimated_amount": estimated_amount,
         "confidence": round(float(sig.confidence or 0.0) * 100.0, 1) if sig.confidence is not None else None,
         "score": round(float(sig.score), 1) if sig.score is not None else None,
@@ -410,7 +492,8 @@ def format_order_ticket_markdown(ticket: dict[str, Any]) -> tuple[str, str]:
         lines.append(f"- **信号强度**：{meta}（来源：{ticket['source_name']}）")
     lines.append(f"- **触发逻辑**：{ticket['reasoning']}")
     if ticket["execution_notes"]:
-        lines.append(f"- **操作提示**：{ticket['execution_notes'][0]}")
+        for note in ticket["execution_notes"]:
+            lines.append(f"- **操作提示**：{note}")
     return title, "\n".join(lines)
 
 
@@ -467,14 +550,14 @@ async def push_signal_order_ticket(
     """Build and dispatch a manual order ticket for a single signal."""
     cfg = get_signal_push_config(db, tenant_id=tenant_id)
     market_id = normalize_market_id(getattr(sig, "market", None), sig.symbol)
-    has_auto = market_has_auto_broker(db, market_id, tenant_id=tenant_id)
+    has_live_auto = market_has_auto_broker(db, market_id, tenant_id=tenant_id, only_live=True)
 
     if not force:
         if not cfg["enabled"] or cfg["mode"] not in ("instant", "instant_and_daily"):
             return {"sent": False, "reason": "instant_push_disabled"}
         if market_id not in cfg["markets"]:
             return {"sent": False, "reason": "market_not_selected"}
-        if cfg["only_when_no_auto_broker"] and has_auto:
+        if cfg["only_when_no_auto_broker"] and has_live_auto:
             return {"sent": False, "reason": "auto_broker_configured"}
 
     ticket = build_order_ticket(sig, payload, config=cfg, entry_price=entry_price)
@@ -512,7 +595,9 @@ def trigger_signal_order_push_sync(
     market_id = normalize_market_id(getattr(sig, "market", None), sig.symbol)
     if market_id not in cfg["markets"]:
         return None
-    if cfg["only_when_no_auto_broker"] and market_has_auto_broker(db, market_id, tenant_id=tenant_id):
+    if cfg["only_when_no_auto_broker"] and market_has_auto_broker(
+        db, market_id, tenant_id=tenant_id, only_live=True
+    ):
         return None
     try:
         try:
@@ -538,6 +623,69 @@ def trigger_signal_order_push_sync(
         )
     except Exception as exc:
         logger.debug("Instant order ticket push skipped: %s", exc)
+        return None
+
+
+def trigger_scanner_batch_order_push_sync(
+    db: Session,
+    items: list[tuple[Signal, SignalPayload | None, float | None]],
+    *,
+    tenant_id: int | None = None,
+) -> dict[str, Any] | None:
+    """Send ONE consolidated order-ticket push for a batch of scanner-emitted signals.
+
+    Prevents spamming N back-to-back webhooks when a scan hits multiple symbols at once.
+    """
+    if not items:
+        return None
+    if len(items) == 1:
+        sig, payload, price = items[0]
+        return trigger_signal_order_push_sync(db, sig, payload, tenant_id=tenant_id, entry_price=price)
+
+    cfg = get_signal_push_config(db, tenant_id=tenant_id)
+    if not cfg["enabled"] or cfg["mode"] not in ("instant", "instant_and_daily"):
+        return None
+
+    selected_markets = set(cfg["markets"])
+    auto_cache: dict[str, bool] = {}
+    tickets: list[dict[str, Any]] = []
+    for sig, payload, price in items:
+        mkt = normalize_market_id(getattr(sig, "market", None), sig.symbol)
+        if mkt not in selected_markets:
+            continue
+        if cfg["only_when_no_auto_broker"]:
+            if mkt not in auto_cache:
+                auto_cache[mkt] = market_has_auto_broker(db, mkt, tenant_id=tenant_id, only_live=True)
+            if auto_cache[mkt]:
+                continue
+        tickets.append(build_order_ticket(sig, payload, config=cfg, entry_price=price, fetch_live_price=False))
+
+    if not tickets:
+        return None
+
+    now_label = datetime.now(SHANGHAI_TZ).strftime("%m-%d %H:%M")
+    title, md = format_daily_digest_markdown(tickets, date_label=f"实时扫描 {now_label}")
+    _record_inbox(db, title, md)
+    try:
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            loop = None
+        if loop and loop.is_running():
+            return {"sent": False, "deferred": True, "ticket_count": len(tickets)}
+        deliveries = asyncio.run(
+            dispatch_notification(
+                db,
+                tenant_id,
+                title=title,
+                message=md,
+                level="info",
+                channels=cfg["channels"] or None,
+            )
+        )
+        return {"sent": any(d.get("ok") for d in deliveries), "ticket_count": len(tickets), "deliveries": deliveries}
+    except Exception as exc:
+        logger.debug("Batch scanner order push skipped: %s", exc)
         return None
 
 
@@ -580,7 +728,7 @@ async def send_daily_order_digest(
             continue
         if cfg["only_when_no_auto_broker"]:
             if mkt not in auto_cache:
-                auto_cache[mkt] = market_has_auto_broker(db, mkt, tenant_id=tenant_id)
+                auto_cache[mkt] = market_has_auto_broker(db, mkt, tenant_id=tenant_id, only_live=True)
             if auto_cache[mkt]:
                 continue
         if s.symbol in seen_symbols:

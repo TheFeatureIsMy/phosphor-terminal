@@ -55,4 +55,13 @@ export const tests: Array<[string, () => void]> = [
       assert.equal(findProviderSchema("llm", "ollama")?.legacy, true);
     },
   ],
+  [
+    "telegram notification defaults to real delivery (dry_run=false) so order tickets are not silently dropped",
+    () => {
+      const tg = findProviderSchema("notification", "telegram");
+      assert.ok(tg, "telegram schema missing");
+      const dryRunField = tg.configFields.find((f) => f.key === "dry_run");
+      assert.equal(dryRunField?.defaultValue, "false");
+    },
+  ],
 ];

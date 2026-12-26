@@ -651,7 +651,8 @@ function ConnectionCard({
   const purpose = meta?.purpose ?? FALLBACK_PURPOSE[schema.category] ?? "保存后供对应模块读取。";
   const badge = statusBadge(schema, existing, matches.length);
   const chip = summaryChip(schema, existing);
-  const configured = badge.text === "已配置";
+  const configured = badge.text === "已配置" || badge.text === "默认就绪";
+  const isBuiltInReady = badge.text === "默认就绪";
   const isZeroKey = schema.credentialFields.length === 0;
   const isPrimary = Boolean(existing?.is_active);
   const latency = existing?.latency_ms != null ? Number(existing.latency_ms) : null;
@@ -843,9 +844,9 @@ function ConnectionCard({
               size="sm"
               variant="secondary"
               onClick={onOpen}
-              className={!existing ? "border-border-hover text-text hover:border-accent/55 hover:text-accent-text" : undefined}
+              className={!existing && !isBuiltInReady ? "border-border-hover text-text hover:border-accent/55 hover:text-accent-text" : undefined}
             >
-              {existing ? "管理" : isZeroKey ? "启用" : "接入"}
+              {existing ? "管理" : isBuiltInReady ? "自定义" : isZeroKey ? "启用" : "接入"}
             </VoltButton>
           </div>
         </div>
@@ -1451,12 +1452,19 @@ function configOf(row?: AdminProvider): Record<string, unknown> {
 }
 
 function isConfiguredRow(schema: ProviderSchema, row?: AdminProvider): boolean {
-  if (!row || row.enabled === false) return false;
+  if (!row) {
+    // Non-legacy zero-key authoritative public sources work out of the box without manual credentials
+    return schema.credentialFields.length === 0 && !schema.legacy;
+  }
+  if (row.enabled === false) return false;
   return schema.credentialFields.length === 0 || row.credential_status === "configured";
 }
 
 function statusBadge(schema: ProviderSchema, row: AdminProvider | undefined, matchCount: number) {
   if (!row) {
+    if (schema.credentialFields.length === 0 && !schema.legacy) {
+      return { text: "默认就绪", className: "text-bull" };
+    }
     return matchCount > 0
       ? { text: "新实例", className: "text-text-3" }
       : { text: "未配置", className: "text-text-3" };

@@ -37,11 +37,14 @@ class SignalService:
         now = datetime.now(timezone.utc)
 
         # 1. Create Signal via repository (which also creates SignalIdentity)
+        from app.services.order_ticket_notifier import normalize_market_id
+
+        resolved_market = data.get("market") or normalize_market_id(None, data["symbol"])
         sig = self._repo.create_signal(
             signal_id=signal_id,
             source_type=data["source_type"],
             symbol=data["symbol"],
-            market=data.get("market", "crypto"),
+            market=resolved_market,
             direction=data["direction"],
             status="pending",
             valid_from=now,

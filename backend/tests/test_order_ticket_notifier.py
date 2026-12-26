@@ -64,12 +64,60 @@ def test_a_share_order_ticket_uses_100_share_lots_and_short_warning(session):
     sig_short = svc.create_signal({
         "source_type": "market_scanner",
         "symbol": "000001.SZ",
-        "market": "a_share",
         "direction": "short",
         "structured_output": {"price": 12.0},
     })
+    # Even when market is omitted on creation, SignalService infers a_share from .SZ
+    assert sig_short.market == "a_share"
     t_short = build_order_ticket(sig_short, svc._repo.get_payload(sig_short.id))
     assert "不支持普通做空" in t_short["side_label"]
+
+
+def test_order_ticket_handles_over_budget_hkd_fx_and_micro_crypto_precision(session):
+    svc = SignalService(session)
+    # 1. High-price A-share exceeding single-order budget flags over_budget warning
+    sig_maotai = svc.create_signal({
+        "source_type": "manual",
+        "symbol": "600519.SH",
+        "direction": "long",
+        "structured_output": {"price": 1500.0},
+    })
+    t_maotai = build_order_ticket(
+        sig_maotai,
+        svc._repo.get_payload(sig_maotai.id),
+        config={"default_order_amount_cny": 10000.0, "default_order_amount_usd": 1000.0},
+    )
+    assert t_maotai["over_budget"] is True
+    assert "超单笔预算" in t_maotai["qty_label"]
+    assert any("已高于您设置的单笔预算" in n for n in t_maotai["execution_notes"])
+
+    # 2. HK stock converts USD budget to HKD (~7.8x) before estimating lots
+    sig_hk = svc.create_signal({
+        "source_type": "manual",
+        "symbol": "01810.HK",
+        "direction": "long",
+        "structured_output": {"price": 30.0},
+    })
+    assert sig_hk.market == "hk_stock"
+    t_hk = build_order_ticket(
+        sig_hk,
+        svc._repo.get_payload(sig_hk.id),
+        config={"default_order_amount_cny": 10000.0, "default_order_amount_usd": 1000.0},
+    )
+    assert t_hk["budget_amount"] == 7800.0
+    assert t_hk["suggested_qty"] == 200.0  # floor(7800 / 3000) = 2 lots = 200 shares
+
+    # 3. Micro-price crypto does NOT round to 0.0
+    sig_pepe = svc.create_signal({
+        "source_type": "manual",
+        "symbol": "PEPE/USDT",
+        "direction": "long",
+        "structured_output": {"price": 0.00001234},
+    })
+    t_pepe = build_order_ticket(sig_pepe, svc._repo.get_payload(sig_pepe.id))
+    assert t_pepe["limit_price"] is not None and t_pepe["limit_price"] > 0
+    assert t_pepe["stop_loss"] is not None and t_pepe["stop_loss"] > 0
+    assert t_pepe["take_profit"] is not None and t_pepe["take_profit"] > t_pepe["limit_price"]
 
 
 @pytest.mark.asyncio

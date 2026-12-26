@@ -744,8 +744,10 @@ export default function ExecutionCenterPage({
                       },
                     ]
                   ).map((cap) => {
-                    const route = brokerStatus?.market_routes?.[cap.market_id];
-                    const isAuto = cap.has_auto_broker || Boolean(route);
+                    const route = cap.auto_trade_supported
+                      ? brokerStatus?.market_routes?.[cap.market_id]
+                      : null;
+                    const isAuto = cap.auto_trade_supported && (cap.has_auto_broker || Boolean(route));
                     const isPushOnly = !cap.auto_trade_supported;
                     return (
                       <div
@@ -1244,7 +1246,26 @@ export default function ExecutionCenterPage({
               </div>
             </div>
 
-            {/* 5. Default Order Sizing for Auto Lot Calculation */}
+            {/* 5. Auto-broker skip rule + Default Order Sizing */}
+            <label className="flex items-start justify-between gap-3 rounded-xl border border-border bg-surface/60 px-3 py-2.5 cursor-pointer">
+              <div className="min-w-0">
+                <div className="text-[12px] font-medium text-text">已绑定自动实盘的市场跳过挂单推送</div>
+                <div className="mt-0.5 text-[11px] text-text-3">
+                  开启时：A 股及未绑定实盘的市场（含仅绑模拟盘）仍会推送；关闭时：上面勾选的全部市场都推送。
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                checked={pushDraft.only_when_no_auto_broker}
+                onChange={(e) =>
+                  setPushDraft((prev) =>
+                    prev ? { ...prev, only_when_no_auto_broker: e.target.checked } : prev
+                  )
+                }
+                className="mt-1 size-4 shrink-0 accent-accent"
+              />
+            </label>
+
             <div className="grid grid-cols-2 gap-3 rounded-xl border border-border bg-surface/50 p-3">
               <label className="block">
                 <span className="font-mono text-[11px] text-text-3">A 股单笔参考金额 (¥ · 自动算整百股)</span>

@@ -296,7 +296,7 @@ const NOTIFICATION_PROVIDERS: ProviderSchema[] = [
     category: "notification", name: "telegram", label: "Telegram",
     badge: { text: "海外常用", tone: "optional" },
     configFields: [
-      { key: "dry_run", label: "只记录不发送", type: "boolean", defaultValue: "true", hint: "打开时不向 Telegram 发消息" },
+      { key: "dry_run", label: "仅演练不真实发送（调试用）", type: "boolean", defaultValue: "false", hint: "打开后仅记录日志，不向 Telegram 发消息" },
     ],
     credentialFields: [
       { key: "bot_token", label: "Bot Token", type: "password", required: true, placeholder: "123456:ABC-DEF..." },
@@ -661,7 +661,7 @@ export const CONNECTION_META: Record<string, ConnectionMeta> = {
     hrefLabel: "查看钉钉机器人文档",
   },
   "notification/telegram": {
-    purpose: "Telegram Bot 群聊或私聊秒级推送告警；默认开启「只记录不发送」防误扰。",
+    purpose: "Telegram Bot 群聊或私聊秒级推送信号与挂单指令；保存后立即生效（如需调试可开启「仅演练」）。",
     href: "https://t.me/BotFather",
     hrefLabel: "去 BotFather",
   },

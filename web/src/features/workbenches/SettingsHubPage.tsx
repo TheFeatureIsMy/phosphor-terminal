@@ -53,7 +53,8 @@ export default function SettingsHubPage() {
       const row = rows.find(
         (r) => String(r.category) === schema.category && String(r.provider_name) === schema.name
       );
-      if (!row || row.enabled === false) return false;
+      if (!row) return schema.credentialFields.length === 0 && !schema.legacy;
+      if (row.enabled === false) return false;
       return schema.credentialFields.length === 0 || row.credential_status === "configured";
     }).length;
     return { configuredCount: configured, totalSchemas: catalog.length };

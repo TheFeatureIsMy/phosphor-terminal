@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 BROKER_MARKETS: dict[str, tuple[str, ...]] = {
     "alpaca": ("us_stock",),
     "longport": ("hk_stock", "us_stock"),
-    "futu": ("hk_stock", "us_stock", "a_share"),
+    "futu": ("hk_stock", "us_stock"),
     "qmt_bridge": ("a_share",),
 }
 

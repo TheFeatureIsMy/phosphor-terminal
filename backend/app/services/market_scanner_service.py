@@ -293,6 +293,7 @@ class MarketScannerService:
 
         cutoff = datetime.now(timezone.utc) - timedelta(minutes=max(0, cooldown_minutes))
         emitted_rows: list[MarketScannerHit] = []
+        promoted_for_push: list[tuple[Any, Any, float | None]] = []
         cooldown_skipped = 0
 
         for cand in ranked:
@@ -334,14 +335,29 @@ class MarketScannerService:
             db.flush()
 
             if auto_signal or auto_paper:
-                self._promote_hit_internal(
+                _, pushed_tuple = self._promote_hit_internal(
                     db,
                     hit,
                     tenant_id=tenant_id,
                     open_paper=auto_paper,
+                    push_immediately=False,
                 )
+                if pushed_tuple is not None:
+                    promoted_for_push.append(pushed_tuple)
 
             emitted_rows.append(hit)
+
+        if promoted_for_push:
+            try:
+                from app.services.order_ticket_notifier import trigger_scanner_batch_order_push_sync
+
+                trigger_scanner_batch_order_push_sync(
+                    db,
+                    promoted_for_push,
+                    tenant_id=tenant_id,
+                )
+            except Exception:
+                pass
 
         if profile_id is not None:
             prof = db.get(MarketScannerProfile, profile_id)
@@ -384,7 +400,9 @@ class MarketScannerService:
         hit = db.get(MarketScannerHit, hit_id)
         if hit is None or (tenant_id is not None and hit.tenant_id not in (None, tenant_id)):
             raise ValueError("Scanner hit not found")
-        res = self._promote_hit_internal(db, hit, tenant_id=tenant_id, open_paper=open_paper)
+        res, _ = self._promote_hit_internal(
+            db, hit, tenant_id=tenant_id, open_paper=open_paper, push_immediately=True
+        )
         db.flush()
         return res
 
@@ -395,7 +413,8 @@ class MarketScannerService:
         *,
         tenant_id: int | None,
         open_paper: bool,
-    ) -> dict[str, Any]:
+        push_immediately: bool = True,
+    ) -> tuple[dict[str, Any], tuple[Any, Any, float | None] | None]:
         preset_label = _PRESET_MAP.get(hit.preset_id, {}).get("name", hit.preset_id)
         sig_svc = SignalService(db)
         sig = sig_svc.create_signal({
@@ -437,26 +456,31 @@ class MarketScannerService:
             )
             paper_id = str(pos.id)
 
-        try:
-            from app.services.order_ticket_notifier import trigger_signal_order_push_sync
+        payload = sig_svc._repo.get_payload(sig.id)
+        entry_px = hit.price if hit.price and hit.price > 0 else None
+        if push_immediately:
+            try:
+                from app.services.order_ticket_notifier import trigger_signal_order_push_sync
 
-            payload = sig_svc._repo.get_payload(sig.id)
-            trigger_signal_order_push_sync(
-                db,
-                sig,
-                payload,
-                tenant_id=tenant_id,
-                entry_price=hit.price if hit.price and hit.price > 0 else None,
-            )
-        except Exception:
-            pass
+                trigger_signal_order_push_sync(
+                    db,
+                    sig,
+                    payload,
+                    tenant_id=tenant_id,
+                    entry_price=entry_px,
+                )
+            except Exception:
+                pass
 
-        return {
-            "hit_id": str(hit.id),
-            "signal_id": str(sig.id),
-            "paper_position_id": paper_id,
-            "symbol": hit.symbol,
-        }
+        return (
+            {
+                "hit_id": str(hit.id),
+                "signal_id": str(sig.id),
+                "paper_position_id": paper_id,
+                "symbol": hit.symbol,
+            },
+            (sig, payload, entry_px),
+        )
 
     @staticmethod
     def _serialize_candidate(c: dict[str, Any]) -> dict[str, Any]:
