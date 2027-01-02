@@ -1,0 +1,120 @@
+    t =    79.83s     Wait for com.alphaloop.ios to idle
+    t =    81.90s Waiting 0.8s for "open-opportunities-row" Button to exist
+    t =    82.71s     Checking existence of `"open-opportunities-row" Button`
+    t =    83.98s Checking existence of `"open-opportunities-row" Button`
+    t =    85.32s Find the "open-opportunities-row" Button
+    t =    87.39s Tap "open-opportunities-row" Button
+    t =    87.39s     Wait for com.alphaloop.ios to idle
+    t =    87.41s     Find the "open-opportunities-row" Button
+    t =    89.41s     Check for interrupting elements affecting "open-opportunities-row" Button
+    t =    90.08s     Synthesize event
+    t =    90.51s     Wait for com.alphaloop.ios to idle
+    t =    91.59s Waiting 10.0s for "机会" NavigationBar to exist
+    t =    92.66s     Checking `Expect predicate `existsNoRetry == 1` for object "机会" NavigationBar`
+    t =    92.66s         Checking existence of `"机会" NavigationBar`
+    t =    98.12s Added attachment named '04_opportunities'
+    t =    98.12s Waiting 5.0s for Button (First Match) to exist
+    t =    99.13s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    99.13s         Checking existence of `Button (First Match)`
+    t =    99.50s Find the Button (First Match)
+    t =   100.07s Tap "跟单" Button
+    t =   100.07s     Wait for com.alphaloop.ios to idle
+    t =   100.09s     Find the "跟单" Button
+    t =   100.58s     Check for interrupting elements affecting "跟单" Button
+    t =   101.13s     Synthesize event
+    t =   101.54s     Wait for com.alphaloop.ios to idle
+    t =   106.80s Added attachment named '05_follow_sheet'
+    t =   106.81s Checking existence of `"follow-sheet-close" Button`
+    t =   107.79s Waiting 3.0s for "follow-sheet-close" Button to exist
+    t =   108.80s     Checking `Expect predicate `existsNoRetry == 1` for object "follow-sheet-close" Button`
+    t =   108.80s         Checking existence of `"follow-sheet-close" Button`
+    t =   109.43s Tap "follow-sheet-close" Button
+    t =   109.43s     Wait for com.alphaloop.ios to idle
+    t =   109.44s     Find the "follow-sheet-close" Button
+    t =   110.15s     Check for interrupting elements affecting "follow-sheet-close" Button
+    t =   110.68s     Synthesize event
+    t =   111.26s     Wait for com.alphaloop.ios to idle
+    t =   113.73s Tap "风控" Button
+    t =   113.76s     Wait for com.alphaloop.ios to idle
+    t =   114.36s     Find the "风控" Button
+    t =   115.35s     Check for interrupting elements affecting "风控" Button
+    t =   116.03s     Synthesize event
+    t =   116.46s     Wait for com.alphaloop.ios to idle
+    t =   124.77s Waiting 15.0s for "风控" NavigationBar to exist
+    t =   125.78s     Checking `Expect predicate `existsNoRetry == 1` for object "风控" NavigationBar`
+    t =   125.78s         Checking existence of `"风控" NavigationBar`
+    t =   130.13s Added attachment named '06_shield'
+    t =   130.13s Tap "态势" Button
+    t =   130.14s     Wait for com.alphaloop.ios to idle
+    t =   130.15s     Find the "态势" Button
+    t =   130.77s     Check for interrupting elements affecting "态势" Button
+    t =   131.50s     Synthesize event
+    t =   131.91s     Wait for com.alphaloop.ios to idle
+    t =   134.66s Waiting 15.0s for "态势" NavigationBar to exist
+    t =   135.70s     Checking `Expect predicate `existsNoRetry == 1` for object "态势" NavigationBar`
+    t =   135.70s         Checking existence of `"态势" NavigationBar`
+    t =   136.77s         Capturing element debug description
+    t =   137.68s     Checking `Expect predicate `existsNoRetry == 1` for object "态势" NavigationBar`
+    t =   137.68s         Checking existence of `"态势" NavigationBar`
+    t =   138.50s         Capturing element debug description
+    t =   138.69s     Checking `Expect predicate `existsNoRetry == 1` for object "态势" NavigationBar`
+    t =   138.69s         Checking existence of `"态势" NavigationBar`
+    t =   139.18s         Capturing element debug description
+    t =   139.70s     Checking `Expect predicate `existsNoRetry == 1` for object "态势" NavigationBar`
+    t =   139.70s         Checking existence of `"态势" NavigationBar`
+    t =   140.33s         Capturing element debug description
+    t =   140.73s     Checking `Expect predicate `existsNoRetry == 1` for object "态势" NavigationBar`
+    t =   140.74s         Checking existence of `"态势" NavigationBar`
+    t =   141.33s         Capturing element debug description
+    t =   141.75s     Checking `Expect predicate `existsNoRetry == 1` for object "态势" NavigationBar`
+    t =   141.75s         Checking existence of `"态势" NavigationBar`
+    t =   142.45s         Capturing element debug description
+    t =   142.75s     Checking `Expect predicate `existsNoRetry == 1` for object "态势" NavigationBar`
+    t =   142.75s         Checking existence of `"态势" NavigationBar`
+    t =   143.41s         Capturing element debug description
+    t =   143.72s     Checking `Expect predicate `existsNoRetry == 1` for object "态势" NavigationBar`
+    t =   143.72s         Checking existence of `"态势" NavigationBar`
+    t =   144.20s         Capturing element debug description
+    t =   144.72s     Checking `Expect predicate `existsNoRetry == 1` for object "态势" NavigationBar`
+    t =   144.72s         Checking existence of `"态势" NavigationBar`
+    t =   145.22s         Capturing element debug description
+    t =   145.75s     Checking `Expect predicate `existsNoRetry == 1` for object "态势" NavigationBar`
+    t =   145.75s         Checking existence of `"态势" NavigationBar`
+    t =   146.22s         Capturing element debug description
+    t =   146.73s     Checking `Expect predicate `existsNoRetry == 1` for object "态势" NavigationBar`
+    t =   146.73s         Checking existence of `"态势" NavigationBar`
+    t =   147.22s         Capturing element debug description
+    t =   147.74s     Checking `Expect predicate `existsNoRetry == 1` for object "态势" NavigationBar`
+    t =   147.74s         Checking existence of `"态势" NavigationBar`
+    t =   148.37s         Capturing element debug description
+    t =   148.68s     Checking `Expect predicate `existsNoRetry == 1` for object "态势" NavigationBar`
+    t =   148.68s         Checking existence of `"态势" NavigationBar`
+    t =   149.30s         Capturing element debug description
+    t =   149.68s     Checking `Expect predicate `existsNoRetry == 1` for object "态势" NavigationBar`
+    t =   149.68s         Checking existence of `"态势" NavigationBar`
+    t =   149.97s         Capturing element debug description
+    t =   149.97s     Checking existence of `"态势" NavigationBar`
+    t =   151.18s Collecting debug information to assist test failure triage
+    t =   151.19s     Requesting snapshot of accessibility hierarchy for app with pid 26232
+/Users/runner/work/alphaloop/alphaloop/macos-app/AlphaLoopIOSUITests/AlphaLoopIOSUITests.swift:225: error: -[AlphaLoopIOSUITests.AlphaLoopIOSUITests testCaptureSimulatorPreviews] : XCTAssertTrue failed
+    t =   152.78s Tear Down
+Test Case '-[AlphaLoopIOSUITests.AlphaLoopIOSUITests testCaptureSimulatorPreviews]' failed (160.365 seconds).
+Test Suite 'AlphaLoopIOSUITests' failed at 2027-01-02 15:35:22.103.
+	 Executed 1 test, with 1 failure (0 unexpected) in 160.365 (160.376) seconds
+Test Suite 'AlphaLoopIOSUITests.xctest' failed at 2027-01-02 15:35:22.105.
+	 Executed 1 test, with 1 failure (0 unexpected) in 160.365 (160.380) seconds
+Test Suite 'Selected tests' failed at 2027-01-02 15:35:22.107.
+	 Executed 1 test, with 1 failure (0 unexpected) in 160.365 (160.391) seconds
+2027-01-02 15:38:18.203 xcodebuild[5768:23404] [MT] IDETestOperationsObserverDebug: 383.518 elapsed -- Testing started completed.
+2027-01-02 15:38:18.203 xcodebuild[5768:23404] [MT] IDETestOperationsObserverDebug: 0.002 sec, +0.002 sec -- start
+2027-01-02 15:38:18.203 xcodebuild[5768:23404] [MT] IDETestOperationsObserverDebug: 383.518 sec, +383.517 sec -- end
+
+Test session results, code coverage, and logs:
+	/tmp/Preview.xcresult
+
+Failing tests:
+	AlphaLoopIOSUITests.testCaptureSimulatorPreviews()
+
+** TEST FAILED **
+
+Testing started
